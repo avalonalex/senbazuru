@@ -244,6 +244,24 @@ executable senbazuru
     , senbazuru
     , text
 
+-- A spike, not a product: fold a square by hand in a browser and write the
+-- .foldseq as you go. Its web dependencies stay here, out of the library.
+executable senbazuru-fold-by-hand
+  import:         warnings
+  hs-source-dirs: study/fold-by-hand
+  main-is:        Main.hs
+  ghc-options:    -threaded -rtsopts
+  build-depends:
+    , aeson
+    , base
+    , bytestring
+    , containers
+    , http-types  >=0.12 && <0.13
+    , senbazuru
+    , text
+    , wai         >=3.2  && <3.3
+    , warp        >=3.3  && <3.5
+
 -- Stack run picks the first executable alphabetically; keep senbazuru first.
 executable senbazuru-material-study
   import:         warnings
