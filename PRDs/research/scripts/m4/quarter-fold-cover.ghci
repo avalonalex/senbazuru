@@ -1,0 +1,15 @@
+:m + *Senbazuru.Origami.Visible Senbazuru.Fold.Load Senbazuru.Fold.Types Senbazuru.Origami.Folding Senbazuru.Origami.Stacking Senbazuru.Origami.Flat Senbazuru.Geometry Senbazuru.Geometry.Polygon Data.List
+import qualified Data.ByteString as BS
+bytes <- BS.readFile "examples/quarter-fold.fold"
+let Right ff = decodeFoldFile bytes
+let Right fr = foldFrame (keyFrame ff)
+let Right os = solveStacking fr
+print os
+let Right sheet = flatSheet fr
+let m = V2 0.75 0.25
+let over = [panelId p | p <- sheetPanels sheet, strictlyInside (sheetHair sheet) (panelRing p) m]
+print over
+let order up = let Right n = nearness up sheet os in sortBy (\a b -> compare (length [g | g <- over, n g b]) (length [g | g <- over, n g a])) over
+print (sortOn (\f -> let Right n = nearness True sheet os in length [g | g <- over, n g f]) over)
+print (sortOn (\f -> let Right n = nearness False sheet os in length [g | g <- over, n g f]) over)
+:q

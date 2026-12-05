@@ -1,0 +1,15 @@
+:m + Senbazuru.Fold.Load Senbazuru.Fold.Types Senbazuru.Fold.Query Senbazuru.Origami.Folding Senbazuru.Origami.Stacking Senbazuru.Geometry Senbazuru.Geometry.V3 Senbazuru.Geometry.Polygon
+import qualified Data.ByteString as BS
+import qualified Data.Set as S
+bytes <- BS.readFile "examples/crane.fold"
+let Right ff = decodeFoldFile bytes
+let Right fr = foldFrame (keyFrame ff)
+let Right faces = frameFaces fr
+let nz f = v3z (polygonNormal (faceCorners f)) > 0
+let up = [(faceId f, nz f) | f <- faces]
+let world os = S.fromList [ let Just r = lookup (orderRelativeTo o) up; above = (orderStacking o == Above) == r in if above then (orderRelativeTo o, orderFace o) else (orderFace o, orderRelativeTo o) | o <- os]
+let tailF = [FaceId i | (i, ring) <- zip [0..] (facesVertices fr), VertexId 0 `elem` ring]
+print (length (facesVertices fr), tailF)
+let req = S.fromList ([(b,t) | b <- map FaceId [27,65], t <- tailF] ++ [(t,a) | t <- tailF, a <- map FaceId [29,66]])
+print [ (k, fmap (S.isSubsetOf req . world) (solveStackingAs defaultBudget [k] fr)) | k <- [0..4] ]
+:q
