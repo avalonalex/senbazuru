@@ -16,6 +16,14 @@ than making them, raises owner decisions 15–25 (which continue decisions §9 b
 are listed only in 11), and has its own evidence under
 [research/](research/README.md#refined-final-forms-2026-09-28).
 
+[12](12-prd-folding-by-hand.md), added 2026-12-04 against `a28b493`, is a third
+strand: folding by hand in a browser, where every gesture writes one line of a
+`.foldseq`, with quick approximate motion while playing and an offline Render
+that simulates the paper's plastic creasing into a video and an SVG. It is
+written from a throwaway spike, draft PR #697, builds Render on PRD 11's shape
+track, proposes amendments to D18, D19 and §8, and raises owner decisions 80–91,
+of which 80–84 were decided when it was written.
+
 ## The answer
 
 The request had three parts:
@@ -87,6 +95,7 @@ before milestone M8; until then it comes from the study
 | [09 Testing and acceptance](09-testing-and-acceptance.md) | Acceptance per milestone, the quarter-fold tests, end-to-end tests, budgets |
 | [10 Roadmap, risks, questions](10-roadmap-risks-questions.md) | Milestones and order, issue mapping, risks, owner decisions, corrections to file |
 | [11 Refined final forms](11-prd-refined-final-forms.md) | Why the finished crane looks unrefined, measured; the paper screen; the look track; the shape track (valid starts, contact, paths, inflation); milestones F0–F7 with a go/no-go; proposed amendments |
+| [12 Folding by hand](12-prd-folding-by-hand.md) | Play mode and the Render button; what the spike showed (M4 on the critical path); plasticity after Narain 2013; whether Haskell suits the simulation; milestones P0–P5 with a go/no-go |
 | [glossary-additions](glossary-additions.md) | The one copy of every new term; keep it open beside the rest |
 | [research/](research/README.md) | The evidence the PRDs cite |
 
