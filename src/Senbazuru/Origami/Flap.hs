@@ -14,8 +14,9 @@
 -- is both edited and not a surface is refused as edited.
 --
 -- Travel is a signed CHANGE in the crease's FOLD angle, in degrees. The
--- stationary face's counterclockwise edge direction needs the NEGATIVE of that travel as a right-hand rotation; this
--- is the same convention used by "Senbazuru.Origami.Folding".
+-- stationary face's counterclockwise edge direction needs the NEGATIVE of that
+-- travel as a right-hand rotation; this is the same convention used by
+-- "Senbazuru.Origami.Folding".
 -- With several segments, the first crease defines the sign. A stationary face
 -- on an upside-down layer can orient its segment the other way, so its FOLD
 -- angle must change with the OPPOSITE sign for the same physical rotation.
@@ -264,8 +265,11 @@ prepareHinge eids@(eid : _) side request supplied = do
     repeated : _ -> Left (FlapDuplicateCrease repeated)
     [] -> pure ()
   -- Folded's constructor is public, so the start is refolded from its own
-  -- pattern and angles and must agree with that ('untouchedFold'); everything
-  -- below reads the refold, never the transforms or coordinates supplied.
+  -- pattern and angles and must agree with that ('untouchedFold'). Geometry
+  -- below comes from the refold. Three things are still read from the value
+  -- supplied: its surface, checked on the next line; its layer orders, which
+  -- the start check ignores and the motion checks for itself; and its
+  -- pattern's edge list, which is the list the refold was made from.
   start <- first startRefusal (untouchedFold supplied)
   _ <- first FlapSurface (surfaceFromFolded supplied)
   material <- first FlapGeometry (frameVertices (foldedPattern start))

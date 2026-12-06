@@ -80,8 +80,9 @@
 --
 -- 'Folded' is a plain record with a public constructor, so nothing stops a
 -- caller changing one field and leaving the others. 'untouchedFold' is the
--- one check that a 'Folded' is still what 'foldFrameWith' returns for its own
--- pattern and angles. It lives here, beside the function it is defined
+-- one check that a 'Folded' still has its paper where 'foldFrameWith' puts its
+-- own pattern folded by its own angles; its haddock says exactly what is
+-- compared and what is not. It lives here, beside the function it is defined
 -- against, because more than one module has to ask it:
 -- "Senbazuru.Origami.Flap" asks before turning a flap, and creasing through
 -- chosen layers, which is planned and not yet written
@@ -370,9 +371,10 @@ instance Explain StartError where
       "this folded state is not what folding its own pattern by its own angles gives,"
         <> " so it was changed after it was folded"
 
--- | Whether a 'Folded' is /untouched/: equal to what 'foldFrameWith' returns
--- for its own pattern and its own angles, so nobody edited it afterwards. On
--- success the answer is that fresh refold, which is the value to go on with.
+-- | Whether a 'Folded' is /untouched/: whether its folded form is where
+-- 'foldFrameWith' puts its own pattern folded by its own angles, so nobody
+-- moved the paper afterwards. On success the answer is that fresh refold,
+-- __and the refold is the value to go on with__, not the one handed in.
 --
 -- 'Folded'\'s constructor is public, and a record update compiles whatever it
 -- says: @start {foldedFrame = somethingElse}@ pairs one model's positions with
@@ -387,15 +389,21 @@ instance Explain StartError where
 -- first the faces' rings, exactly, then every vertex's position, to within
 -- @1e-9@ of the flat sheet's largest extent ('modelSpan').
 --
--- Two things a reader might expect and will not find.
+-- __That is all it compares__: the number of angles, the rings and the
+-- positions. It is not a test of equality, and everything else in the value
+-- handed in passes unread:
 --
--- * __Layer orders are ignored.__ The refold is made without them and they are
---   not compared, so a 'Folded' whose @faceOrders@ were replaced still passes.
---   A caller that needs orders it can trust puts them on the pattern before
+-- * __Layer orders.__ The refold is made without them and they are not
+--   compared, so a 'Folded' whose @faceOrders@ were replaced still passes. A
+--   caller that needs orders it can trust puts them on the pattern before
 --   folding.
--- * __'foldedPlacements' is not compared either.__ It does not need to be: the
---   caller goes on with the refold returned here, whose placements were just
---   computed, and never with the ones it was handed.
+-- * __'foldedPlacements'.__
+-- * __Every other field of the given 'foldedFrame'__: its edge list, its
+--   assignments, its metadata.
+--
+-- None of that needs comparing so long as the caller keeps the refold returned
+-- here, whose every field was just computed, and drops the value it was given.
+-- A caller that goes on reading the given value is trusting whatever it reads.
 --
 -- The allowance is a fraction of the sheet's size and not a fixed length, so
 -- the same sheet drawn a thousand times larger is judged the same way.
