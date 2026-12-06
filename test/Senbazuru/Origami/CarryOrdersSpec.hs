@@ -248,7 +248,10 @@ spec = do
       -- pass: each side is in no one edge of the parent, whose sides are
       -- cut at their middles, and lies flat. But the middle of its one face
       -- is the point where the parent's four faces meet, inside none of
-      -- them. Red if a point on a face's edge counted as inside it.
+      -- them. Red if a face with no one parent were passed over or handed
+      -- a parent anyway. It does not pin how strict "inside" is: were a
+      -- point on an edge counted inside, four parents would be found here,
+      -- and several is refused as none is.
       let square =
             (foldedPattern parent)
               { verticesCoords = [[0, 0], [1, 0], [1, 1], [0, 1]],
@@ -259,6 +262,37 @@ spec = do
               }
       child <- folding square
       carryOrders parent child `shouldBe` Left (ChildOutsideParents (FaceId 0))
+
+    it "a parent with a face that is not convex" $ \parent -> do
+      -- An L of three unit squares, one face, with nothing folded, and the
+      -- same L with a line drawn at rest from (0, 1) to (1, 1), which cuts
+      -- it into two rectangles. Finding a piece's parent asks whether a
+      -- point is inside a ring by a test that is only right for a convex
+      -- one: the long rectangle's middle, (1, 0.5), is on the line of the
+      -- L's inward edge and would be called outside it. Red if the parent's
+      -- faces were not asked first: the refusal would be
+      -- 'ChildOutsideParents', which blames the wrong thing.
+      let ell = [[0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2]]
+          ring n = [(VertexId a, VertexId ((a + 1) `mod` n)) | a <- [0 .. n - 1]]
+          sheetOf coords edgeList faceList angles kinds =
+            (foldedPattern parent)
+              { verticesCoords = coords,
+                edgesVertices = edgeList,
+                edgesAssignment = kinds,
+                edgesFoldAngle = angles,
+                facesVertices = map (map VertexId) faceList
+              }
+      whole <- folding (sheetOf ell (ring 6) [[0, 1, 2, 3, 4, 5]] (replicate 6 0) (replicate 6 Border))
+      cut <-
+        folding
+          ( sheetOf
+              (ell <> [[0, 1]])
+              ([(VertexId a, VertexId b) | (a, b) <- [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 0), (6, 3)]])
+              [[0, 1, 2, 3, 6], [6, 3, 4, 5]]
+              (replicate 8 0)
+              (replicate 7 Border <> [Valley])
+          )
+      carryOrders whole cut `shouldBe` Left (FaceNotConvex (FaceId 0))
 
     it "two faces lying together that the parent's order leaves out" $ \parent -> do
       -- The quarter fold's order has six entries, one for each two of its
@@ -276,18 +310,18 @@ spec = do
 
     it "in words" $ \_ -> do
       explain (CreasedNotAtRest (EdgeId 12))
-        `shouldBe` ( "edge 12 of the creased pattern is neither a piece of a crease the pattern"
+        `shouldBe` ( "(internal edge 12) of the creased pattern is neither a piece of a crease the pattern"
                        <> " had before, at that crease's fold angle, nor a new crease lying flat"
                        <> " at 0. So paper moved when it was creased, and the layer order from"
                        <> " before does not describe it"
                    )
       explain (ChildOutsideParents (FaceId 3))
-        `shouldBe` ( "face 3 of the creased pattern does not lie inside exactly one face of the"
+        `shouldBe` ( "(internal face 3) of the creased pattern does not lie inside exactly one face of the"
                        <> " pattern before it, so there is no face to take its place in the"
                        <> " layer order from"
                    )
       explain (ParentsUnordered (FaceId 0) (FaceId 1))
-        `shouldBe` ( "pieces of faces 0 and 1 lie over one another after the crease, and the"
+        `shouldBe` ( "pieces of (internal faces 0 and 1) lie over one another after the crease, and the"
                        <> " layer order from before does not say which of those two faces is above"
                    )
 

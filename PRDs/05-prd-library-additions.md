@@ -975,12 +975,16 @@ on material points, as L5 does.
 **Built so far** ([C168](decisions.md#changes-since-draft-v2), N6 of the
 [M4 plan](m4-plan.md)): `carryOrders` with the sketch's signature and its
 three refusals, and the second and third acceptance rows, on the quarter fold.
-The first row, the crane, is N7. Four things the sketch does not say:
+The first row, the crane, is N7. Five things the sketch does not say:
 
 - Both folds are checked with `untouchedFold` (L7) and refused as
   `NotTheWorkingFold`, which C166 added. The parent's orders are the one thing
   read from the value handed in, from its `foldedFrame`: a refold carries
   none.
+- The parent's folded form goes through `flatSheet` as the child's does, so a
+  parent in the air or with a concave face is refused as `PaperStillInTheAir`
+  or `FaceNotConvex`. R-05-34 says every face is convex because `flatSheet`
+  refuses a concave one; it is the parent's rings the point test is asked of.
 - R-05-33's "one parent edge" is read as every parent edge holding both ends
   of the child edge, all of which must have its angle. Angles are compared
   with `==`: a cut piece is written with its parent's own number.

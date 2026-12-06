@@ -207,8 +207,9 @@
 -- Under 'FlatForAssignment' the new crease is folded right over, the pieces
 -- beyond it land somewhere else, and the old order describes a model that is
 -- no longer there. So the first thing checked is that every edge of the
--- child is either a piece of an edge the parent had, at the same angle, or
--- is at 0; anything else is 'CreasedNotAtRest'.
+-- child is either a piece of an edge the parent had, at that edge's angle,
+-- or lies in no edge of the parent and is at 0; anything else is
+-- 'CreasedNotAtRest'.
 --
 -- Three things about it that are easy to get wrong:
 --
@@ -232,7 +233,7 @@
 --
 -- __The parent's orders are read from the fold handed in, and from its
 -- 'foldedFrame'.__ Both folds are checked with 'untouchedFold' and the
--- refolds are what is measured, as everywhere in this module. But a refold
+-- refolds are what is measured, as 'creaseLayersThrough' does. But a refold
 -- is made without layer orders, so the parent's have to come from the value
 -- given. They are read from its 'foldedFrame' and never its pattern, because
 -- the two frames can carry opposite signs for one relation
@@ -460,24 +461,24 @@ instance Explain ThroughError where
     NoLayersChosen ->
       "no layers were chosen to be creased, so there is nothing to crease"
     CreasedNotAtRest (EdgeId e) ->
-      "edge "
+      "(internal edge "
         <> tshow e
-        <> " of the creased pattern is neither a piece of a crease the pattern"
+        <> ") of the creased pattern is neither a piece of a crease the pattern"
         <> " had before, at that crease's fold angle, nor a new crease lying flat"
         <> " at 0. So paper moved when it was creased, and the layer order from"
         <> " before does not describe it"
     ChildOutsideParents (FaceId c) ->
-      "face "
+      "(internal face "
         <> tshow c
-        <> " of the creased pattern does not lie inside exactly one face of the"
+        <> ") of the creased pattern does not lie inside exactly one face of the"
         <> " pattern before it, so there is no face to take its place in the"
         <> " layer order from"
     ParentsUnordered (FaceId p) (FaceId q) ->
-      "pieces of faces "
+      "pieces of (internal faces "
         <> tshow p
         <> " and "
         <> tshow q
-        <> " lie over one another after the crease, and the layer order from"
+        <> ") lie over one another after the crease, and the layer order from"
         <> " before does not say which of those two faces is above"
 
 -- | 'explain' for a 'ThroughError', under the name the test suite already uses.
@@ -608,16 +609,21 @@ carryOrders givenParent givenChild = do
   case [e | edge@(e, _, _) <- edgesAfter, not (atRest edge)] of
     e : _ -> Left (CreasedNotAtRest e)
     [] -> Right ()
+  -- Both folds have to lie flat with every face convex. For the parent that
+  -- is what makes its layer order mean anything, and for both it is what the
+  -- test below leans on: the mean of a convex face's corners is inside that
+  -- face, and 'strictlyInside' is only right about a convex ring. Folding
+  -- moves a face without changing its shape, so asking the folded faces
+  -- answers for the faces on the sheet.
+  _ <- first fromFlat (flatSheet (foldedFrame parent))
+  sheet <- first fromFlat (flatSheet (foldedFrame child))
   let ringsBefore = [(faceId f, anticlockwise (onSheet f)) | f <- facesBefore]
-      -- The mean of a convex face's corners is inside it, and every face
-      -- here is convex, or 'flatSheet' below refuses the fold.
       parentOf f = case [p | (p, ring) <- ringsBefore, strictlyInside room ring (centroid (onSheet f))] of
         [p] -> Right (unFaceId (faceId f), p)
         _ -> Left (ChildOutsideParents (faceId f))
   parents <- IM.fromList <$> traverse parentOf facesAfter
   -- Which pieces lie over one another is a question about the folded model,
-  -- so it is asked there and judged by its tolerance.
-  sheet <- first fromFlat (flatSheet (foldedFrame child))
+  -- so it is asked of the child's folded faces and judged by its tolerance.
   pieces <-
     traverse
       (\panel -> maybe (Left (ChildOutsideParents (panelId panel))) (\p -> Right (panel, p)) (IM.lookup (unFaceId (panelId panel)) parents))
