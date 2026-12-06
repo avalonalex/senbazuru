@@ -828,7 +828,8 @@ and not for the checked export on a pattern recording no `edges_foldAngle`:
 the export goes on with `untouchedFold`'s refold (L7), whose pattern carries
 the fold's angles, so it writes that array where `creaseThroughLayers` leaves
 it absent. Nothing else differs, and the first acceptance row below is read
-with that exception.
+with that exception: the owner chose to keep the refold over writing onto the
+pattern handed in ([owner decision 80](decisions.md#9-owner-decisions)).
 
 **Rejected.** Refusing a selected face the line misses: `creaseThroughLayers`
 would then have to precompute crossed faces, duplicating `shareFor`; L11
