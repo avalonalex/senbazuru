@@ -53,12 +53,13 @@
 --
 -- == What it will not do
 --
--- __Every layer under the line is creased.__ A book distinguishes folding
--- through all the layers from folding only the near ones, and that second
--- instruction is a different move belonging with the
--- <https://github.com/avalonalex/senbazuru/issues/60 vocabulary>. It would also
--- need to know which face is over which at a point, which is a depth question
--- this deliberately never asks.
+-- __It never works out which layers are meant.__ 'creaseThroughLayers'
+-- creases every layer under the line. A book distinguishes folding through
+-- all the layers from folding only the near ones, and 'creaseLayersThrough'
+-- creases only the faces it is handed; but it is handed them, and does not
+-- ask which face is over which at a point. That is a depth question the
+-- creasing deliberately never asks. See \"Creasing only the chosen layers\"
+-- below.
 --
 -- __Flat-folded models only.__ On a model with paper still in the air, a line
 -- drawn on the page is a ray rather than a point and has no single place it
@@ -121,10 +122,76 @@
 -- and refusing a choice still joined to paper that stays or lying under paper
 -- that stays, are not built yet; 'Selector' has one constructor until they
 -- are.
+--
+-- == Creasing only the chosen layers
+--
+-- 'creaseLayersThrough' is 'creaseThroughLayers' for a caller that has
+-- already chosen: it takes the faces to crease, and a face that was not
+-- chosen gets no crease however squarely the line crosses it. It is the same
+-- code. 'creaseThroughLayers' is this with every face chosen, so the two
+-- cannot come to differ about what a line does to a face.
+--
+-- A __share__ is the piece of the line that crosses one face, carried back
+-- through that face's fold onto the unfolded sheet, with the kind of crease
+-- it is there. One face crossed is one share. 'Creased' hands back every
+-- share beside the pattern: which face, where on the sheet, which kind, and
+-- which edges of the new pattern it became. A caller that goes on to fold
+-- along the line needs all four, and none can be read off the pattern
+-- afterwards without redoing this module's work.
+--
+-- Four things about it that are easy to get wrong:
+--
+-- __It takes a fold, and checks it.__ 'creaseThroughLayers' takes a pattern
+-- and folds it itself, so it knows the fold is that pattern's. This takes a
+-- 'Folded', because the faces chosen are numbers, and they are numbers in
+-- one particular fold: the one the caller chose them from, with
+-- 'selectLayers' or otherwise. But 'Folded' is a record anyone can build, so
+-- it asks 'untouchedFold' first and __goes on with the refold that hands
+-- back__, not the value given. The check costs one fold of the pattern each
+-- call; 'creaseThroughLayers' skips it, having just folded. The creases are
+-- therefore written onto the
+-- refold's pattern, which carries the fold's angles and no layer orders or
+-- unknown keys. A move drops those anyway (AGENTS.md).
+--
+-- That is the one place the two functions write different files. A pattern
+-- that records no @edges_foldAngle@, as @examples\/crane.fold@ does not,
+-- comes back from 'creaseThroughLayers' still without one, and from this
+-- with the whole array: -180 on each mountain, 180 on each valley and 0
+-- elsewhere, which is what folding reads from the letters when the array is
+-- absent. The creases, faces and letters are the same.
+--
+-- __The line that looks like a typo: a mountain at angle 0.__ Under
+-- 'AtRest' the new creases are written lying flat, at 0, because the fold
+-- that will turn them has not happened yet. Ask for a valley that way and a
+-- face-down layer gets @M@ at 0. That reads as a mistake twice over, since
+-- nothing is folded and nobody asked for a mountain, and it is right. The
+-- letter is not describing the angle. It records which way this crease is
+-- /going/ to fold, seen from the side the pattern is drawn on, and on a
+-- layer lying face down the fold that opens towards the reader is a
+-- mountain, exactly as in the section above. Writing @U@ instead would
+-- lose it: 'theOtherWay' has nothing to turn over on a @U@, so every layer
+-- would read the same and the alternation, which is the whole of what the
+-- fold has to know, would be gone.
+--
+-- __A chosen face the line misses is skipped, not refused.__ Every face is
+-- chosen when 'creaseThroughLayers' calls this, and most of them are nowhere
+-- near the line. What is refused is a choice with no face under the line at
+-- all ('NoPaperUnderTheLine'), an empty choice ('NoLayersChosen'), and a
+-- face number the fold does not have ('LayerNotInThisFold').
+--
+-- __The ends are judged against the chosen faces only.__ An end may lie in
+-- the middle of a face that was not chosen: that face is not being creased,
+-- so there is no crease to stop half way across it.
 module Senbazuru.Origami.ThroughLayers
   ( creaseThroughLayers,
     ThroughError (..),
     renderThroughError,
+
+    -- * Creasing only the chosen layers
+    creaseLayersThrough,
+    Creased (..),
+    Share (..),
+    creasedEdges,
 
     -- * Choosing which paper moves
     selectLayers,
@@ -142,10 +209,10 @@ import Data.Maybe (isJust, mapMaybe)
 import Data.Set qualified as S
 import Data.Text (Text)
 import Senbazuru.Explain (Explain (..), num, tshow)
-import Senbazuru.Fold.Creasing (creaseAllAlong)
+import Senbazuru.Fold.Creasing (NewCreaseAngle (..), creaseAllAlongWith)
 import Senbazuru.Fold.Faces (toleranceOf)
 import Senbazuru.Fold.Query (CreaseEnd (..), Face (..), FoldError (..), creaseEndFlag)
-import Senbazuru.Fold.Types (Assignment (..), FaceId (..), Frame (..))
+import Senbazuru.Fold.Types (Assignment (..), EdgeId, FaceId (..), Frame (..))
 import Senbazuru.Geometry (V2 (..), dot, norm, (^+^), (^-^))
 import Senbazuru.Geometry.Polygon (clipSegment, cross2, distanceOutside, edges, strictlyInside)
 import Senbazuru.Geometry.Rigid (Rigid, applyRigid, inverse)
@@ -155,8 +222,10 @@ import Senbazuru.Origami.Flat (FlatError (..), Panel (..), Sheet (..), flatSheet
 import Senbazuru.Origami.Folding
   ( Folded (..),
     FoldingError,
+    StartError,
     facesUp,
     foldFrameWith,
+    untouchedFold,
   )
 
 -- | Everything that stops a line drawn on a folded model becoming creases.
@@ -225,6 +294,18 @@ data ThroughError
     -- point at fault where it can, which locates the share better than a face
     -- number would.
     CannotCrease !FoldError
+  | -- | The 'Folded' handed to 'creaseLayersThrough' is not what folding its
+    -- own pattern by its own angles gives, so its three fields cannot be
+    -- trusted together. Carries what 'untouchedFold' found.
+    NotTheWorkingFold !StartError
+  | -- | A face chosen to be creased is not a face of this fold. Refused, not
+    -- skipped: a caller naming a face that is not there has chosen against
+    -- some other pattern, and its other numbers mean other paper too.
+    LayerNotInThisFold !FaceId
+  | -- | No faces were chosen, so there is nothing to crease. Told apart from
+    -- 'NoPaperUnderTheLine', which is about where the line is: this one is
+    -- true wherever it is.
+    NoLayersChosen
   deriving stock (Eq, Show)
 
 instance Explain ThroughError where
@@ -259,6 +340,15 @@ instance Explain ThroughError where
     CannotCrease err ->
       "the creases this line makes on the layers it reaches were refused: "
         <> explain err
+    NotTheWorkingFold err ->
+      "the folded model handed over to be creased cannot be relied on: "
+        <> explain err
+    LayerNotInThisFold (FaceId f) ->
+      "face "
+        <> tshow f
+        <> " was chosen to be creased and is not a face of this fold"
+    NoLayersChosen ->
+      "no layers were chosen to be creased, so there is nothing to crease"
 
 -- | 'explain' for a 'ThroughError', under the name the test suite already uses.
 renderThroughError :: ThroughError -> Text
@@ -279,20 +369,118 @@ renderThroughError = explain
 creaseThroughLayers :: V2 -> V2 -> Assignment -> Frame -> Either ThroughError Frame
 creaseThroughLayers from to assignment fr = do
   folded <- first CannotFold (foldFrameWith fr)
+  -- Straight to the worker, past 'untouchedFold': this fold was made on the
+  -- line above and nothing has touched it, and asking would fold the model a
+  -- second time to learn that.
+  creasedPattern <$> creaseChosen FlatForAssignment EveryLayer (from, to) assignment folded
+
+-- | A pattern with new creases drawn through chosen layers, and what was
+-- drawn.
+data Creased = Creased
+  { -- | The crease pattern with the new creases on it. Never a folded form:
+    -- the caller folds it again to see the result.
+    creasedPattern :: !Frame,
+    -- | One 'Share' for each chosen face the line crossed, in the order the
+    -- fold numbers its faces.
+    creasedShares :: ![Share]
+  }
+  deriving stock (Eq, Show)
+
+-- | One face's share of a line drawn on the folded model: the piece of the
+-- line crossing that face, carried back onto the unfolded sheet.
+data Share = Share
+  { -- | The face of the fold the line crossed, numbered as 'foldedPattern'
+    -- numbers it. __Not a face of 'creasedPattern'__: the crease cut this
+    -- face in two and tracing numbered every face again.
+    shareFace :: !FaceId,
+    -- | Where the share starts on the sheet: the end nearer the line's first
+    -- point, as the fold carried it. This is the point that was asked for.
+    -- The vertex the pattern has there can differ from it by the sheet's
+    -- tolerance, where the end landed on a corner the paper already had.
+    shareFrom :: !V2,
+    -- | Where it ends on the sheet.
+    shareTo :: !V2,
+    -- | The kind of crease written for it: the kind asked for on a face
+    -- lying top side up, and the other of mountain and valley on a face
+    -- lying top side down.
+    shareAs :: !Assignment,
+    -- | The edges of 'creasedPattern' the share became, in order from
+    -- 'shareFrom'. One edge: a share lies inside one face of the sheet,
+    -- where no crease runs, and the other shares of its line lie in other
+    -- faces. It is a list because the cutting reports a list, and a second
+    -- line drawn in the same call, when that is built, could cut it.
+    shareEdges :: ![EdgeId]
+  }
+  deriving stock (Eq, Show)
+
+-- | Every edge of 'creasedPattern' the call drew, share by share.
+creasedEdges :: Creased -> [EdgeId]
+creasedEdges = concatMap shareEdges . creasedShares
+
+-- | Draw a line on a folded model and crease only the chosen faces under it.
+--
+-- @creaseLayersThrough how chosen (from, to) assignment folded@ reads the two
+-- points __in the folded model's coordinates__ and as the two ends of a
+-- stretch of line, exactly as 'creaseThroughLayers' does. @how@ says what
+-- angle the new creases are written at; the module header says why 'AtRest'
+-- writes a mountain at 0.
+--
+-- @folded@ is checked with 'untouchedFold' before anything is read from it,
+-- and the creases are written onto the pattern of the refold that check
+-- returns.
+--
+-- One line. Several lines drawn in one figure have to be cut and traced
+-- together, which is the batch rule of "Senbazuru.Fold.Creasing"; the worker
+-- under this is in two halves so that a caller for several lines can gather
+-- every line's shares before drawing any.
+creaseLayersThrough :: NewCreaseAngle -> S.Set FaceId -> (V2, V2) -> Assignment -> Folded -> Either ThroughError Creased
+creaseLayersThrough how chosen line assignment given = do
+  folded <- first NotTheWorkingFold (untouchedFold given)
+  creaseChosen how (Layers chosen) line assignment folded
+
+-- | Which faces a line is allowed to crease.
+--
+-- 'EveryLayer' is not @Layers@ of every face. 'creaseThroughLayers' has no
+-- list of faces to hand over until the fold has been read as a flat sheet,
+-- which the worker does; and a fold with no faces at all would then be an
+-- empty choice, refused as 'NoLayersChosen' where it has always been
+-- 'NoPaperUnderTheLine'.
+data Chosen = EveryLayer | Layers !(S.Set FaceId)
+
+-- | The worker under both exports: 'creaseLayersThrough' without the check
+-- that the fold is untouched.
+creaseChosen :: NewCreaseAngle -> Chosen -> (V2, V2) -> Assignment -> Folded -> Either ThroughError Creased
+creaseChosen how chosen line assignment folded = do
   -- Of the folded form, not of the pattern: the rings the line is clipped
   -- against are where the paper is now. This is also the one refusal that has
   -- to happen before anything else is measured, since a model with paper in the
   -- air has no plane for the line to be drawn on.
   sheet <- first fromFlat (flatSheet (foldedFrame folded))
+  shares <- sharesOf sheet (foldedPlacements folded) chosen line assignment
+  drawShares how shares folded
+
+-- | The shares one line makes on the faces chosen for it, or why it makes
+-- none. Nothing is drawn.
+sharesOf :: Sheet -> IM.IntMap Rigid -> Chosen -> (V2, V2) -> Assignment -> Either ThroughError [LayerCrease]
+sharesOf sheet placements chosen (from, to) assignment = do
   -- Judged by the folded model's own tolerance, so that "the same point" means
   -- here what it means everywhere else on this paper.
   when (norm (to ^-^ from) <= sheetHair sheet) (Left LineWithoutLength)
+  panels <- case chosen of
+    EveryLayer -> Right (sheetPanels sheet)
+    Layers faces -> do
+      let present = S.fromList (map panelId (sheetPanels sheet))
+      case S.toList (faces S.\\ present) of
+        f : _ -> Left (LayerNotInThisFold f)
+        [] -> Right ()
+      when (S.null faces) (Left NoLayersChosen)
+      Right [p | p <- sheetPanels sheet, S.member (panelId p) faces]
   -- Asked of the ends before anything is clipped, because a clip cannot tell
   -- the difference: a line stopping halfway over the model comes back from
   -- 'clipSegment' looking exactly like one that crossed a narrow face.
   case [ (which, panelId p)
          | (which, end) <- [(FromEnd, from), (ToEnd, to)],
-           p <- sheetPanels sheet,
+           p <- panels,
            stopsOn sheet p end
        ] of
     ((which, f) : _) -> Left (LineStopsOnTheModel which f)
@@ -300,25 +488,41 @@ creaseThroughLayers from to assignment fr = do
   -- Asked once, up front, rather than folded into the per-face Maybe below,
   -- where "no motion for this face" would be indistinguishable from "the line
   -- misses this face" and would silently drop a layer.
-  case [panelId p | p <- sheetPanels sheet, not (hasPlacement (foldedPlacements folded) p)] of
+  case [panelId p | p <- panels, not (hasPlacement placements p)] of
     (f : _) -> Left (LayerNotPlaced f)
     [] -> Right ()
-  let shares = mapMaybe (shareFor sheet (foldedPlacements folded) assignment (from, to)) (sheetPanels sheet)
+  let shares = mapMaybe (shareFor sheet placements assignment (from, to)) panels
   when (null shares) (Left NoPaperUnderTheLine)
+  pure shares
+
+-- | Draw shares on the fold's pattern, and say which edges each became.
+drawShares :: NewCreaseAngle -> [LayerCrease] -> Folded -> Either ThroughError Creased
+drawShares how shares folded = do
   -- One call, not one per layer. Drawing them in turn meant cutting and
   -- re-tracing the whole pattern once per share, which is most of the work and
   -- all of the cost: a 320-fold accordion took a minute where the fold itself
   -- takes a third of a second. It is also unnecessary -- the shares are points
   -- on a sheet that does not move while they are drawn. See #77.
-  first CannotCrease $
-    creaseAllAlong
-      [(layerFrom share, layerTo share, layerAs share) | share <- shares]
-      (foldedPattern folded)
+  (out, pieces) <-
+    first CannotCrease $
+      creaseAllAlongWith
+        how
+        [(layerFrom share, layerTo share, layerAs share) | share <- shares]
+        (foldedPattern folded)
+  pure
+    Creased
+      { creasedPattern = out,
+        creasedShares =
+          [ Share (layerFace share) (layerFrom share) (layerTo share) (layerAs share) drawn
+            | (share, drawn) <- zip shares pieces
+          ]
+      }
 
 -- | One layer's share of the line: where it lands on the sheet, and what kind
 -- of crease it is there.
 data LayerCrease = LayerCrease
-  { layerFrom :: !V2,
+  { layerFace :: !FaceId,
+    layerFrom :: !V2,
     layerTo :: !V2,
     layerAs :: !Assignment
   }
@@ -332,7 +536,8 @@ shareFor sheet placements assignment line panel = do
   let back = inverse placed
   pure
     LayerCrease
-      { layerFrom = ontoSheet back u,
+      { layerFace = panelId panel,
+        layerFrom = ontoSheet back u,
         layerTo = ontoSheet back v,
         layerAs = if facesUp placed then assignment else theOtherWay assignment
       }
