@@ -25,8 +25,11 @@ direction. The owner asked for M4 on 2026-12-05.
 | --- | --- |
 | 2026-12-05 | Plan written from five read-only reviews of the PRDs against `0b519f3`. **Nothing is built.** No issues are filed yet: filing one per lane, as M3 did in #635–#645, waits for the owner's word |
 | 2026-12-05 | **N2 built** (#701): `StartError` and `untouchedFold` in `Origami.Folding`, called by `Flap.prepareHinge` before its surface check. `RunSpec`'s two `FlapSurface` cases pass unchanged. With the comparison of positions removed, the new `FlapSpec` case fails, and so does the older "forged starts" case, which had exercised the check without naming its refusal |
+| 2026-12-05 | [§Roadmap](#roadmap) added, and one issue filed per lane at the owner's word: #700 to #706. Writing it found four slips in this file, corrected here: N8 was missing from the next action; N14 was said to wait on N4; no slice held #646, now N26; and N24 was said to close #560 |
 
-**Next action:** N0, and in parallel N1, N2, N5 and N20, which wait on nothing.
+**Next action:** N8, open as #709, which [D8](decisions.md#d8-folding-some-layers)
+asks for before anything relies on the selection rule. N3 is unblocked now that
+N2 has merged (#708). N0, N1, N5 and N20 wait on nothing.
 
 ## What blocks hand folding today
 
@@ -44,9 +47,9 @@ Two refusals in the runner, both read at `0b519f3`:
   `top N layers` and `top flap` are refused as "choosing which layers to
   fold", even with a seed. They already parse, check, elaborate and print.
 
-**The shortest chain that unblocks a plain `fold P to Q` on folded paper** is
-N2 → N3 → N6 → N8 → N14, with N1 before N14. Everything else in M4 can follow
-it.
+**What unblocks a plain `fold P to Q` on folded paper** is N14, which needs N1,
+N6 and N8. N6 needs N3, and N3 needs N2, so the longest wait is
+N2 → N3 → N6 → N14. Everything else in M4 can follow it.
 
 ## Slices
 
@@ -58,7 +61,7 @@ the change that would make its test fail, as
 
 | N | Scope | After |
 | --- | --- | --- |
-| **N0** | Correct the PRDs where [§Findings](#findings-that-change-the-prds) says they are wrong: D11's crane relations (finding 1), the false claims (finding 3), PRD 12's citation (finding 2). Post [decisions §3](decisions.md#3-recorded-text-this-design-changes) row 3's rewrite of #60's done-when as a comment on #60. File L6's issue ([§10](decisions.md#10-corrections) item 31, never filed). Changes only `PRDs/` | — |
+| **N0** | Correct the PRDs where [§Findings](#findings-that-change-the-prds) says they are wrong: D11's crane relations (finding 1), the false claims (finding 3), PRD 12's citation (finding 2). Post [decisions §3](decisions.md#3-recorded-text-this-design-changes) row 3's rewrite of #60's done-when as a comment on #60. Record #701 as L6's issue ([§10](decisions.md#10-corrections) item 31, never filed): it carries L6 as N1, so no second issue is filed. Changes only `PRDs/` | — |
 
 ### Creasing ([05](05-prd-library-additions.md) L6–L8)
 
@@ -67,7 +70,7 @@ the change that would make its test fail, as
 | **N1** | L6: `LineStopsOnTheModel !CreaseEnd !V2 !FaceId`; export `coord`; delete `creaseEndFlag`. Update the pinned sentence in `ThroughLayersSpec`, `ErrorSpec.hs:386` (which the PRD missed) and the `usage.md` example, re-run on `bird-base.cp`. [§3](decisions.md#3-recorded-text-this-design-changes) row 17 | a flag name remains in the sentence; the carried point is not the end given | — |
 | **N2** | L7: `StartError` and `untouchedFold` in `Origami.Folding`; `Flap.prepareHinge` calls it, then its surface check | a new `FlapSpec` case moving one vertex by 1e-6 no longer gives `FlapStartMismatch`. It is the first test of that check. `RunSpec`'s two `FlapSurface` cases must stay green | — |
 | **N3** | L8a: `Creased` and `creaseLayersThrough` for one request, on chosen faces, with `NotTheWorkingFold`, `LayerNotInThisFold`, `NoLayersChosen`. `creaseThroughLayers` rewritten over the unchecked worker. `Creased` also returns each share's material segment and letter, which the runner's records need (finding 5) | every face chosen differs from `creaseThroughLayers` on a `ThroughLayersSpec` input; the crane rows differ: at y = 1/4, faces {2, 3, 6, 7}, 4 ids, 76 faces; at the wing root, faces {2, 3, 6, 7, 32, 34, 35, 38}, 8 ids, 80 faces against `buildCraneWingWith WithoutWidestJoin`, ids compared as sets; `AtRest` writes a piece off 0 | N2 |
-| **N4** | L8b: several requests in one `creaseAllAlongWith` call; `RequestRefused i`; a single request's refusal stays bare | two requests differ from one call over the concatenated shares | N3 |
+| **N4** | L8b: several requests in one `creaseAllAlongWith` call; `RequestRefused i`; a single request's refusal stays bare. N26 needs it; N14 does not, since one fold line is one request | two requests differ from one call over the concatenated shares | N3 |
 
 ### Cover and orders (05 L9–L10)
 
@@ -84,7 +87,7 @@ the change that would make its test fail, as
 | **N8** | `selectLayers` for "the flap containing", pure, on a `Folded` and a line, taking the seed's picked faces. Its error type needs a name of its own: `Sequence.Error.SelectionError` exists (finding 6) | the crane's two wings at y = 1/4, {2, 3, 6, 7} and {0, 1, 4, 5}, or at the wing root, {2, 3, 6, 7, 32, 34, 35, 38} and {0, 1, 4, 5, 33, 36, 37, 39}, differ. **The root row is the Haskell reproduction D8 requires of the first M4 PR.** Build its line from `wingRoot`, not a typed decimal: a line 1e-8 lower crosses 48 faces, not 40 | — |
 | **N9** | The coupling check: a selection still joined to paper that stays | {6, 7} on the crane at y = 1/4 is accepted; so is {1} alone on the square base | N8 |
 | **N10** | `top N`, with `DepthChangesAlong` | quarter fold: top 1 is not {2} from +z or not {3} from −z | N5, N8; question Q2 |
-| **N11** | `FlapCovered` | quarter fold, seed near (1, 0): accepted either way; the control near (0, 1), in front, refused | N5, N8; question Q2 |
+| **N11** | `FlapCovered` | quarter fold, seed near (1, 0): accepted either way; the control near (0, 1), in front, refused | N5, N10; question Q2 |
 | **N12** | `top flap`, with `NoUncoupledFlap` | square base: not {0, 1} | N9, N10 |
 
 ### Runner
@@ -92,9 +95,10 @@ the change that would make its test fail, as
 | N | Scope | Red if | After |
 | --- | --- | --- | --- |
 | **N13** | `Resolve.flapOf` calls `selectLayers` on existing-crease hinges, so the rule is written once | any golden or refusal changes, E10's `FlapEndpointOrder` included | N8; question Q3 |
-| **N14** | **Fold through layers.** `creaseAcross` on folded paper: ends for the line clear of the model; select, then `creaseLayersThrough AtRest`; carry the orders; record each new crease with its letter, joined end to end as `chordsAcross` does; `hingeAlong` allows crossed paper that does not move; a `MoveFailure` wrapping `ThroughError`. **This unblocks hand folding** | the spike's refused second fold still refuses; a fold on a flat sheet changes any byte | N1, N4, N6, N8 |
+| **N14** | **Fold through layers.** `creaseAcross` on folded paper: ends for the line clear of the model; select, then `creaseLayersThrough AtRest`; carry the orders; record each new crease with its letter, joined end to end as `chordsAcross` does; `hingeAlong` allows crossed paper that does not move; a `MoveFailure` wrapping `ThroughError`. **This unblocks hand folding** | the spike's refused second fold still refuses; a fold on a flat sheet changes any byte | N1, N6, N8 |
 | **N15** | `all layers` | — | N14; question Q1 |
 | **N16** | `top N` and `top flap` in the runner; the record pins every moving piece's seed | the `Run.hs:692` text survives | N10, N12, N15; question Q4 |
+| **N26** | Batch a step's new creases into one call: [#646](https://github.com/avalonalex/senbazuru/issues/646), which owner decision 77 deferred to M4 and which holds the scope and the done-when | the first record's `recordBefore` does not already hold the second diagonal | N4, N14 |
 
 ### Stacking (05 L12, D11)
 
@@ -112,11 +116,79 @@ the change that would make its test fail, as
 | **N21** | The slow CI job (owner decision 12): re-measure the files holding a test of 10 s or more at the PR's base, by [decisions' appendix](decisions.md#appendix-commands-behind-the-numbers) command 14; move them and their four goldens; `--skip` and `--match`; [§3](decisions.md#3-recorded-text-this-design-changes) row 15. Coordinates with M3's S38 ([#644](https://github.com/avalonalex/senbazuru/issues/644)), which also uses `describe "slow"` | N20 |
 | **N22** | `repeat` in the runner: the isometry maps the sheet to itself; `RepeatNotSymmetric`; derived names | N14 |
 | **N23** | Quarter-fold test 2 ([09 §2.3](09-testing-and-acceptance.md)): its source, rules T1–T5, and state 2's counts (9, 12, 4), which are **UNVERIFIED** as runner output | N14 |
-| **N24** | The crane-wing prefix in the slow job, compared within 1e-12 with `buildCraneWingWith WithoutWidestJoin` at `wingRoot`, and its root golden. Closes [#560](https://github.com/avalonalex/senbazuru/issues/560) | N14, N19, N21 |
+| **N24** | The crane-wing prefix in the slow job, compared within 1e-12 with `buildCraneWingWith WithoutWidestJoin` at `wingRoot`, and its root golden (owner decision 48). Advances [#560](https://github.com/avalonalex/senbazuru/issues/560), which stays open: its done-when also holds work before M6 | N14, N19, N21 |
 | **N25** | Last: test 2's page golden; [§3](decisions.md#3-recorded-text-this-design-changes) rows 16 and 18. Closes [#60](https://github.com/avalonalex/senbazuru/issues/60) | N23; M3's S40 ([#644](https://github.com/avalonalex/senbazuru/issues/644)), which changes what `run` draws by default |
 
 `repeat`'s and `checkpoint`'s notes on a run page touch `Render.Sequence`, so
 they follow [#643](https://github.com/avalonalex/senbazuru/issues/643).
+
+## Roadmap
+
+The order to run the slices in, and what each stage waits on. A *lane* is a
+chain of slices on one subject, with one issue.
+
+| Lane | Slices | Issue |
+| --- | --- | --- |
+| Record | N0 | [#700](https://github.com/avalonalex/senbazuru/issues/700) |
+| Creasing | N1–N4 | [#701](https://github.com/avalonalex/senbazuru/issues/701) |
+| Cover and orders | N5–N7 | [#702](https://github.com/avalonalex/senbazuru/issues/702) |
+| Selection | N8–N12 | [#703](https://github.com/avalonalex/senbazuru/issues/703) |
+| Runner | N13–N16, N26 | [#704](https://github.com/avalonalex/senbazuru/issues/704) |
+| Stacking | N17–N19 | [#705](https://github.com/avalonalex/senbazuru/issues/705) |
+| Tests and CI | N20–N25 | [#706](https://github.com/avalonalex/senbazuru/issues/706) |
+
+### Stages
+
+Stages 4 and 5 do not wait on each other, and their library slices (N9 to N13,
+N17 and N18) do not wait on the gate, so they start during stages 2 and 3.
+
+| Stage | Slices | What it gives | Waits on |
+| --- | --- | --- | --- |
+| **1. Ground** | N8, N0, N1, N2, N5, N20 | The wing-root selection reproduced in Haskell; the PRDs corrected; an error that names its point; the untouched-fold check; ordered cover; fixtures in `beforeAll` | nothing |
+| **2. Crease and carry** | N3, then N6 and N4, then N7 | Chosen layers creased at rest, and the layer order carried across the new creases | N2 |
+| **3. The gate** | N14 | A plain `fold P to Q` runs on folded paper, which is the second half of [PRD 12](12-prd-folding-by-hand.md)'s P1 gate | N1, N6, N8 |
+| **4. Layer words** | N9, N10, N11, N12, N13, then N15, N16 | `all layers`, `top N layers` and `top flap` run | N5, N8, N14; Q1 to Q4 |
+| **5. Stacking** | N17, N18, N19 | Relations choose a stacking; `start folded` and `checkpoint` run | N0 |
+| **6. Close** | N21, N22, N23, N24, N26, then N25 | The slow job, `repeat`, both of M4's tests, batching, and #60 closed | N14, N19, N20; M3's S40 |
+
+The longest chain is N2 → N3 → N6 → N14 → N15 → N16, six pull requests. The gate
+is the fourth.
+
+### Slices that share a file
+
+The *After* columns say what a slice needs. They do not say which slices edit
+the same file, and two pull requests open on one file cost a rebase each. Where
+two of these are ready at once, they merge in the order given, as M3's
+`Render.Sequence` slices did (#643).
+
+| File | Slices, in merge order | How it was found |
+| --- | --- | --- |
+| `Origami/ThroughLayers.hs` | N1, N8, N3, N6, N4, N9, N10, N11, N12 | 05's Module lines put L6, L8, L10 and L11 all in this module |
+| `Sequence/Run.hs` | N14 first, then one at a time as each is ready: N15, N16, N19, N22, N26 | `creaseAcross` (`:766`), the selector refusal (`:692`), and `start folded`, `checkpoint` and `repeat` (`:457`, `:621`) |
+| `Sequence/Resolve.hs` | N13, N14 | `flapOf` (`:790`) and `hingeAlong` (`:599`) |
+| `Sequence/Error.hs` | N1, N14, N18 | each adds or changes a constructor |
+| Spec files that build a fixture in `runIO` | N20 before any slice that edits `CraneWingSpec` | [#547](https://github.com/avalonalex/senbazuru/issues/547) moves three specs |
+
+### What gates M4 from outside
+
+- **M3 is not finished.** Eight of its slices were open on 2026-12-05: S35,
+  S32b, S36 and S37 ([#643](https://github.com/avalonalex/senbazuru/issues/643)),
+  S38, S39 and S40 ([#644](https://github.com/avalonalex/senbazuru/issues/644))
+  and S41 ([#645](https://github.com/avalonalex/senbazuru/issues/645)). N25
+  waits on S40, and S40 waits on S35, S36, S37 and S39. So M3's last slices run
+  beside stages 1 to 5, or #60 cannot close.
+- **Four questions for the owner**, [below](#questions-for-the-owner-asked-at-their-own-slice).
+  Q2 is the one to ask early: it can be measured once N5 and N8 have merged, and
+  N10, N11, N12 and N16 all wait on it.
+- **Branch protection.** N21 adds the slow job, and only the owner can list it
+  as a required check on `main`.
+
+### What waits on M4
+
+- [PRD 12](12-prd-folding-by-hand.md)'s P1, the second half of its gate, on N14.
+- [#426](https://github.com/avalonalex/senbazuru/issues/426), the flat water
+  bomb's tuck chosen by relations, on N17.
+- M5 and M6 ([decisions §8](decisions.md#8-milestones)).
 
 ## Findings that change the PRDs
 
