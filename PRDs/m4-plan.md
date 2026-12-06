@@ -26,10 +26,12 @@ direction. The owner asked for M4 on 2026-12-05.
 | 2026-12-05 | Plan written from five read-only reviews of the PRDs against `0b519f3`. **Nothing is built.** No issues are filed yet: filing one per lane, as M3 did in #635–#645, waits for the owner's word |
 | 2026-12-05 | **N2 built** (#701): `StartError` and `untouchedFold` in `Origami.Folding`, called by `Flap.prepareHinge` before its surface check. `RunSpec`'s two `FlapSurface` cases pass unchanged. With the comparison of positions removed, the new `FlapSpec` case fails, and so does the older "forged starts" case, which had exercised the check without naming its refusal |
 | 2026-12-05 | [§Roadmap](#roadmap) added, and one issue filed per lane at the owner's word: #700 to #706. Writing it found four slips in this file, corrected here: N8 was missing from the next action; N14 was said to wait on N4; no slice held #646, now N26; and N24 was said to close #560 |
+| 2026-12-05 | **N8 built** ([#703](https://github.com/avalonalex/senbazuru/issues/703), [C165](decisions.md#changes-since-draft-v2)): `Origami.ThroughLayers.selectLayers` for the flap containing a seed, with `SelectLayersError`. It gives the crane's two wings at folded y = 1/4 and at `wingRoot`, the Haskell reproduction [D8](decisions.md#d8-folding-some-layers) asked of the first M4 PR. Not wired into the runner: that is N13 and N14. Two things N3 and N14 should know. The selection is the same a hundred-millionth either side of the root, though the faces crossed go from 40 to 48, so it is the creasing's counts and not the selection that need `wingRoot`'s exact height. And `selectLayers` reads its two points as the whole line through them, where `creaseThroughLayers` reads a segment, so N14 still has to give the creasing ends clear of the model |
 
-**Next action:** N8, open as #709, which [D8](decisions.md#d8-folding-some-layers)
-asks for before anything relies on the selection rule. N3 is unblocked now that
-N2 has merged (#708). N0, N1, N5 and N20 wait on nothing.
+**Next action:** N3, unblocked now that N2 has merged (#708), since the gate
+waits longest on it. N8 has reproduced the wing-root selection, as
+[D8](decisions.md#d8-folding-some-layers) asked before anything relies on the
+rule, so N9 and N13 are unblocked too. N0, N1, N5 and N20 wait on nothing.
 
 ## What blocks hand folding today
 

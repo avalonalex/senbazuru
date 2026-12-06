@@ -970,7 +970,8 @@ index 2
   the paper is cut along the line: `[2, 3, 6, 7, 32, 34, 35, 38]`, the wing's four
   faces and the four triangles folded inside it between its widest point, folded
   y = 0.324, where its sides are creased to them, and its root
-  ([02's check P](02-language-semantics.md#check-p)). That is Python evidence, not Haskell
+  ([02's check P](02-language-semantics.md#check-p)). That was Python evidence when
+  written, and `selectLayers` has since given the same faces in Haskell
   ([D8](decisions.md#d8-folding-some-layers)).
 - **The expected kind is `FlapCovered`, not `FlapEndpointOrder`.** The selection
   rule refuses a fold when a stationary face is nearer than the flap on the side it
