@@ -96,6 +96,7 @@ before milestone M8; until then it comes from the study
 | [10 Roadmap, risks, questions](10-roadmap-risks-questions.md) | Milestones and order, issue mapping, risks, owner decisions, corrections to file |
 | [11 Refined final forms](11-prd-refined-final-forms.md) | Why the finished crane looks unrefined, measured; the paper screen; the look track; the shape track (valid starts, contact, paths, inflation); milestones F0–F7 with a go/no-go; proposed amendments |
 | [12 Folding by hand](12-prd-folding-by-hand.md) | Play mode and the Render button; what the spike showed (M4 on the critical path); plasticity after Narain 2013; whether Haskell suits the simulation; milestones P0–P5 with a go/no-go |
+| [M4 plan](m4-plan.md) | The bookkeeping for milestone M4, folding some layers: slices N0–N25 with their order, what planning found wrong in the PRDs, the questions each slice will ask, and where the work stands |
 | [glossary-additions](glossary-additions.md) | The one copy of every new term; keep it open beside the rest |
 | [research/](research/README.md) | The evidence the PRDs cite |
 

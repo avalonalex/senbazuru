@@ -1,0 +1,27 @@
+import qualified Data.ByteString as BS
+import qualified Data.Map.Strict as M
+import Senbazuru.Fold.Load
+import Senbazuru.Fold.Types
+import Senbazuru.Origami.Folding
+import Senbazuru.Origami.Stacking
+import Senbazuru.Geometry
+import Senbazuru.Geometry.Polygon
+bytes <- BS.readFile "examples/crane.fold"
+let Right file = decodeFoldFile bytes
+let cp = keyFrame file
+let Right folded = foldFrame cp
+let Right space = stackingSpace defaultBudget folded
+print (length (stackingsChoices space), map (length . choiceStates) (stackingsChoices space))
+let coords = verticesCoords cp
+let ringPts r = [ let (x:y:_) = coords !! v in V2 x y | VertexId v <- r ]
+let facesAt p = [ i | (i, r) <- zip [0 :: Int ..] (facesVertices cp), distanceOutside (ringPts r) p <= 0 ]
+print (length (facesVertices cp), length (facesVertices folded))
+print (facesAt (V2 0.25 0.2), facesAt (V2 0.375 (5/9)), facesAt (V2 (4/9) 0.375))
+let states = [ M.union st (stackingsForced space) | st <- choiceStates (head (stackingsChoices space)) ]
+let ab st f g = if f < g then M.lookup (FaceId f, FaceId g) st else not <$> M.lookup (FaceId g, FaceId f) st
+mapM_ (\(k, st) -> print (k, ab st 10 27, ab st 10 29, ab st 27 29)) (zip [0 :: Int ..] states)
+print [ M.lookup k (stackingsForced space) | k <- [(FaceId 10, FaceId 27), (FaceId 10, FaceId 29)] ]
+let tails = [ i | (i, r) <- zip [0 :: Int ..] (facesVertices cp), VertexId 0 `elem` r ]
+print tails
+mapM_ (\(k, st) -> print (k, [ (t, ab st t 27, ab st t 65, ab st t 29, ab st t 66) | t <- tails ])) (zip [0 :: Int ..] states)
+print (choicePairs (head (stackingsChoices space)))
