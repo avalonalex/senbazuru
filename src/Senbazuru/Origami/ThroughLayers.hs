@@ -79,28 +79,79 @@
 -- 120 are on the boundary of every face they touch and 128 are inside some
 -- other face and refused; the bird base splits 24 to 20; the quarter fold, whose
 -- four layers land exactly on top of one another, is 16 to nothing.
+--
+-- == Choosing which paper a fold moves
+--
+-- Everything above creases /every/ layer under the line. A book usually means
+-- fewer: \"fold the wing down\" on a finished crane is a line that passes over
+-- forty faces of the model and is meant for eight of them. 'selectLayers'
+-- answers which, and it is here, beside the creasing it will choose for,
+-- because the two have to agree about one thing exactly: which faces the line
+-- /crosses/. Both ask 'crossing', so they cannot disagree.
+--
+-- The rule is the one a person follows with scissors. Cut the folded model
+-- along the line, through every face the line crosses and along every crease
+-- that already lies on it. The paper falls into pieces. The author has named a
+-- __seed__, a point of the sheet on the paper they mean to move; the piece
+-- holding the seed is the paper that moves, and 'selectLayers' returns its
+-- faces. That piece is \"the flap containing the seed\". Flap and seed are
+-- both in @docs\/glossary.md@.
+--
+-- Three things about it that are easy to get wrong:
+--
+-- __A cut face is two pieces of paper and one face.__ The walk that finds the
+-- seed's piece therefore does not walk over faces. It walks over /halves/: a
+-- face the line crosses is two places to stand, one on each side, and a face
+-- it does not cross is one. Two faces sharing an edge are joined on a side
+-- only if that edge has an end on that side. Walking over whole faces would
+-- step from the half of a cut face on the seed's side to the half beyond the
+-- line, and from there to the rest of the model.
+--
+-- __The answer is faces, though, not halves.__ A face is in the answer if any
+-- half of it was reached. For a face the line crosses that means part of it
+-- moves, and the creasing that follows is what makes the part a face of its
+-- own.
+--
+-- __The line is the whole line through the two points given__, not the
+-- stretch between them. A fold line has no ends: paper folds along all of it.
+-- So nothing here asks where the two points are, where 'creaseThroughLayers'
+-- has to refuse an end that stops inside a face.
+--
+-- This is the first of several ways to choose. Counting layers from the top,
+-- and refusing a choice still joined to paper that stays or lying under paper
+-- that stays, are not built yet; 'Selector' has one constructor until they
+-- are.
 module Senbazuru.Origami.ThroughLayers
   ( creaseThroughLayers,
     ThroughError (..),
     renderThroughError,
+
+    -- * Choosing which paper moves
+    selectLayers,
+    Selector (..),
+    SelectLayersError (..),
   )
 where
 
 import Control.Monad (guard, when)
 import Data.Bifunctor (first)
 import Data.IntMap.Strict qualified as IM
-import Data.Maybe (mapMaybe)
+import Data.IntSet qualified as IS
+import Data.Map.Strict qualified as M
+import Data.Maybe (isJust, mapMaybe)
+import Data.Set qualified as S
 import Data.Text (Text)
 import Senbazuru.Explain (Explain (..), num, tshow)
 import Senbazuru.Fold.Creasing (creaseAllAlong)
-import Senbazuru.Fold.Query (CreaseEnd (..), FoldError (..), creaseEndFlag)
+import Senbazuru.Fold.Faces (toleranceOf)
+import Senbazuru.Fold.Query (CreaseEnd (..), Face (..), FoldError (..), creaseEndFlag)
 import Senbazuru.Fold.Types (Assignment (..), FaceId (..), Frame (..))
-import Senbazuru.Geometry (V2 (..), norm, (^+^), (^-^))
-import Senbazuru.Geometry.Polygon (clipSegment, strictlyInside)
+import Senbazuru.Geometry (V2 (..), dot, norm, (^+^), (^-^))
+import Senbazuru.Geometry.Polygon (clipSegment, cross2, distanceOutside, edges, strictlyInside)
 import Senbazuru.Geometry.Rigid (Rigid, applyRigid, inverse)
 import Senbazuru.Geometry.V3 (V3 (..))
 import Senbazuru.Geometry.VectorSpace ((*^))
-import Senbazuru.Origami.Flat (FlatError (..), Panel (..), Sheet (..), flatSheet)
+import Senbazuru.Origami.Flat (FlatError (..), Panel (..), Sheet (..), flatSheet, vertexAt)
 import Senbazuru.Origami.Folding
   ( Folded (..),
     FoldingError,
@@ -274,21 +325,10 @@ data LayerCrease = LayerCrease
   deriving stock (Eq, Show)
 
 -- | What the drawn line becomes on one face's worth of paper, if it crosses it.
---
--- The two tests are one question asked twice, and both are needed.
--- 'clipSegment' hands back a segment lying exactly /along/ an edge of the ring
--- whole, because such a segment is inside the polygon by the boundary-included
--- reading it uses. That is a line drawn down the fold rather than across the
--- paper, and creasing along a crease that is already there is refused later
--- anyway, less clearly. So the midpoint is asked whether it is properly inside.
--- The length test catches the other degenerate clip, where the line only grazes
--- a corner. "Senbazuru.Origami.Stacking"'s @runsAcross@ is the same pair.
 shareFor :: Sheet -> IM.IntMap Rigid -> Assignment -> (V2, V2) -> Panel -> Maybe LayerCrease
 shareFor sheet placements assignment line panel = do
   placed <- IM.lookup (unFaceId (panelId panel)) placements
-  (u, v) <- clipSegment (panelRing panel) line
-  guard (norm (v ^-^ u) > sheetHair sheet)
-  guard (strictlyInside (sheetHair sheet) (panelRing panel) (0.5 *^ (u ^+^ v)))
+  (u, v) <- crossing sheet line panel
   let back = inverse placed
   pure
     LayerCrease
@@ -304,6 +344,29 @@ shareFor sheet placements assignment line panel = do
     -- again.
     ontoSheet back (V2 x y) = case applyRigid back (V3 x y (sheetPlane sheet)) of
       V3 x' y' _ -> V2 x' y'
+
+-- | The stretch of a drawn line that crosses a face, in the folded model's
+-- coordinates, or 'Nothing' if the line does not cross it.
+--
+-- __The one definition of \"crossed\"__: creasing asks it to decide which
+-- faces get a crease, and 'selectLayers' asks it to decide which faces are
+-- cut, and a fold that selected by one reading and creased by another would
+-- crease paper it had not chosen.
+--
+-- The two tests are one question asked twice, and both are needed.
+-- 'clipSegment' hands back a segment lying exactly /along/ an edge of the ring
+-- whole, because such a segment is inside the polygon by the boundary-included
+-- reading it uses. That is a line drawn down the fold rather than across the
+-- paper, and creasing along a crease that is already there is refused later
+-- anyway, less clearly. So the midpoint is asked whether it is properly inside.
+-- The length test catches the other degenerate clip, where the line only grazes
+-- a corner. "Senbazuru.Origami.Stacking"'s @runsAcross@ is the same pair.
+crossing :: Sheet -> (V2, V2) -> Panel -> Maybe (V2, V2)
+crossing sheet line panel = do
+  (u, v) <- clipSegment (panelRing panel) line
+  guard (norm (v ^-^ u) > sheetHair sheet)
+  guard (strictlyInside (sheetHair sheet) (panelRing panel) (0.5 *^ (u ^+^ v)))
+  pure (u, v)
 
 -- | Whether the fold recorded a motion for this face.
 hasPlacement :: IM.IntMap Rigid -> Panel -> Bool
@@ -341,3 +404,178 @@ fromFlat = \case
   PaperInTheAir dz -> PaperStillInTheAir dz
   ConcaveFace f -> FaceNotConvex f
   FlatRefused err -> ThroughRefused err
+
+-- | How an author says which paper a fold moves.
+--
+-- One way so far; the module header says which are to come.
+data Selector
+  = -- | The flap containing a __seed__: a point on the paper that is to move,
+    -- given where it is on the unfolded sheet, with the faces of
+    -- 'foldedPattern' it picks.
+    --
+    -- Both, because a seed is often a corner of the sheet, and a corner lies
+    -- inside no face: it is on the boundary of every face that meets there.
+    -- Which faces a point picks is the caller's rule and is decided before
+    -- this is called. What is checked here is only that the two agree: each
+    -- face must hold the point, edge included, to within the tolerance the
+    -- sheet's own faces are traced by ('toleranceOf').
+    FlapContaining !V2 ![FaceId]
+  deriving stock (Eq, Show)
+
+-- | Everything that stops 'selectLayers' choosing the paper a fold moves.
+--
+-- Named apart from the runner's @SelectionError@
+-- ("Senbazuru.Sequence.Error"), which is about what an author wrote. This is
+-- about the model and the line.
+data SelectLayersError
+  = -- | The folded model cannot be read as flat polygons in one plane, so there
+    -- is no plane for the line to be drawn in.
+    SelectionNotFlat !FlatError
+  | -- | The two points given for the line are the same point, so they name no
+    -- line.
+    FoldLineWithoutLength
+  | -- | The seed came with no faces, so it names no paper.
+    SeedPicksNoFace
+  | -- | A face the seed is said to pick is not a face of this fold.
+    SeedFaceNotInFold !FaceId
+  | -- | A face the seed is said to pick does not hold it. Carries the face and
+    -- how far outside it the seed is.
+    --
+    -- Checked because the alternative is a wrong answer: the seed's place in
+    -- the folded model is read through its faces, and a face that does not
+    -- hold it would put it somewhere it is not, possibly across the line.
+    SeedOutsideFace !FaceId !Double
+  | -- | The seed lies on the fold line, so it is on both sides and says nothing
+    -- about which one moves. Carries where the seed is in the folded model.
+    SeedOnFoldLine !V2
+  deriving stock (Eq, Show)
+
+instance Explain SelectLayersError where
+  explain = \case
+    SelectionNotFlat err ->
+      "the paper a fold moves can only be chosen on a model folded flat, and "
+        <> explain err
+    FoldLineWithoutLength ->
+      "the two points given for the fold line are the same point, so they name"
+        <> " no line to fold along"
+    SeedPicksNoFace ->
+      "the point naming the paper that moves came with no faces, so it names"
+        <> " no paper"
+    SeedFaceNotInFold (FaceId f) ->
+      "the point naming the paper that moves is said to lie in face "
+        <> tshow f
+        <> ", which is not a face of this fold"
+    SeedOutsideFace (FaceId f) apart ->
+      "the point naming the paper that moves is said to lie in face "
+        <> tshow f
+        <> ", and lies "
+        <> num apart
+        <> " outside it"
+    SeedOnFoldLine (V2 x y) ->
+      "the point naming the paper that moves folds to ("
+        <> num x
+        <> ", "
+        <> num y
+        <> "), which is on the fold line and so on both sides of it"
+
+-- | The faces a fold along a line moves.
+--
+-- @selectLayers selector line folded@ reads the line's two points __in the
+-- folded model's coordinates__, as 'creaseThroughLayers' reads its own, and
+-- takes the line to run through them without end. The faces handed back are
+-- faces of 'foldedPattern', which are the faces 'foldedFrame' numbers too.
+--
+-- A face the line crosses is in the answer when the half on the seed's side
+-- is; the header says why that is a face and not a half. Nothing here is
+-- creased, and nothing is refused for being a poor fold: a choice that is
+-- still joined to the paper left behind comes back as it is.
+selectLayers :: Selector -> (V2, V2) -> Folded -> Either SelectLayersError (S.Set FaceId)
+selectLayers (FlapContaining seed picked) (from, to) folded = do
+  sheet <- first SelectionNotFlat (flatSheet (foldedFrame folded))
+  let hair = sheetHair sheet
+  when (norm (to ^-^ from) <= hair) (Left FoldLineWithoutLength)
+  -- Whether the seed is in a face is a question about the sheet, so it is
+  -- judged by the sheet's tolerance and not the folded model's hair. The two
+  -- differ: this one is a billionth of the sheet's diagonal, and a caller
+  -- that picked the seed's faces by it must not be refused by a tighter one.
+  let room = toleranceOf [V2 x y | x : y : _ <- verticesCoords (foldedPattern folded)]
+  places <- traverse (seedThrough room sheet (foldedPlacements folded) seed) picked
+  at <- case places of
+    [] -> Left SeedPicksNoFace
+    place : _ -> Right place
+  -- Which side of the line a point is on: 1, -1, or 0 for on it. Divided by
+  -- the line's length so that the number compared with the hair is a
+  -- distance.
+  let side x
+        | abs offset <= hair = 0 :: Int
+        | offset > 0 = 1
+        | otherwise = -1
+        where
+          offset = cross2 (to ^-^ from) (x ^-^ from) / norm (to ^-^ from)
+  when (side at == 0) (Left (SeedOnFoldLine at))
+  let line = acrossTheModel sheet (from, to)
+      cut = IS.fromList [f | p <- sheetPanels sheet, isJust (crossing sheet line p), let FaceId f = panelId p]
+      -- A place to stand: a face and a side of the line. A face the line does
+      -- not cross is one place whichever side is asked for.
+      half f s = if IS.member f cut then (f, s) else (f, 0)
+      owners =
+        M.fromListWith
+          (++)
+          [ (if a < b then (a, b) else (b, a), [f])
+            | face <- sheetFaces sheet,
+              let FaceId f = faceId face,
+              (a, b) <- edges (faceVertexIds face)
+          ]
+      -- Two faces sharing an edge are joined on each side the edge has an end
+      -- on. An edge with both ends on the line is a crease lying along the
+      -- fold: it has an end on neither side, so it joins nothing, and that is
+      -- the cut along a crease already there. The line that looks like a
+      -- mistake is the one for an edge that /crosses/: it joins its faces
+      -- twice, once on each side, and both are right.
+      joins =
+        [ (half f s, half g s)
+          | ((a, b), [f, g]) <- M.toList owners,
+            s <- S.toList (S.delete 0 (S.fromList [side (vertexAt sheet a), side (vertexAt sheet b)]))
+        ]
+      beside = M.fromListWith (++) (concat [[(x, [y]), (y, [x])] | (x, y) <- joins])
+      reach seen = \case
+        [] -> seen
+        x : rest
+          | S.member x seen -> reach seen rest
+          | otherwise -> reach (S.insert x seen) (M.findWithDefault [] x beside ++ rest)
+  pure (S.map (FaceId . fst) (reach S.empty [half f (side at) | FaceId f <- picked]))
+
+-- | Where a seed on the sheet is in the folded model, read through one of the
+-- faces it is said to lie in, or why that face cannot say.
+seedThrough :: Double -> Sheet -> IM.IntMap Rigid -> V2 -> FaceId -> Either SelectLayersError V2
+seedThrough room sheet placements (V2 x y) f = do
+  let missing = Left (SeedFaceNotInFold f)
+  placed <- maybe missing Right (IM.lookup (unFaceId f) placements)
+  ring <- case [panelRing p | p <- sheetPanels sheet, panelId p == f] of
+    r : _ -> Right r
+    [] -> missing
+  -- The sheet lies at z = 0, where a crease pattern is drawn, and the fold
+  -- carries the point to the plane the model lies in.
+  let at = case applyRigid placed (V3 x y 0) of
+        V3 x' y' _ -> V2 x' y'
+      apart = distanceOutside ring at
+  -- A rigid motion keeps distances, so asking the folded face about the
+  -- folded point is asking the face on the sheet about the seed.
+  when (apart > room) (Left (SeedOutsideFace f apart))
+  pure at
+
+-- | Two points on the same line, far enough apart to pass right over the
+-- model with room to spare at both ends.
+--
+-- 'crossing' clips a segment, and a fold line has no ends, so this hands it a
+-- segment that might as well have none. The ends are measured from the first
+-- point along the line's own direction, so a line given level stays exactly
+-- level: nothing is added to the coordinate that does not change.
+acrossTheModel :: Sheet -> (V2, V2) -> (V2, V2)
+acrossTheModel sheet (from, to) = (from ^+^ ((lo - room) *^ along), from ^+^ ((hi + room) *^ along))
+  where
+    along = (1 / norm (to ^-^ from)) *^ (to ^-^ from)
+    reaches = 0 : [dot (x ^-^ from) along | x <- IM.elems (sheetPositions sheet)]
+    lo = minimum reaches
+    hi = maximum reaches
+    room = 1 + (hi - lo)

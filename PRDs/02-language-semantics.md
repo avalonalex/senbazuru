@@ -919,8 +919,9 @@ is `[corner north-west, midpoint of edge north]`. The step folds the wing about 
 At folded y = 1/4 the same research
 ([gap-layer-selective-folds](research/gap-layer-selective-folds.md)) found that one
 layer of the wing is coupled, that "top flap" on a square base is two sheets, and that
-a quarter-fold seed near (1, 0) is covered. **All of this but the sense is Python
-evidence (§13).**
+a quarter-fold seed near (1, 0) is covered. **All of this but the sense was Python
+evidence (§13)** when it was written; the component, here and at folded y = 1/4, has
+since been reproduced in Haskell ([C165](decisions.md#changes-since-draft-v2)).
 
 ### 6.4 `unfold`, and `pre-crease`
 
@@ -1610,6 +1611,14 @@ From §6.3's crane example:
 - the 40 crossed faces;
 - the seed component of faces 2, 3, 6, 7, 32, 34, 35 and 38, which M4's acceptance
   depends on.
+
+The last two no longer rest on the script alone
+([C165](decisions.md#changes-since-draft-v2)): `selectLayers` gives the same
+component in Haskell, and `crossing`, the test of which faces a line crosses
+that it shares with the creasing, counts 40 at the root's height and 48 a
+hundred-millionth lower
+([`crossed-at-the-root.ghci`](research/scripts/m4/crossed-at-the-root.ghci); a
+measurement, pinned by no test).
 
 From the three results listed after it:
 

@@ -8,7 +8,7 @@
 -- stop. Nothing in the type says that, and it is the sort of rule a new
 -- instance breaks without anybody noticing until a message reads
 -- @cannot render foo.fold: The frame ...@. 'everyType' samples each type,
--- twenty-four of them, with one constructor each and a few with two to six:
+-- twenty-six of them, with one constructor each and a few with two to six:
 -- enough to catch a whole instance written the wrong way, not enough to catch
 -- one new arm added to an existing one, and hand-maintained either way. Treat it as a worked statement
 -- of the rule rather than as a guard. The sequence language's three types are
@@ -60,7 +60,7 @@ import Senbazuru.Origami.FlatFold qualified as Check
 import Senbazuru.Origami.Folding qualified as Fold
 import Senbazuru.Origami.Stacking qualified as Stack
 import Senbazuru.Origami.Surface (SurfaceError (..))
-import Senbazuru.Origami.ThroughLayers (ThroughError (..))
+import Senbazuru.Origami.ThroughLayers (SelectLayersError (..), ThroughError (..))
 import Senbazuru.Origami.Visible (CoverError (..))
 import Senbazuru.Render.Gltf (GltfError (..))
 import Senbazuru.Render.PaperMesh (PaperMeshError (..))
@@ -91,6 +91,8 @@ everyType =
     ("FlatError", explain (PaperInTheAir 0.25)),
     ("StackingError", explain (Stack.NonConvexFace (FaceId 2))),
     ("ThroughError", explain LineWithoutLength),
+    ("SelectLayersError", explain FoldLineWithoutLength),
+    ("SelectLayersError, a seed", explain (SeedOnFoldLine (V2 0.25 0.25))),
     ("GltfError", explain (GltfConcaveFace (FaceId 2))),
     ("StepError", explain (StepError 2 NoVertices)),
     ("SequenceError", explain (StaticRefused (InStep 2 Nothing) NoSpan EmptyStep)),
@@ -333,6 +335,13 @@ spec = do
     it "reaches the FoldingError instance where ThroughError wraps one" $ do
       let inner = Fold.DegenerateFace (FaceId 7)
       explain (CannotFold inner) `shouldBe` explain inner
+
+    -- Not forwarded bare: a reader asked for a fold, so the sentence says
+    -- what could not be chosen before it says why the model is not flat.
+    it "ends a SelectLayersError's sentence with the FlatError it wraps" $ do
+      let inner = PaperInTheAir 0.25
+      explain (SelectionNotFlat inner) `shouldSatisfy` T.isSuffixOf (explain inner)
+      explain (SelectionNotFlat inner) `shouldNotBe` explain inner
 
     -- A run's page refuses for the run or for the page, and says each in
     -- that one's own words; the CLI tells the two apart only to print the

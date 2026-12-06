@@ -155,8 +155,9 @@ before milestone M8; until then it comes from the study
    [flap](glossary-additions.md#words-the-prds-narrow) containing P: the paper
    still joined to P once the model is cut along the fold line. `top N layers`
    counts from the reader's side. One batched addition creases only the selected
-   faces. The rule rests on a Python re-implementation until M4 reproduces it in
-   Haskell. [02 §6.3](02-language-semantics.md#63-which-layers),
+   faces. The rule rested on a Python re-implementation; M4's first PR
+   reproduced its "flap containing" case in Haskell, and the rest still rests on
+   the script. [02 §6.3](02-language-semantics.md#63-which-layers),
    [05 L8](05-prd-library-additions.md#l8-creaselayersthrough).
 7. **Macro-moves** ([D9](decisions.md#d9-macro-moves-as-named-angle-relations)).
    `collapse`, `rabbit-ear` and `petal` turn several creases at tied rates. Each

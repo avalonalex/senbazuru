@@ -1,0 +1,13 @@
+:m + *Senbazuru.Origami.ThroughLayers Senbazuru.Fold.Load Senbazuru.Fold.Types
+import qualified Data.ByteString as BS
+bytes <- BS.readFile "examples/crane.fold"
+let Right file = decodeFile "examples/crane.fold" bytes
+let Right folded = foldFrameWith (keyFrame file)
+let Right sheet = flatSheet (foldedFrame folded)
+-- The folded height of the wing's root in closed form (05 L11). CraneWing.wingRoot, which the test uses, finds 0.37584855933367634.
+let root = 1 - (sqrt 2 / 4) * (1 + 2 * sin (pi / 8)) :: Double
+print root
+let crossed y = length [() | p <- sheetPanels sheet, isJust (crossing sheet (acrossTheModel sheet (V2 0 y, V2 2 y)) p)]
+-- Faces crossed at y = 1/4, at the root, at wingRoot's own height, and 1e-8 below and above the root.
+print (map crossed [0.25, root, 0.37584855933367634, root - 1e-8, root + 1e-8])
+:q

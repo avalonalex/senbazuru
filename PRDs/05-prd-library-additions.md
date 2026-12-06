@@ -974,6 +974,16 @@ selectLayers ::
   Either SelectionError (Set FaceId)
 ```
 
+**Built so far** ([C165](decisions.md#changes-since-draft-v2), N8 of the
+[M4 plan](m4-plan.md)): the `FlapContaining` case only, as
+`selectLayers :: Selector -> (V2, V2) -> Folded -> Either SelectLayersError (Set FaceId)`.
+It differs from the sketch in three ways. `FlapContaining` carries the faces
+its seed picks beside the seed, since a seed at a corner of the sheet lies
+inside no face. The error type is `SelectLayersError`, since
+`Sequence.Error.SelectionError` is the runner's. And the moving side and the
+reader's side are not parameters yet, since no built case reads them. Steps 3
+and 4 of the semantics below, the coupling and covered checks, are not built.
+
 **Semantics.** Specified in [02 §6.3](02-language-semantics.md#63-which-layers) from
 [gap-layer-selective-folds](research/gap-layer-selective-folds.md) "(a) A rule
 from line + selector to a face set": cut the crossed faces, take the *seed*'s

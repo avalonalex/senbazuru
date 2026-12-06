@@ -488,6 +488,7 @@ test-suite senbazuru-test
     Senbazuru.Origami.FoldingSpec
     Senbazuru.Origami.FlapSpec
     Senbazuru.Origami.LayersSpec
+    Senbazuru.Origami.SelectLayersSpec
     Senbazuru.Origami.StackingSpec
     Senbazuru.Origami.StepSpec
     Senbazuru.Origami.SurfaceSpec
