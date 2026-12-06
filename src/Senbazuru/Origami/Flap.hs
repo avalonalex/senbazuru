@@ -7,7 +7,11 @@
 -- See docs/glossary.md for faces, creases, material coordinates and fold angles.
 --
 -- Start with 'foldFrameWith' and select ids from its 'foldedPattern', since
--- cutting crossings can renumber the input. Travel is a signed CHANGE in the
+-- cutting crossings can renumber the input. The start must be that result
+-- unchanged: preparation asks 'untouchedFold' first, reports its refusals as
+-- 'FlapFolding', 'FlapGeometry' and 'FlapStartMismatch', and only then asks
+-- whether the start is a surface it can sweep ('FlapSurface'). So a start that
+-- is both edited and not a surface is refused as edited. Travel is a signed CHANGE in the
 -- crease's FOLD angle, in degrees. The stationary face's counterclockwise edge
 -- direction needs the NEGATIVE of that travel as a right-hand rotation; this
 -- is the same convention used by "Senbazuru.Origami.Folding".
@@ -108,7 +112,7 @@ import Senbazuru.Geometry (V2)
 import Senbazuru.Geometry.Rigid (Rigid, after, inverse)
 import Senbazuru.Geometry.V3 (V3 (..), cross, hasRelief, modelSpan, polygonNormal, zSpan)
 import Senbazuru.Geometry.VectorSpace
-import Senbazuru.Origami.Folding (Folded (..), FoldingError, facesUp, foldFrameWith)
+import Senbazuru.Origami.Folding (Folded (..), FoldingError, StartError (..), facesUp, foldFrameWith, untouchedFold)
 import Senbazuru.Origami.HingeSweep
 import Senbazuru.Origami.Layers (layerDepths)
 import Senbazuru.Origami.Surface
@@ -237,6 +241,14 @@ prepareFlapAlong eids side travel = prepareHinge eids side (Signed travel)
 prepareFlapToward :: [EdgeId] -> FaceId -> Double -> Toward -> Folded -> Either FlapError FlapMotion
 prepareFlapToward eids side magnitude toward = prepareHinge eids side (Towards magnitude toward)
 
+-- | 'untouchedFold'\'s refusals under this module's names, which are older
+-- than the shared check and which the sequence runner's messages match on.
+startRefusal :: StartError -> FlapError
+startRefusal = \case
+  StartFolding err -> FlapFolding err
+  StartGeometry err -> FlapGeometry err
+  StartMismatch -> FlapStartMismatch
+
 -- | How far to turn, as the two entries above are given it. A 'Towards' is
 -- signed only once the flap has been checked and its moving faces are known.
 data Travel = Signed !Double | Towards !Double !Toward
@@ -250,26 +262,22 @@ prepareHinge eids@(eid : _) side request supplied = do
   case [e | (i, e) <- zip [0 :: Int ..] eids, e `elem` take i eids] of
     repeated : _ -> Left (FlapDuplicateCrease repeated)
     [] -> pure ()
-  -- Folded's constructor is public. Rebuild its angle state instead of trusting
-  -- supplied transforms or using arbitrary coordinates as the starting paper.
-  let suppliedFrame = foldedFrame supplied
-      flat = (foldedPattern supplied) {edgesFoldAngle = edgesFoldAngle suppliedFrame, faceOrders = [], frameExtras = mempty}
-  unless (length (edgesFoldAngle suppliedFrame) == length (edgesVertices flat)) (Left FlapStartMismatch)
+  -- Folded's constructor is public, so the start is refolded from its own
+  -- pattern and angles and must agree with that ('untouchedFold'); everything
+  -- below reads the refold, never the transforms or coordinates supplied.
+  start <- first startRefusal (untouchedFold supplied)
   _ <- first FlapSurface (surfaceFromFolded supplied)
-  start <- first FlapFolding (foldFrameWith flat)
   material <- first FlapGeometry (frameVertices (foldedPattern start))
-  actual <- first FlapGeometry (frameVertices suppliedFrame)
   expected <- first FlapGeometry (frameVertices (foldedFrame start))
-  let scale = modelSpan material
-  unless (facesVertices suppliedFrame == facesVertices (foldedFrame start)) (Left FlapStartMismatch)
-  unless (finite scale && scale > 0 && length actual == length expected && and (zipWith (\a b -> norm (a ^-^ b) / scale < 1e-9) actual expected)) (Left FlapStartMismatch)
+  let suppliedFrame = foldedFrame supplied
+      scale = modelSpan material
   faces <- first FlapGeometry (frameFaces (foldedFrame start))
   neighbours <- first FlapGeometry (facesAlongEdges faces)
   creases <- first FlapGeometry (frameCreases (foldedFrame start))
   let segment e = do
         crease <- maybe (Left (FlapMissingCrease e)) Right (find ((== e) . creaseId) creases)
         unless (creaseAssignment crease `elem` [Mountain, Valley, Unassigned]) (Left (FlapNotHinge e))
-        (a, b) <- maybe (Left (FlapMissingCrease e)) Right (lookup e (zip (map EdgeId [0 ..]) (edgesVertices flat)))
+        (a, b) <- maybe (Left (FlapMissingCrease e)) Right (lookup e (zip (map EdgeId [0 ..]) (edgesVertices (foldedPattern supplied))))
         case M.findWithDefault [] (edgeKey a b) neighbours of
           [left, right] -> Right (e, a, b, left, right)
           _ -> Left (FlapNotHinge e)

@@ -24,6 +24,7 @@ direction. The owner asked for M4 on 2026-12-05.
 | When | What |
 | --- | --- |
 | 2026-12-05 | Plan written from five read-only reviews of the PRDs against `0b519f3`. **Nothing is built.** No issues are filed yet: filing one per lane, as M3 did in #635–#645, waits for the owner's word |
+| 2026-12-05 | **N2 built** (#701): `StartError` and `untouchedFold` in `Origami.Folding`, called by `Flap.prepareHinge` before its surface check. `RunSpec`'s two `FlapSurface` cases pass unchanged. With the comparison of positions removed, the new `FlapSpec` case fails, and so does the older "forged starts" case, which had exercised the check without naming its refusal |
 
 **Next action:** N0, and in parallel N1, N2, N5 and N20, which wait on nothing.
 
