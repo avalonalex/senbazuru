@@ -143,10 +143,13 @@
 --
 -- __It takes a fold, and checks it.__ 'creaseThroughLayers' takes a pattern
 -- and folds it itself, so it knows the fold is that pattern's. This takes a
--- 'Folded', because its caller already has one and folding the crane twice
--- to draw one line is waste. But 'Folded' is a record anyone can build, so
+-- 'Folded', because the faces chosen are numbers, and they are numbers in
+-- one particular fold: the one the caller chose them from, with
+-- 'selectLayers' or otherwise. But 'Folded' is a record anyone can build, so
 -- it asks 'untouchedFold' first and __goes on with the refold that hands
--- back__, not the value given. The creases are therefore written onto the
+-- back__, not the value given. The check costs one fold of the pattern each
+-- call; 'creaseThroughLayers' skips it, having just folded. The creases are
+-- therefore written onto the
 -- refold's pattern, which carries the fold's angles and no layer orders or
 -- unknown keys. A move drops those anyway (AGENTS.md).
 --
@@ -402,8 +405,10 @@ data Share = Share
     -- lying top side down.
     shareAs :: !Assignment,
     -- | The edges of 'creasedPattern' the share became, in order from
-    -- 'shareFrom'. A share lies inside one face, where no crease runs, so
-    -- this is one edge unless another share of the same call crosses it.
+    -- 'shareFrom'. One edge: a share lies inside one face of the sheet,
+    -- where no crease runs, and the other shares of its line lie in other
+    -- faces. It is a list because the cutting reports a list, and a second
+    -- line drawn in the same call, when that is built, could cut it.
     shareEdges :: ![EdgeId]
   }
   deriving stock (Eq, Show)
