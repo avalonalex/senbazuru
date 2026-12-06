@@ -94,8 +94,8 @@
 -- that already lies on it. The paper falls into pieces. The author has named a
 -- __seed__, a point of the sheet on the paper they mean to move; the piece
 -- holding the seed is the paper that moves, and 'selectLayers' returns its
--- faces. That piece is \"the flap containing the seed\"
--- (<docs/glossary.md#origami flap>).
+-- faces. That piece is \"the flap containing the seed\". Flap and seed are
+-- both in @docs\/glossary.md@.
 --
 -- Three things about it that are easy to get wrong:
 --
@@ -143,6 +143,7 @@ import Data.Set qualified as S
 import Data.Text (Text)
 import Senbazuru.Explain (Explain (..), num, tshow)
 import Senbazuru.Fold.Creasing (creaseAllAlong)
+import Senbazuru.Fold.Faces (toleranceOf)
 import Senbazuru.Fold.Query (CreaseEnd (..), Face (..), FoldError (..), creaseEndFlag)
 import Senbazuru.Fold.Types (Assignment (..), FaceId (..), Frame (..))
 import Senbazuru.Geometry (V2 (..), dot, norm, (^+^), (^-^))
@@ -414,10 +415,10 @@ data Selector
     --
     -- Both, because a seed is often a corner of the sheet, and a corner lies
     -- inside no face: it is on the boundary of every face that meets there.
-    -- Which faces a point picks, and how close to a corner counts as on it, is
-    -- the caller's rule and is decided before this is called. What is checked
-    -- here is only that the two agree: each face must hold the point, edge
-    -- included.
+    -- Which faces a point picks is the caller's rule and is decided before
+    -- this is called. What is checked here is only that the two agree: each
+    -- face must hold the point, edge included, to within the tolerance the
+    -- sheet's own faces are traced by ('toleranceOf').
     FlapContaining !V2 ![FaceId]
   deriving stock (Eq, Show)
 
@@ -493,7 +494,12 @@ selectLayers (FlapContaining seed picked) (from, to) folded = do
   sheet <- first SelectionNotFlat (flatSheet (foldedFrame folded))
   let hair = sheetHair sheet
   when (norm (to ^-^ from) <= hair) (Left FoldLineWithoutLength)
-  places <- traverse (seedThrough sheet (foldedPlacements folded) seed) picked
+  -- Whether the seed is in a face is a question about the sheet, so it is
+  -- judged by the sheet's tolerance and not the folded model's hair. The two
+  -- differ: this one is a billionth of the sheet's diagonal, and a caller
+  -- that picked the seed's faces by it must not be refused by a tighter one.
+  let room = toleranceOf [V2 x y | x : y : _ <- verticesCoords (foldedPattern folded)]
+  places <- traverse (seedThrough room sheet (foldedPlacements folded) seed) picked
   at <- case places of
     [] -> Left SeedPicksNoFace
     place : _ -> Right place
@@ -541,8 +547,8 @@ selectLayers (FlapContaining seed picked) (from, to) folded = do
 
 -- | Where a seed on the sheet is in the folded model, read through one of the
 -- faces it is said to lie in, or why that face cannot say.
-seedThrough :: Sheet -> IM.IntMap Rigid -> V2 -> FaceId -> Either SelectLayersError V2
-seedThrough sheet placements (V2 x y) f = do
+seedThrough :: Double -> Sheet -> IM.IntMap Rigid -> V2 -> FaceId -> Either SelectLayersError V2
+seedThrough room sheet placements (V2 x y) f = do
   let missing = Left (SeedFaceNotInFold f)
   placed <- maybe missing Right (IM.lookup (unFaceId f) placements)
   ring <- case [panelRing p | p <- sheetPanels sheet, panelId p == f] of
@@ -555,7 +561,7 @@ seedThrough sheet placements (V2 x y) f = do
       apart = distanceOutside ring at
   -- A rigid motion keeps distances, so asking the folded face about the
   -- folded point is asking the face on the sheet about the seed.
-  when (apart > sheetHair sheet) (Left (SeedOutsideFace f apart))
+  when (apart > room) (Left (SeedOutsideFace f apart))
   pure at
 
 -- | Two points on the same line, far enough apart to pass right over the

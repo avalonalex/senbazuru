@@ -63,7 +63,7 @@ half = sheetFrom "test/fixtures/diagonal-cp.fold" >>= folding
 --
 -- The height comes from the study's own search and is never typed in. A line
 -- a hundred-millionth of the sheet lower crosses 48 faces where this one
--- crosses 40, because eight faces have a corner on the root.
+-- crosses 40: eight faces, 56 to 63, lie below the root with one corner on it.
 crane :: IO (Folded, Double)
 crane = do
   fr <- sheetFrom "examples/crane.fold"
@@ -107,12 +107,15 @@ spec = do
       flapAt folded (V2 1 1) beside `shouldBe` Right [1]
 
     it "takes both layers from a seed on the fold's side of that line" $ \folded -> do
-      -- (1, 0) is an end of the fold, so the seed picks both faces. Red if
-      -- two faces sharing an edge wholly on the seed's side were not joined.
+      -- (1, 0) is an end of the fold, so the seed picks both faces, and lies
+      -- on the boundary of each. Red if a seed had to lie strictly inside
+      -- the faces it picks. Not red for any change to the walk: both faces
+      -- start it.
       facesAt folded (V2 1 0) `shouldBe` [FaceId 0, FaceId 1]
       flapAt folded (V2 1 0) (V2 0.5 0, V2 0 0.5) `shouldBe` Right [0, 1]
-      -- A seed inside face 0 alone reaches face 1 through the fold. Red if
-      -- only the faces the seed picks were returned.
+      -- A seed inside face 0 alone reaches face 1 through the fold, whose two
+      -- ends are both on the seed's side. Red if an edge wholly on one side
+      -- did not join its faces, or if only the picked faces were returned.
       flapAt folded (V2 0.6 0.3) (V2 0.5 0, V2 0 0.5) `shouldBe` Right [0, 1]
 
     it "takes both layers where the line crosses the fold" $ \folded ->
@@ -134,6 +137,7 @@ spec = do
       flapAt folded (V2 0 0) (V2 1 1e-12, V2 0 (1 + 1e-12)) `shouldBe` Right [0]
 
     it "takes everything where the line misses the model" $ \folded ->
+      -- Red, like the case above, if an edge wholly on one side did not join.
       flapAt folded (V2 0 0) (V2 2 0, V2 0 2) `shouldBe` Right [0, 1]
 
     it "reads the two points as a whole line, not the stretch between them" $ \folded ->
@@ -143,11 +147,15 @@ spec = do
       flapAt folded (V2 0 0) (V2 2 (-1.5), V2 3 (-2.5)) `shouldBe` Right [0]
 
     it "gives the same answer whichever way the line runs" $ \folded ->
+      -- The first case's line, backwards. Red if the walk always started on
+      -- the line's left, which is where that case's seed happens to be.
       flapAt folded (V2 0 0) (V2 0 0.5, V2 0.5 0) `shouldBe` Right [0]
 
   describe "the folded crane" $ beforeAll crane $ do
     it "picks four faces at each wing's tip" $ \(folded, _) -> do
-      -- The tips are the sheet's corners (0, 1) and (1, 0).
+      -- The tips are the sheet's corners (0, 1) and (1, 0). This reads the
+      -- fixture and this file's own 'facesAt', not the rule: red if the
+      -- crane's faces were numbered otherwise, which every row below assumes.
       facesAt folded (V2 0 1) `shouldBe` map FaceId [2, 3, 6, 7]
       facesAt folded (V2 1 0) `shouldBe` map FaceId [0, 1, 4, 5]
       facesAt folded (V2 0.02 0.97) `shouldBe` [FaceId 7]
@@ -176,9 +184,10 @@ spec = do
       flapAt folded (V2 0.02 0.97) (level root) `shouldBe` Right [2, 3, 6, 7, 32, 34, 35, 38]
       flapAt folded (V2 0.97 0.02) (level root) `shouldBe` Right [0, 1, 4, 5, 33, 36, 37, 39]
 
-    it "puts the root where the head's tip folds to" $ \(_, root) ->
-      -- 1 - (sqrt 2 / 4) (1 + 2 sin 22.5 degrees), the closed form the design
-      -- gives. Red if the study's search for the root found another line.
+    it "takes its root from the study, at the height the design gives" $ \(_, root) ->
+      -- 1 - (sqrt 2 / 4) (1 + 2 sin 22.5 degrees), the closed form in
+      -- PRDs/05-prd-library-additions.md, L11. Red if the study's search for
+      -- the root found another line.
       abs (root - (1 - (sqrt 2 / 4) * (1 + 2 * sin (pi / 8)))) `shouldSatisfy` (< 1e-12)
 
   describe "what it refuses" $ beforeAll half $ do
@@ -204,6 +213,13 @@ spec = do
       case selectLayers (FlapContaining (V2 0.2 0.2) [FaceId 1]) (V2 0.5 0, V2 0 0.5) folded of
         Left (SeedOutsideFace (FaceId 1) apart) -> abs (apart - 0.6 / sqrt 2) `shouldSatisfy` (< 1e-12)
         other -> expectationFailure ("expected the seed outside its face, got " <> show other)
+
+    it "but not a seed a hair outside it, by the sheet's own measure" $ \folded ->
+      -- 1.2e-9 beyond face 0's edge x = 0. The sheet's tolerance is a
+      -- billionth of its diagonal, 1.41e-9, and a fold sequence picks a
+      -- seed's faces by it; the folded model's hair is 1e-9. Red if the seed
+      -- were judged by the hair: the runner's own pick would be refused.
+      selectLayers (FlapContaining (V2 (-1.2e-9) 0.8) [FaceId 0]) (V2 0.5 0, V2 0 0.5) folded `shouldBe` Right (S.fromList [FaceId 0, FaceId 1])
 
     it "two points that name no line" $ \folded ->
       flapAt folded (V2 0 0) (V2 0.5 0, V2 0.5 0) `shouldBe` Left FoldLineWithoutLength
