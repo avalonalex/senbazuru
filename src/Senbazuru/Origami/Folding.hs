@@ -354,7 +354,7 @@ facesUp placed = v3z (matApply (rigidLinear placed) (V3 0 0 1)) > 0
 data StartError
   = -- | Its own pattern does not fold by its own angles.
     StartFolding !FoldingError
-  | -- | One of its frames, or the refold's, has no readable vertices.
+  | -- | The vertices of one of its frames, or of the refold's, cannot be read.
     StartGeometry !FoldError
   | -- | It folds, and the result is not the 'Folded' given: the angle list is
     -- the wrong length, a face has a different ring, or a vertex is somewhere

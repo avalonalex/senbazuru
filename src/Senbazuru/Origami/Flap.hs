@@ -11,9 +11,10 @@
 -- unchanged: preparation asks 'untouchedFold' first, reports its refusals as
 -- 'FlapFolding', 'FlapGeometry' and 'FlapStartMismatch', and only then asks
 -- whether the start is a surface it can sweep ('FlapSurface'). So a start that
--- is both edited and not a surface is refused as edited. Travel is a signed CHANGE in the
--- crease's FOLD angle, in degrees. The stationary face's counterclockwise edge
--- direction needs the NEGATIVE of that travel as a right-hand rotation; this
+-- is both edited and not a surface is refused as edited.
+--
+-- Travel is a signed CHANGE in the crease's FOLD angle, in degrees. The
+-- stationary face's counterclockwise edge direction needs the NEGATIVE of that travel as a right-hand rotation; this
 -- is the same convention used by "Senbazuru.Origami.Folding".
 -- With several segments, the first crease defines the sign. A stationary face
 -- on an upside-down layer can orient its segment the other way, so its FOLD
@@ -242,7 +243,7 @@ prepareFlapToward :: [EdgeId] -> FaceId -> Double -> Toward -> Folded -> Either 
 prepareFlapToward eids side magnitude toward = prepareHinge eids side (Towards magnitude toward)
 
 -- | 'untouchedFold'\'s refusals under this module's names, which are older
--- than the shared check and which the sequence runner's messages match on.
+-- than the shared check and which "Senbazuru.Sequence.Error" lists by name.
 startRefusal :: StartError -> FlapError
 startRefusal = \case
   StartFolding err -> FlapFolding err
