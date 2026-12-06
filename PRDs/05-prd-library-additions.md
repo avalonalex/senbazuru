@@ -1000,8 +1000,9 @@ still on the child. A child that has lost a parent crease passes: the quarter
 fold as parent and the square with one diagonal laid flat as child give
 `Right []`, pinned in `CarryOrdersSpec` so that closing the gap is a visible
 change. No output of `creaseLayersThrough` is such a child, since cutting only
-adds edges. Whether to refuse it, and under which name, is the owner's call
-([m4-plan](m4-plan.md) Status).
+adds edges. It stays that way by
+[owner decision 92](decisions.md#9-owner-decisions): the refusal is owed
+by the first caller that is not N14's composition of the two functions.
 
 **Milestone.** M4.
 
