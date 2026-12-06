@@ -1,0 +1,29 @@
+import qualified Data.ByteString as BS
+import qualified Data.Map.Strict as M
+import qualified Data.Set as S
+import Senbazuru.Fold.Creasing
+import Senbazuru.Fold.Load
+import Senbazuru.Fold.Types
+import Senbazuru.Geometry
+import Senbazuru.Origami.Flat
+import Senbazuru.Origami.Folding
+import Senbazuru.Origami.Stacking
+import Senbazuru.Origami.ThroughLayers
+bytes <- BS.readFile "examples/crane.fold"
+let Right file = decodeFile "examples/crane.fold" bytes
+let Right parent = foldFrameWith (keyFrame file)
+-- Which of each two ordered faces is on the +z side, read from a folded form's own faceOrders.
+let aboveOf fr = let { Right sh = flatSheet fr; up = M.fromList [(panelId p, panelFaceUp p) | p <- sheetPanels sh] } in M.fromList (concat [[((f, g), (s == Above) == up M.! g), ((g, f), (s == Above) /= up M.! g)] | FaceOrder f g s <- faceOrders fr])
+-- The parent wearing its k-th stacking, as carryOrders wants it.
+let parentK k = let Right orders = solveStackingAs defaultBudget [k] (foldedFrame parent) in parent {foldedFrame = (foldedFrame parent) {faceOrders = orders}}
+-- The wing's four faces creased at rest at folded y = 1/4: 72 faces become 76.
+let Right creased = creaseLayersThrough AtRest (S.fromList (map FaceId [2, 3, 6, 7])) (V2 0 0.25, V2 2 0.25) Valley parent
+let Right child = foldFrameWith (creasedPattern creased)
+print (length (facesVertices (creasedPattern creased)))
+-- The child's own j-th stacking, solved afresh.
+let freshJ j = let Right orders = solveStackingAs defaultBudget [j] (foldedFrame child) in aboveOf ((foldedFrame child) {faceOrders = orders})
+-- The parent's k-th, carried, then written onto the child's pattern and folded.
+let carriedK k = let { Right orders = carryOrders (parentK k) child; Right again = foldFrameWith ((creasedPattern creased) {faceOrders = orders}) } in aboveOf (foldedFrame again)
+-- For each parent stacking k, the child stackings j it equals once carried.
+print [(k, [j | j <- [0 .. 4], freshJ j == carriedK k]) | k <- [0 .. 4 :: Int]]
+:q

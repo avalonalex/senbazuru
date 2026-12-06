@@ -182,6 +182,68 @@
 -- __The ends are judged against the chosen faces only.__ An end may lie in
 -- the middle of a face that was not chosen: that face is not being creased,
 -- so there is no crease to stop half way across it.
+--
+-- == Carrying the layer order across the new creases
+--
+-- A flat-folded model's __layer order__ says, for each two faces lying on
+-- top of one another, which is above (@docs\/glossary.md@). FOLD writes it as
+-- @faceOrders@, a list of pairs of face numbers. A new crease cuts faces in
+-- two and every face is numbered again, so the list written for the old
+-- faces says nothing about the new ones, and creasing drops it.
+--
+-- Solving for it afresh is the wrong repair. A model can have several valid
+-- layer orders, each called a __stacking__, and the crane has five. A solver
+-- asked again after the crease may hand back a different one, and a wing
+-- that was tucked inside the body is then drawn outside it with nothing said.
+--
+-- 'carryOrders' copies the order instead. It takes the fold before the
+-- crease, the __parent__, and the fold after it, the __child__. Every face of
+-- the child is a piece of one face of the parent, which is /its/ parent, and
+-- two pieces lying over one another are in the order their parents were.
+--
+-- That is only true when no paper moved, which is why the creasing has to
+-- have been done under 'AtRest'. A new crease at angle 0 is a line drawn on
+-- the paper and nothing else: every piece lies exactly where its parent lay.
+-- Under 'FlatForAssignment' the new crease is folded right over, the pieces
+-- beyond it land somewhere else, and the old order describes a model that is
+-- no longer there. So the first thing checked is that every edge of the
+-- child is either a piece of an edge the parent had, at the same angle, or
+-- is at 0; anything else is 'CreasedNotAtRest'.
+--
+-- Three things about it that are easy to get wrong:
+--
+-- __The line that looks like a typo: the sign is copied unchanged, onto a
+-- different face.__ An entry @[f, g, s]@ says which side of @g@ the face @f@
+-- is on, and \"side\" is read against the direction @g@'s corners run in. A
+-- piece of @g@ is a different face with a different number, and it still
+-- lies where @g@ lay, the same way up. So the sign needs nothing done to it,
+-- so long as the piece's corners run the way @g@'s did. In a fold they do:
+-- 'foldedFrame' lists every face's corners anticlockwise as measured on the
+-- sheet, for parent and child alike.
+--
+-- __Then one sign in some lists is turned over after all__, by 'reorient',
+-- and that is not a second thought. The orders handed back are for writing
+-- onto the child's 'foldedPattern', to be folded again, and folding turns
+-- over the sign of each entry whose second face the pattern lists clockwise.
+-- 'carryOrders' turns those over first, so that the two cancel. A pattern
+-- that has just been creased has every face traced anticlockwise and none is
+-- turned; the step is there for a child pattern that came from somewhere
+-- else.
+--
+-- __The parent's orders are read from the fold handed in, and from its
+-- 'foldedFrame'.__ Both folds are checked with 'untouchedFold' and the
+-- refolds are what is measured, as everywhere in this module. But a refold
+-- is made without layer orders, so the parent's have to come from the value
+-- given. They are read from its 'foldedFrame' and never its pattern, because
+-- the two frames can carry opposite signs for one relation
+-- ("Senbazuru.Origami.Folding", on 'foldedPattern'). 'untouchedFold' has by
+-- then held that frame's faces to list their corners exactly as the refold
+-- does, which is all a sign depends on.
+--
+-- Which piece came from which face is asked on the unfolded sheet, where
+-- faces do not overlap: a piece's parent is the one face of the parent
+-- pattern that holds the middle of the piece. Which pieces lie over one
+-- another is asked on the folded model.
 module Senbazuru.Origami.ThroughLayers
   ( creaseThroughLayers,
     ThroughError (..),
@@ -192,6 +254,9 @@ module Senbazuru.Origami.ThroughLayers
     Creased (..),
     Share (..),
     creasedEdges,
+
+    -- * Carrying the layer order across new creases
+    carryOrders,
 
     -- * Choosing which paper moves
     selectLayers,
@@ -204,6 +269,7 @@ import Control.Monad (guard, when)
 import Data.Bifunctor (first)
 import Data.IntMap.Strict qualified as IM
 import Data.IntSet qualified as IS
+import Data.List (tails)
 import Data.Map.Strict qualified as M
 import Data.Maybe (isJust, mapMaybe)
 import Data.Set qualified as S
@@ -211,10 +277,35 @@ import Data.Text (Text)
 import Senbazuru.Explain (Explain (..), num, tshow)
 import Senbazuru.Fold.Creasing (NewCreaseAngle (..), creaseAllAlongWith)
 import Senbazuru.Fold.Faces (toleranceOf)
-import Senbazuru.Fold.Query (CreaseEnd (..), Face (..), FoldError (..), creaseEndFlag)
-import Senbazuru.Fold.Types (Assignment (..), EdgeId, FaceId (..), Frame (..))
+import Senbazuru.Fold.Query
+  ( Crease (..),
+    CreaseEnd (..),
+    Face (..),
+    FoldError (..),
+    creaseEndFlag,
+    frameCreases,
+    frameFaces,
+  )
+import Senbazuru.Fold.Types
+  ( Assignment (..),
+    EdgeId (..),
+    FaceId (..),
+    FaceOrder (..),
+    Frame (..),
+    Stacking (..),
+  )
 import Senbazuru.Geometry (V2 (..), dot, norm, (^+^), (^-^))
-import Senbazuru.Geometry.Polygon (clipSegment, cross2, distanceOutside, edges, strictlyInside)
+import Senbazuru.Geometry.Polygon
+  ( centroid,
+    clipConvex,
+    clipSegment,
+    cross2,
+    distanceOutside,
+    distanceToSegment,
+    edges,
+    signedArea,
+    strictlyInside,
+  )
 import Senbazuru.Geometry.Rigid (Rigid, applyRigid, inverse)
 import Senbazuru.Geometry.V3 (V3 (..))
 import Senbazuru.Geometry.VectorSpace ((*^))
@@ -225,6 +316,7 @@ import Senbazuru.Origami.Folding
     StartError,
     facesUp,
     foldFrameWith,
+    reorient,
     untouchedFold,
   )
 
@@ -306,6 +398,24 @@ data ThroughError
     -- 'NoPaperUnderTheLine', which is about where the line is: this one is
     -- true wherever it is.
     NoLayersChosen
+  | -- | An edge of the creased pattern shows that paper moved when it was
+    -- creased, so the layer order from before does not describe it. The edge
+    -- is neither a piece of an edge the pattern had before, at that edge's
+    -- fold angle, nor a new one lying flat at 0. Carries the edge, numbered
+    -- as the creased pattern numbers it. Creasing under 'FlatForAssignment'
+    -- is the usual cause.
+    CreasedNotAtRest !EdgeId
+  | -- | A face of the creased pattern is not a piece of exactly one face of
+    -- the pattern before it: the middle of it lies inside none of them, or
+    -- inside several. Carries the face, numbered as the creased pattern
+    -- numbers it. The two patterns are then not one sheet before and after
+    -- a crease, or the face is a sliver narrower than the sheet's tolerance.
+    ChildOutsideParents !FaceId
+  | -- | Two pieces lie over one another and the layer order from before
+    -- does not say which of the faces they came from is above. Carries
+    -- those two faces, numbered as the pattern /before/ the crease numbers
+    -- them, since that is where the missing entry belongs.
+    ParentsUnordered !FaceId !FaceId
   deriving stock (Eq, Show)
 
 instance Explain ThroughError where
@@ -341,7 +451,7 @@ instance Explain ThroughError where
       "the creases this line makes on the layers it reaches were refused: "
         <> explain err
     NotTheWorkingFold err ->
-      "the folded model handed over to be creased cannot be relied on: "
+      "the folded model handed over cannot be relied on: "
         <> explain err
     LayerNotInThisFold (FaceId f) ->
       "face "
@@ -349,6 +459,26 @@ instance Explain ThroughError where
         <> " was chosen to be creased and is not a face of this fold"
     NoLayersChosen ->
       "no layers were chosen to be creased, so there is nothing to crease"
+    CreasedNotAtRest (EdgeId e) ->
+      "edge "
+        <> tshow e
+        <> " of the creased pattern is neither a piece of a crease the pattern"
+        <> " had before, at that crease's fold angle, nor a new crease lying flat"
+        <> " at 0. So paper moved when it was creased, and the layer order from"
+        <> " before does not describe it"
+    ChildOutsideParents (FaceId c) ->
+      "face "
+        <> tshow c
+        <> " of the creased pattern does not lie inside exactly one face of the"
+        <> " pattern before it, so there is no face to take its place in the"
+        <> " layer order from"
+    ParentsUnordered (FaceId p) (FaceId q) ->
+      "pieces of faces "
+        <> tshow p
+        <> " and "
+        <> tshow q
+        <> " lie over one another after the crease, and the layer order from"
+        <> " before does not say which of those two faces is above"
 
 -- | 'explain' for a 'ThroughError', under the name the test suite already uses.
 renderThroughError :: ThroughError -> Text
@@ -437,6 +567,108 @@ creaseLayersThrough :: NewCreaseAngle -> S.Set FaceId -> (V2, V2) -> Assignment 
 creaseLayersThrough how chosen line assignment given = do
   folded <- first NotTheWorkingFold (untouchedFold given)
   creaseChosen how (Layers chosen) line assignment folded
+
+-- | The layer order of a fold, carried onto the same fold with new creases
+-- drawn on it at rest.
+--
+-- @carryOrders parent child@ takes the fold before the crease and the fold
+-- after it: @parent@ with its accepted layer order as the @faceOrders@ of its
+-- 'foldedFrame', and @child@ the fold of the pattern 'creaseLayersThrough'
+-- handed back under 'AtRest'. It answers with a @faceOrders@ for the child,
+-- signed for writing onto the child's 'foldedPattern'.
+--
+-- There is one entry, or more, for each two faces of the child that came
+-- from different faces of the parent and overlap by more than the folded
+-- model's area tolerance: every entry the parent has for the two faces they
+-- came from, with the child's numbers in place of the parent's. Two pieces
+-- of one parent face never overlap, so they get none. An entry of the
+-- parent's that says its two faces are not ordered is not an order, and is
+-- read as no entry.
+--
+-- The module header says why the sign is copied as it is and then, for some
+-- entries, turned over.
+carryOrders :: Folded -> Folded -> Either ThroughError [FaceOrder]
+carryOrders givenParent givenChild = do
+  parent <- first NotTheWorkingFold (untouchedFold givenParent)
+  child <- first NotTheWorkingFold (untouchedFold givenChild)
+  edgesBefore <- angledEdges parent
+  edgesAfter <- angledEdges child
+  facesBefore <- first ThroughRefused (frameFaces (foldedPattern parent))
+  facesAfter <- first ThroughRefused (frameFaces (foldedPattern child))
+  -- One tolerance for everything asked on the unfolded sheet, and the one
+  -- the sheet's own faces are traced by.
+  let room = toleranceOf (concat [[a, b] | (_, (a, b), _) <- edgesBefore])
+      -- An edge of the child lies in an edge of the parent when both its ends
+      -- are on that edge. Equal angles are asked for exactly: a piece of a
+      -- cut edge is written with its parent's own number, not one worked out.
+      atRest (_, (a, b), angle) =
+        case [was | (_, segment, was) <- edgesBefore, distanceToSegment segment a <= room, distanceToSegment segment b <= room] of
+          [] -> angle == 0
+          held -> all (== angle) held
+  case [e | edge@(e, _, _) <- edgesAfter, not (atRest edge)] of
+    e : _ -> Left (CreasedNotAtRest e)
+    [] -> Right ()
+  let ringsBefore = [(faceId f, anticlockwise (onSheet f)) | f <- facesBefore]
+      -- The mean of a convex face's corners is inside it, and every face
+      -- here is convex, or 'flatSheet' below refuses the fold.
+      parentOf f = case [p | (p, ring) <- ringsBefore, strictlyInside room ring (centroid (onSheet f))] of
+        [p] -> Right (unFaceId (faceId f), p)
+        _ -> Left (ChildOutsideParents (faceId f))
+  parents <- IM.fromList <$> traverse parentOf facesAfter
+  -- Which pieces lie over one another is a question about the folded model,
+  -- so it is asked there and judged by its tolerance.
+  sheet <- first fromFlat (flatSheet (foldedFrame child))
+  pieces <-
+    traverse
+      (\panel -> maybe (Left (ChildOutsideParents (panelId panel))) (\p -> Right (panel, p)) (IM.lookup (unFaceId (panelId panel)) parents))
+      (sheetPanels sheet)
+  let known =
+        M.fromListWith
+          (flip (++))
+          [ ((orderFace o, orderRelativeTo o), [orderStacking o])
+            | o <- faceOrders (foldedFrame givenParent),
+              orderStacking o /= Unordered
+          ]
+      entries f g = M.findWithDefault [] (f, g) known
+      carried (c, p) (d, q) =
+        case [FaceOrder (panelId c) (panelId d) s | s <- entries p q] ++ [FaceOrder (panelId d) (panelId c) s | s <- entries q p] of
+          [] -> Left (ParentsUnordered p q)
+          orders -> Right orders
+  orders <-
+    sequence
+      [ carried (c, p) (d, q)
+        | (c, p) : rest <- tails pieces,
+          (d, q) <- rest,
+          p /= q,
+          abs (signedArea (clipConvex (panelRing c) (panelRing d))) > sheetSpeck sheet
+      ]
+  -- 'reorient' is what folding does to an order whose second face it turned
+  -- round. Doing it here first undoes that in advance: see the header.
+  let rewound =
+        IS.fromList
+          [ f
+            | (f, asWritten, asFolded) <- zip3 [0 ..] (facesVertices (foldedPattern child)) (facesVertices (foldedFrame child)),
+              asWritten /= asFolded
+          ]
+  pure (map (reorient rewound) (concat orders))
+  where
+    onSheet face = [V2 x y | V3 x y _ <- faceCorners face]
+    anticlockwise ring = if signedArea ring < 0 then reverse ring else ring
+
+-- | Every edge of a fold's pattern: its number, its two ends on the unfolded
+-- sheet, and the angle the fold turned it by.
+--
+-- The angles are 'foldedFrame'\'s, which are the ones folding used, since a
+-- pattern may record none and leave them to be read from its letters.
+angledEdges :: Folded -> Either ThroughError [(EdgeId, (V2, V2), Double)]
+angledEdges folded = do
+  creases <- first ThroughRefused (frameCreases (foldedPattern folded))
+  pure
+    [ (creaseId c, (flat (creaseStart c), flat (creaseEnd c)), angle)
+      | (c, angle) <- zip creases (edgesFoldAngle (foldedFrame folded))
+    ]
+  where
+    flat (V3 x y _) = V2 x y
 
 -- | Which faces a line is allowed to crease.
 --

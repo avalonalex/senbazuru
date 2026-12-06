@@ -123,6 +123,8 @@ module Senbazuru.Origami.Stacking
     -- * The constraints
     Rule (..),
     stackingRules,
+    ruleHolds,
+    rulePairs,
     creaseDirections,
   )
 where
