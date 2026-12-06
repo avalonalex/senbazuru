@@ -87,6 +87,7 @@ everyType =
     ("ImportError", explain (UnknownLineType 7 12)),
     ("CheckError", explain (Check.NotFlat 0.25)),
     ("FoldingError", explain (Fold.DegenerateFace (FaceId 2))),
+    ("StartError", explain Fold.StartMismatch),
     ("FlatError", explain (PaperInTheAir 0.25)),
     ("StackingError", explain (Stack.NonConvexFace (FaceId 2))),
     ("ThroughError", explain LineWithoutLength),

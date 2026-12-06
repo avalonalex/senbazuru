@@ -75,6 +75,18 @@
 -- both faces the same transform, every vertex they share agrees and the
 -- dropped angle leaves no trace. 'loopsClose' asks the other question
 -- afterwards: is each crease's own angle actually achieved by the transforms?
+--
+-- == A 'Folded' can be edited after it is made
+--
+-- 'Folded' is a plain record with a public constructor, so nothing stops a
+-- caller changing one field and leaving the others. 'untouchedFold' is the
+-- one check that a 'Folded' still has its paper where 'foldFrameWith' puts its
+-- own pattern folded by its own angles; its haddock says exactly what is
+-- compared and what is not. It lives here, beside the function it is defined
+-- against, because more than one module has to ask it:
+-- "Senbazuru.Origami.Flap" asks before turning a flap, and creasing through
+-- chosen layers, which is planned and not yet written
+-- (@PRDs\/05-prd-library-additions.md@, L8), is to ask the same question.
 module Senbazuru.Origami.Folding
   ( foldFrame,
     Folded (..),
@@ -82,10 +94,12 @@ module Senbazuru.Origami.Folding
     foldFrameWith,
     FoldingError (..),
     renderFoldingError,
+    StartError (..),
+    untouchedFold,
   )
 where
 
-import Control.Monad (when)
+import Control.Monad (unless, when)
 import Data.Bifunctor (first)
 import Data.Foldable (foldl', traverse_)
 import Data.IntMap.Strict qualified as IM
@@ -117,7 +131,7 @@ import Senbazuru.Fold.Types
     otherSide,
   )
 import Senbazuru.Geometry.Rigid (Rigid, after, applyRigid, identity, matApply, rigidLinear, rotationAboutDegrees)
-import Senbazuru.Geometry.V3 (V3 (..), hasRelief, zSpan)
+import Senbazuru.Geometry.V3 (V3 (..), hasRelief, modelSpan, zSpan)
 import Senbazuru.Geometry.VectorSpace
 
 -- | Everything that stops a pattern being folded.
@@ -336,6 +350,77 @@ data Folded = Folded
 -- rounding, so there is no near-tie to get wrong.
 facesUp :: Rigid -> Bool
 facesUp placed = v3z (matApply (rigidLinear placed) (V3 0 0 1)) > 0
+
+-- | Why a 'Folded' is not an untouched fold. See 'untouchedFold'.
+data StartError
+  = -- | Its own pattern does not fold by its own angles.
+    StartFolding !FoldingError
+  | -- | The vertices of one of its frames, or of the refold's, cannot be read.
+    StartGeometry !FoldError
+  | -- | It folds, and the result is not the 'Folded' given: the angle list is
+    -- the wrong length, a face has a different ring, or a vertex is somewhere
+    -- else.
+    StartMismatch
+  deriving stock (Eq, Show)
+
+instance Explain StartError where
+  explain = \case
+    StartFolding err -> explain err
+    StartGeometry err -> explain err
+    StartMismatch ->
+      "this folded state is not what folding its own pattern by its own angles gives,"
+        <> " so it was changed after it was folded"
+
+-- | Whether a 'Folded' is /untouched/: whether its folded form is where
+-- 'foldFrameWith' puts its own pattern folded by its own angles, so nobody
+-- moved the paper afterwards. On success the answer is that fresh refold,
+-- __and the refold is the value to go on with__, not the one handed in.
+--
+-- 'Folded'\'s constructor is public, and a record update compiles whatever it
+-- says: @start {foldedFrame = somethingElse}@ pairs one model's positions with
+-- another's placements. Anything that is about to trust the three fields
+-- together — turn a flap, crease through the layers — asks here first. This
+-- was written inside "Senbazuru.Origami.Flap" and moved here before a second
+-- module needed it, because two copies of a check drift.
+--
+-- The steps, in order: take 'foldedPattern', give it the angles 'foldedFrame'
+-- carries and no layer orders or extra keys; refuse if there is not one angle
+-- per edge; fold that; then compare the given 'foldedFrame' with the refold's,
+-- first the faces' rings, exactly, then every vertex's position, to within
+-- @1e-9@ of the flat sheet's largest extent ('modelSpan').
+--
+-- __That is all it compares__: the number of angles, the rings and the
+-- positions. It is not a test of equality, and everything else in the value
+-- handed in passes unread:
+--
+-- * __Layer orders.__ The refold is made without them and they are not
+--   compared, so a 'Folded' whose @faceOrders@ were replaced still passes. A
+--   caller that needs orders it can trust puts them on the pattern before
+--   folding.
+-- * __'foldedPlacements'.__
+-- * __Every other field of the given 'foldedFrame'__: its edge list, its
+--   assignments, its metadata.
+--
+-- None of that needs comparing so long as the caller keeps the refold returned
+-- here, whose every field was just computed, and drops the value it was given.
+-- A caller that goes on reading the given value is trusting whatever it reads.
+--
+-- The allowance is a fraction of the sheet's size and not a fixed length, so
+-- the same sheet drawn a thousand times larger is judged the same way.
+untouchedFold :: Folded -> Either StartError Folded
+untouchedFold supplied = do
+  let suppliedFrame = foldedFrame supplied
+      flat = (foldedPattern supplied) {edgesFoldAngle = edgesFoldAngle suppliedFrame, faceOrders = [], frameExtras = mempty}
+  unless (length (edgesFoldAngle suppliedFrame) == length (edgesVertices flat)) (Left StartMismatch)
+  start <- first StartFolding (foldFrameWith flat)
+  material <- first StartGeometry (frameVertices (foldedPattern start))
+  actual <- first StartGeometry (frameVertices suppliedFrame)
+  expected <- first StartGeometry (frameVertices (foldedFrame start))
+  let scale = modelSpan material
+      finite = not (isNaN scale || isInfinite scale)
+  unless (facesVertices suppliedFrame == facesVertices (foldedFrame start)) (Left StartMismatch)
+  unless (finite && scale > 0 && length actual == length expected && and (zipWith (\a b -> norm (a ^-^ b) / scale < 1e-9) actual expected)) (Left StartMismatch)
+  pure start
 
 -- | 'foldFrame', keeping the working.
 --

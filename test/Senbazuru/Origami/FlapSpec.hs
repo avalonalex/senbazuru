@@ -356,6 +356,23 @@ spec = describe "checked flap rotation" $ do
     motion <- right (prepareFlap (EdgeId 6) (FaceId 1) 10 start >>= checkFlap defaultSweepSettings)
     forM_ [0 / 0, -0.1, 1.1] $ \t -> flapAt motion t `shouldSatisfy` isLeft
 
+  -- The untouched-fold check ('untouchedFold'): a start is refolded from its
+  -- own pattern and angles and must agree with that. The flap is a unit
+  -- across, so the allowance is 1e-9 and a corner moved by 1e-6 is a thousand
+  -- times outside it, while every ring, angle and placement is still the
+  -- fold's own. Turns red if the comparison of positions is removed: nothing
+  -- else about this start is wrong, and it is then accepted.
+  it "refuses a start with one vertex moved by a millionth as not the fold of its own pattern" $ do
+    start <- right (foldFrameWith singleFlap)
+    let nudgeFirst = \case
+          (x : rest) : others -> (x + 1e-6 : rest) : others
+          coords -> coords
+        nudged = start {foldedFrame = (foldedFrame start) {verticesCoords = nudgeFirst (verticesCoords (foldedFrame start))}}
+    verticesCoords (foldedFrame nudged) `shouldNotBe` verticesCoords (foldedFrame start)
+    untouchedFold start `shouldBe` Right start
+    untouchedFold nudged `shouldBe` Left StartMismatch
+    either Just (const Nothing) (prepareFlap (EdgeId 6) (FaceId 1) 10 nudged) `shouldBe` Just FlapStartMismatch
+
   it "closes completely and reopens with either moving side and either angle sign" $ do
     forM_ [FaceId 0, FaceId 1] $ \side -> forM_ [-1, 1] $ \sign -> do
       start <- right (foldFrameWith (singleAt 0))
