@@ -812,6 +812,24 @@ one.
   `ThroughLayersSpec`'s `Left NoPaperUnderTheLine` cases hold
   ([C31](decisions.md#changes-since-draft-v2)).
 
+**Built so far** ([C166](decisions.md#changes-since-draft-v2), N3 of the
+[M4 plan](m4-plan.md)): one request, as
+`creaseLayersThrough :: NewCreaseAngle -> Set FaceId -> (V2, V2) -> Assignment -> Folded -> Either ThroughError Creased`.
+It differs from the sketch in three ways. It takes one line, not a list:
+several requests and `RequestRefused` (R-05-28's regrouping, R-05-30) are N4,
+and the worker is already in two halves, `sharesOf` per line and `drawShares`
+once, for N4 to gather every line's shares before drawing. `Creased` holds
+`creasedShares :: [Share]` in place of `creasedEdges :: [[EdgeId]]`: each
+share with its face, its two ends on the sheet, the letter written and the
+edges it became, since the runner's move records need the segment and the
+letter (the plan's finding 5); `creasedEdges` is a function over it. And
+R-05-26's "every face is exactly `creaseThroughLayers`" holds for the worker
+and not for the checked export on a pattern recording no `edges_foldAngle`:
+the export goes on with `untouchedFold`'s refold (L7), whose pattern carries
+the fold's angles, so it writes that array where `creaseThroughLayers` leaves
+it absent. Nothing else differs, and the first acceptance row below is read
+with that exception.
+
 **Rejected.** Refusing a selected face the line misses: `creaseThroughLayers`
 would then have to precompute crossed faces, duplicating `shareFor`; L11
 guarantees crossing and its tests check it. One line per call: against the batch
