@@ -544,6 +544,118 @@ spec = do
           fanCounts True threeTriangles [FaceOrder (FaceId 0) (FaceId 1) Above, FaceOrder (FaceId 1) (FaceId 0) Above]
             `shouldBe` Left (CoverFlat (FlatRefused (ContradictoryStacking (FaceId 1) (FaceId 0))))
 
+  -- 'orderedCover', 05 L9: the faces a line runs through the inside of,
+  -- stretch by stretch, nearest the viewer first.
+  describe "the layers under a line" $ do
+    -- The quarter fold lands on the square from (0.5, 0) to (1, 0.5), and the
+    -- line is that square's diagonal, which no edge of any face lies along.
+    -- The order is the one its two folds force, 05 L9's acceptance row. Red if
+    -- an order's sign were read against its first face's normal, and if the
+    -- side seen from were ignored, which gives the first answer twice.
+    it "lists the quarter fold's four layers from either side" $ do
+      (_, quarter) <- framed True "quarter-fold"
+      let diagonal = (V2 0.5 0, V2 1 0.5)
+      orderedCover True quarter (faceOrders quarter) diagonal
+        `shouldBe` Right [CoverStretch 0 1 (map FaceId [2, 1, 0, 3])]
+      orderedCover False quarter (faceOrders quarter) diagonal
+        `shouldBe` Right [CoverStretch 0 1 (map FaceId [3, 0, 1, 2])]
+
+    -- The same line with each order taken away in turn. All four faces lie
+    -- over the whole line, so whichever pair lost its order is the pair
+    -- named, at the line's middle. Red if the faces under a stretch were not
+    -- checked to be one stack: a missing order then reads as neither face
+    -- being nearer, and four faces are listed in some order.
+    it "refuses two faces under the line with no order, naming them" $ do
+      (_, quarter) <- framed True "quarter-fold"
+      let os = faceOrders quarter
+      length os `shouldBe` 6
+      forM_ (zip [0 ..] os) $ \(k, gone) -> do
+        let (f, g) = (min (orderFace gone) (orderRelativeTo gone), max (orderFace gone) (orderRelativeTo gone))
+        orderedCover True quarter (take k os <> drop (k + 1) os) (V2 0.5 0, V2 1 0.5)
+          `shouldBe` Left (UnorderedCover f g (V2 0.75 0.25))
+
+    -- A line longer than the model: the stretches run from 0 to 1 without a
+    -- gap, and the ones over bare page are listed with no faces. Red if a
+    -- stretch off the paper were left out, or its ends given as distances.
+    it "lists a stretch over no paper, with ends as fractions of the line" $ do
+      (_, quarter) <- framed True "quarter-fold"
+      cover <- right (orderedCover True quarter (faceOrders quarter) (V2 0.25 0.75, V2 1.25 (-0.25)))
+      map stretchFaces cover `shouldBe` [[], map FaceId [2, 1, 0, 3], []]
+      map stretchFrom cover `shouldSatisfy` nearAll [0, 0.25, 0.75]
+      map stretchTo cover `shouldSatisfy` nearAll [0.25, 0.75, 1]
+      -- A line that stops a small part of a hair past the model's corner stops
+      -- at the corner: the last stretch ends at 1, not at the boundary just
+      -- short of it.
+      orderedCover True quarter (faceOrders quarter) (V2 0.5 0, V2 (1 + 1e-13) (0.5 + 1e-13))
+        `shouldBe` Right [CoverStretch 0 1 (map FaceId [2, 1, 0, 3])]
+
+    -- Two half-size panels side by side on a square, sharing the edge
+    -- x = 0.5. Across them the line reads the square, each panel over it in
+    -- turn, and the square again. Down the shared edge it reads the square
+    -- alone, as one stretch: the edge is inside the square, and inside neither
+    -- panel. Red if a face counted where the line runs along its edge, which
+    -- finds panels 1 and 2 together there and refuses them as unordered.
+    it "leaves out the faces whose edge the line runs along" $ do
+      let os = faceOrders panelsOnASquare
+      orderedCover True panelsOnASquare os (V2 0 0.5, V2 1 0.5)
+        `shouldBe` Right
+          [ CoverStretch 0 0.25 [FaceId 0],
+            CoverStretch 0.25 0.5 [FaceId 1, FaceId 0],
+            CoverStretch 0.5 0.75 [FaceId 2, FaceId 0],
+            CoverStretch 0.75 1 [FaceId 0]
+          ]
+      orderedCover False panelsOnASquare os (V2 0 0.5, V2 1 0.5)
+        `shouldBe` Right
+          [ CoverStretch 0 0.25 [FaceId 0],
+            CoverStretch 0.25 0.5 [FaceId 0, FaceId 1],
+            CoverStretch 0.5 0.75 [FaceId 0, FaceId 2],
+            CoverStretch 0.75 1 [FaceId 0]
+          ]
+      orderedCover True panelsOnASquare os (V2 0.5 0, V2 0.5 1)
+        `shouldBe` Right [CoverStretch 0 1 [FaceId 0]]
+      -- And along the quarter fold's own folded edge, where all four faces
+      -- have an edge: nothing.
+      (_, quarter) <- framed True "quarter-fold"
+      orderedCover True quarter (faceOrders quarter) (V2 0.5 0, V2 0.5 0.5)
+        `shouldBe` Right [CoverStretch 0 1 []]
+
+    -- The check is 'fanCounts'\'s own, so its other refusals come through:
+    -- three triangles in a circle, a frame in the air, and a line with no
+    -- length, which has no stretches. Red if circles were not looked for,
+    -- which lists the three by a count each of them shares.
+    it "refuses a circle and a frame in the air, and has nothing to say of a point" $ do
+      let circle = [FaceOrder (FaceId 0) (FaceId 1) Above, FaceOrder (FaceId 1) (FaceId 2) Above, FaceOrder (FaceId 2) (FaceId 0) Above]
+          line = (V2 0 0.25, V2 1 0.25)
+      orderedCover True threeTriangles circle line
+        `shouldBe` Left (CyclicCover [FaceId 0, FaceId 1, FaceId 2] (V2 0.375 0.25))
+      twist <- fixture "squaretwist"
+      orderedCover True twist [] line `shouldSatisfy` \case
+        Left (CoverFlat (PaperInTheAir dz)) -> dz > 0
+        _ -> False
+      orderedCover True threeTriangles circle (V2 0.25 0.25, V2 0.25 0.25) `shouldBe` Right []
+
+    -- Against the regions, which are worked out another way, by taking nearer
+    -- faces away from each face: the first face of a stretch is the face
+    -- showing at the stretch's middle, and a stretch with no faces is over no
+    -- region. The line is skew to everything, so it runs along no edge. Red
+    -- if the list were farthest first, or the cuts were misplaced.
+    forM_ everyFlatFixture $ \(name, side) ->
+      it ("agrees with what shows of " <> name <> " " <> sideName side) $ do
+        (_, fr) <- framed side name
+        v <- right (visibleForm side fr (faceOrders fr))
+        ps <- map flatten <$> right (frameVertices fr)
+        let lo = V2 (minimum (map v2x ps) - 0.013) (minimum (map v2y ps) - 0.029)
+            hi = V2 (maximum (map v2x ps) + 0.017) (maximum (map v2y ps) + 0.041)
+        cover <- right (orderedCover side fr (faceOrders fr) (lo, hi))
+        map stretchFrom (take 1 cover) `shouldBe` [0]
+        map stretchTo (take 1 (reverse cover)) `shouldBe` [1]
+        [stretchTo a == stretchFrom b | (a, b) <- zip cover (drop 1 cover)] `shouldSatisfy` and
+        length cover `shouldSatisfy` (>= 3)
+        forM_ cover $ \stretch -> do
+          let mid = lo ^+^ ((0.5 * (stretchFrom stretch + stretchTo stretch)) *^ (hi ^-^ lo))
+              showing = [regionFace r | r <- formRegions v, any (\piece -> howFarOutside (map flatten piece) mid < 1e-9) (regionPieces r)]
+          showing `shouldBe` take 1 (stretchFaces stretch)
+
   describe "what it declines" $ do
     it "declines a model with paper still in the air" $ do
       -- The rigidly folded square twist stands up out of the plane, so there
@@ -574,6 +686,24 @@ squareOnSquare os =
       edgesAssignment = replicate 8 Border,
       faceOrders = os
     }
+
+-- | A unit square, face 0, with two panels on it side by side, faces 1 and 2,
+-- each a quarter wide and half as tall as the square, meeting along x = 0.5.
+-- Each lies above the square, and the two do not overlap, so they have no
+-- order between them.
+panelsOnASquare :: Frame
+panelsOnASquare =
+  emptyFrame
+    { verticesCoords = [[0, 0], [1, 0], [1, 1], [0, 1], [0.25, 0.25], [0.5, 0.25], [0.5, 0.75], [0.25, 0.75], [0.75, 0.25], [0.75, 0.75]],
+      facesVertices = [map VertexId [0, 1, 2, 3], map VertexId [4, 5, 6, 7], map VertexId [5, 8, 9, 6]],
+      edgesVertices = [(VertexId a, VertexId b) | (a, b) <- [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (5, 8), (8, 9), (9, 6)]],
+      edgesAssignment = replicate 4 Border <> [Border, Flat, Border, Border, Border, Border, Border],
+      faceOrders = [FaceOrder (FaceId 1) (FaceId 0) Above, FaceOrder (FaceId 2) (FaceId 0) Above]
+    }
+
+-- | Whether each number is close to its partner, and there are as many.
+nearAll :: [Double] -> [Double] -> Bool
+nearAll wanted got = length wanted == length got && and (zipWith near wanted got)
 
 -- | A horizontal strip, face 0, and a vertical strip, face 1, crossing over the
 -- unit square with no order between them, and a unit square, face 2, under

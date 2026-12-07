@@ -1,0 +1,165 @@
+-- Question Q2 of PRDs/m4-plan.md, measured. Run from the repository root:
+--
+--   stack ghci senbazuru:lib --ghci-options="-ghci-script=PRDs/research/scripts/m4/cover-under-hinges.ghci" < /dev/null
+--
+-- Written against 06bb436 plus N5 (orderedCover). It prints two things.
+--
+-- A. For every line of a folded model that a mountain or valley crease lies
+--    along, a line a fold could hinge on without a new crease: how many faces
+--    have an edge along it (the faces that would turn or stay), how many of
+--    those orderedCover lists (none, by its rule), and how many other faces it
+--    does list, the ones the line runs through the middle of.
+--
+-- B. For lines where a fold needs a new crease: the cover from each side, and
+--    for each N what "top N" would take, or the faces whose place among the
+--    top N changes along the line, which is what DepthChangesAlong would
+--    refuse.
+--
+-- "Top N" and DepthChangesAlong are not built; the reading used here is in
+-- `topN` below and is this script's, for the owner to judge.
+:set -XOverloadedStrings
+import qualified Data.ByteString as BS
+import qualified Data.Text as T
+import Control.Monad (forM_, unless)
+import Data.List (nub, sort, sortOn)
+import Text.Printf (printf)
+import Senbazuru.Explain (explain)
+import Senbazuru.Fold.Load
+import Senbazuru.Fold.Query (Crease (..), Face (..), frameCreases, frameFaces)
+import Senbazuru.Fold.Types
+import Senbazuru.Geometry
+import Senbazuru.Geometry.Polygon (cross2)
+import Senbazuru.Geometry.V3 (V3 (..))
+import Senbazuru.Geometry.VectorSpace
+import Senbazuru.Origami.Folding
+import Senbazuru.Origami.Stacking
+import Senbazuru.Origami.Visible
+:{
+ids :: [FaceId] -> String
+ids fs = show (map unFaceId fs)
+
+flat2 :: V3 -> V2
+flat2 (V3 x y _) = V2 x y
+
+-- A folded fixture wearing a stacking: the solver's first, or the one chosen.
+folded :: FilePath -> [Int] -> IO Frame
+folded name choice = do
+  bytes <- BS.readFile ("examples/" <> name <> ".fold")
+  let Right file = decodeFoldFile bytes
+      Right fr = foldFrame (keyFrame file)
+      Right os = solveStackingAs defaultBudget choice fr
+  pure fr {faceOrders = os}
+
+rings :: Frame -> [(FaceId, [V2])]
+rings fr = let Right fs = frameFaces fr in [(faceId f, map flat2 (faceCorners f)) | f <- fs]
+
+-- How far a point is off the line through a and b, signed, and how far along.
+off, alongLine :: (V2, V2) -> V2 -> Double
+off (a, b) p = cross2 (b ^-^ a) (p ^-^ a) / norm (b ^-^ a)
+alongLine (a, b) p = dot (b ^-^ a) (p ^-^ a) / norm (b ^-^ a)
+
+-- The faces with an edge lying along the segment, with the side of the line
+-- each lies on: +1 left of a to b, -1 right.
+besideLine :: Frame -> (V2, V2) -> [(FaceId, Int)]
+besideLine fr line@(a, b) =
+  nub
+    [ (f, if sum (map (off line) ring) > 0 then 1 else -1)
+      | (f, ring) <- rings fr,
+        (p, q) <- zip ring (drop 1 ring <> take 1 ring),
+        abs (off line p) < 1e-9,
+        abs (off line q) < 1e-9,
+        norm (q ^-^ p) > 1e-9,
+        min (max (alongLine line p) (alongLine line q)) (norm (b ^-^ a)) - max (min (alongLine line p) (alongLine line q)) 0 > 1e-9
+    ]
+
+-- Each face's places in the stack over the stretches it is under, 0 nearest.
+places :: [CoverStretch] -> [(FaceId, [Int])]
+places cover = [(f, nub [k | s <- cover, (k, g) <- zip [0 ..] (stretchFaces s), g == f]) | f <- sort (nub (concatMap stretchFaces cover))]
+
+-- "Top N", as this script reads 02 section 6.3: the faces among the nearest N
+-- on every stretch they are under. Left names the faces that are among the
+-- nearest N on one stretch and not on another: DepthChangesAlong.
+topN :: Int -> [CoverStretch] -> Either [FaceId] [FaceId]
+topN n cover = case [f | (f, ks) <- places cover, any (< n) ks, any (>= n) ks] of
+  [] -> Right [f | (f, ks) <- places cover, all (< n) ks]
+  changing -> Left changing
+
+showCover :: Bool -> Frame -> (V2, V2) -> IO ()
+showCover side fr line = do
+  printf "  seen from %s\n" (if side then "+z" else "-z" :: String)
+  case orderedCover side fr (faceOrders fr) line of
+    Left err -> putStrLn ("    refused: " <> T.unpack (explain err))
+    Right cover -> do
+      forM_ cover $ \s -> printf "    %.4f to %.4f: %d faces %s\n" (stretchFrom s) (stretchTo s) (length (stretchFaces s)) (ids (stretchFaces s))
+      let deepest = maximum (0 : map (length . stretchFaces) cover)
+          moved = [f | (f, ks) <- places cover, length ks > 1]
+      printf "    thickest stretch: %d; faces under the line: %d; faces whose place changes along it: %d %s\n" deepest (length (places cover)) (length moved) (ids moved)
+      forM_ [1 .. deepest] $ \n -> case topN n cover of
+        Right fs -> printf "    top %d: %s\n" n (ids fs)
+        Left changing -> printf "    top %d: DepthChangesAlong, %s\n" n (ids changing)
+
+-- B: one line where a fold needs a new crease.
+newCrease :: String -> Frame -> (V2, V2) -> IO ()
+newCrease title fr line = do
+  putStrLn ("\n" <> title)
+  showCover True fr line
+  showCover False fr line
+
+-- The lines of the folded model that a mountain or valley lies along, each as
+-- one segment from end to end, pointing the way the first crease found on it
+-- points. So "left" and "right" below are relative to the two points printed.
+hingeLines :: Frame -> [(V2, V2)]
+hingeLines fr = foldr add [] segments
+  where
+    Right creases = frameCreases fr
+    segments = [(flat2 (creaseStart c), flat2 (creaseEnd c)) | c <- creases, creaseAssignment c `elem` [Mountain, Valley], norm (flat2 (creaseEnd c) ^-^ flat2 (creaseStart c)) > 1e-9]
+    add seg@(p, q) ls = case break (\l -> abs (off l p) < 1e-9 && abs (off l q) < 1e-9) ls of
+      (before, l : after) -> before <> (widen l seg : after)
+      (_, []) -> ls <> [seg]
+    widen l@(a, b) (p, q) =
+      let d = normalize' (b ^-^ a)
+          ts = [alongLine l x | x <- [a, b, p, q]]
+       in (a ^+^ (minimum ts *^ d), a ^+^ (maximum ts *^ d))
+    normalize' v = (1 / norm v) *^ v
+
+-- A: every such line of one model.
+hinges :: String -> Frame -> IO ()
+hinges title fr = do
+  putStrLn ("\n" <> title)
+  rows <- mapM row (hingeLines fr)
+  let total = length rows
+  printf "  lines a mountain or valley lies along: %d\n" total
+  printf "  lines where the cover lists a face with an edge along the line: %d\n" (length [() | (_, listed, _, _) <- rows, listed > 0])
+  printf "  lines where the cover lists no face at all: %d\n" (length [() | (_, _, through, _) <- rows, through == 0])
+  printf "  lines refused: %d\n" (length [() | (_, _, through, _) <- rows, through < 0])
+  printf "  lines where a top-N count changes along the line for some N: %d\n" (length [() | (_, _, _, changes) <- rows, changes])
+  where
+    row :: (V2, V2) -> IO (Int, Int, Int, Bool)
+    row line@(V2 ax ay, V2 bx by) = do
+      let beside = besideLine fr line
+          left = [f | (f, 1) <- beside]
+          rightSide = [f | (f, -1) <- beside]
+      case orderedCover True fr (faceOrders fr) line of
+        Left err -> do
+          printf "  (%.4f, %.4f)-(%.4f, %.4f): refused: %s\n" ax ay bx by (T.unpack (explain err))
+          pure (length beside, 0 :: Int, -1 :: Int, False)
+        Right cover -> do
+          let through = sort (nub (concatMap stretchFaces cover))
+              listed = [f | f <- through, f `elem` map fst beside]
+              deepest = maximum (0 : map (length . stretchFaces) cover)
+              changes = or [either (const True) (const False) (topN n cover) | n <- [1 .. deepest]]
+          printf "  (%.4f, %.4f)-(%.4f, %.4f): edge along it %d (left %d, right %d); cover lists %d of those and %d others, thickest %d%s\n" ax ay bx by (length beside) (length left) (length rightSide) (length listed) (length through - length listed) deepest (if changes then "; top N changes along it" else "" :: String)
+          pure (length beside, length listed, length through, changes)
+:}
+square <- folded "square-base" []
+bird <- folded "bird-base" []
+crane <- folded "crane" [2]
+putStrLn "== A. Lines along existing mountain and valley creases =="
+hinges "square-base.fold, folded (the crane's state before step 5)" square
+hinges "bird-base.fold, folded (the crane's state after step 11)" bird
+hinges "crane.fold, folded, its tucked stacking (the finished crane, before the wings open)" crane
+putStrLn "\n== B. Lines that need a new crease =="
+newCrease "square base, step 5's kite fold, (0, 0) to (0.5, 0.5 tan 22.5 deg)" square (V2 0 0, V2 0.5 (0.5 * tan (pi / 8)))
+newCrease "crane, folded y = 1/4, x from 0 to 2" crane (V2 0 0.25, V2 2 0.25)
+newCrease "crane, the wing's root, folded y = 1 - (sqrt 2 / 4)(1 + 2 sin 22.5 deg), x from 0 to 2" crane (V2 0 (1 - (sqrt 2 / 4) * (1 + 2 * sin (pi / 8))), V2 2 (1 - (sqrt 2 / 4) * (1 + 2 * sin (pi / 8))))
+:q
