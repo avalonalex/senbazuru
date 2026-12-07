@@ -25,7 +25,8 @@ another machine, `stack path --dist-dir` gives the first part of that path.
   last fold, `t` turns over and `r` rotates. Escape cancels a drag.
 - The links download the session as `.foldseq` or as the `.fold` it writes.
 
-Most second folds are refused. A fold whose line crosses folded paper where
-no crease runs yet has to crease through layers, and so does `all layers`;
-both are milestone M4, which is not built. Folding along a pre-crease works
-through layers, so pre-crease first and then fold.
+A second fold runs. A fold whose line crosses folded paper where no crease
+runs yet creases through the layers that move, the flap containing the point
+dragged (N14 of `PRDs/m4-plan.md`). When this spike was written such a fold
+was refused, and pre-creasing first was the way round it. `all layers` is
+still refused: the words that choose layers are later slices of milestone M4.

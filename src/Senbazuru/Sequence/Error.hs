@@ -112,6 +112,7 @@ import Senbazuru.Geometry (V2 (..))
 import Senbazuru.Origami.Flap (FlapError (..))
 import Senbazuru.Origami.Folding (FoldingError (..))
 import Senbazuru.Origami.Surface (SurfaceError)
+import Senbazuru.Origami.ThroughLayers (SelectLayersError, ThroughError (..))
 import Senbazuru.Sequence.Syntax (Compass (..), Corner (..), Name (..), RefusalKind (..), Span (..), exactNumber)
 
 -- | Every way a sequence can be refused: as text, as a sequence before any
@@ -756,6 +757,19 @@ data MoveFailure
     -- runner draws those creases itself, across faces it found the line
     -- crossing, so this is a fault of the runner and not of the paper.
     CreasingRefused FoldError
+  | -- | On folded paper, the library could not say which faces the fold
+    -- moves ("Senbazuru.Origami.ThroughLayers", @selectLayers@): its own
+    -- refusal, in its own words (decisions D20).
+    SelectLayersRefused SelectLayersError
+  | -- | On folded paper, the library refused to crease the layers the fold
+    -- moves, or to carry the layer order across the new creases
+    -- ("Senbazuru.Origami.ThroughLayers", @creaseLayersThrough@ and
+    -- @carryOrders@): its own refusal, in its own words (decisions D20).
+    --
+    -- Not named @ThroughRefused@, as the design sketched it: 'ThroughError'
+    -- has a constructor of that name already, and a module importing both
+    -- could then write neither.
+    ThroughLayersRefused ThroughError
   | -- | Folding the paper afresh from what the move accepted put it somewhere
     -- else: what differs.
     JoinBroken Text
@@ -823,6 +837,8 @@ instance Explain MoveFailure where
     FlapRefused err -> explain err
     FoldingRefused err -> explain err
     CreasingRefused err -> "creasing the paper along the fold line was refused: " <> explain err
+    SelectLayersRefused err -> explain err
+    ThroughLayersRefused err -> explain err
     ReanchorNotFlat (V2 x y) tilt -> "re-anchoring onto the paper at (" <> num x <> ", " <> num y <> ") would hold still a face standing " <> num tilt <> "° from flat, and then no side of the model would face the reader"
     JoinBroken what -> "folding the paper afresh from what the move accepted moved it: " <> what
     NotModelledStop what -> "\"" <> what <> "\" is not modelled, so the run stops here and keeps the moves before it"
@@ -924,6 +940,12 @@ refusalKindOf =
       -- The runner's own fault, not the paper's: nothing an author could
       -- expect.
       CreasingRefused {} -> Nothing
+      -- The library reads a seed the runner has already found on the paper,
+      -- on a state it has already found flat, so none of these is reached
+      -- by a valid sequence but through a gap: a face that is not convex,
+      -- which the library does not cut.
+      SelectLayersRefused {} -> Nothing
+      ThroughLayersRefused err -> throughKind err
       ReanchorNotFlat {} -> Just "ReanchorNotFlat"
       JoinBroken {} -> Just "JoinBroken"
       UnfoldChangedSince {} -> Just "UnfoldChangedSince"
@@ -996,6 +1018,27 @@ refusalKindOf =
       FlapUnresolved {} -> Just "FlapUnresolved"
       FlapEndpointOrder {} -> Just "FlapEndpointOrder"
       FlapStackOrder {} -> Just "FlapStackOrder"
+    -- Creasing through layers and carrying the layer order. The runner hands
+    -- the creasing a line with both ends clear of the model, so no run
+    -- reaches 'LineStopsOnTheModel' today; it keeps the kind the catalogue
+    -- gives it, for the first move that draws a stretch of line. The rest
+    -- are the runner's own fault or a gap, as above.
+    throughKind = \case
+      CannotFold {} -> Nothing
+      PaperStillInTheAir {} -> Nothing
+      FaceNotConvex {} -> Nothing
+      ThroughRefused {} -> Nothing
+      LineWithoutLength -> Nothing
+      NoPaperUnderTheLine -> Nothing
+      LineStopsOnTheModel {} -> Just "LineStopsOnTheModel"
+      LayerNotPlaced {} -> Nothing
+      CannotCrease {} -> Nothing
+      NotTheWorkingFold {} -> Nothing
+      LayerNotInThisFold {} -> Nothing
+      NoLayersChosen -> Nothing
+      CreasedNotAtRest {} -> Nothing
+      ChildOutsideParents {} -> Nothing
+      ParentsUnordered {} -> Nothing
     foldingKind = \case
       FrameGeometry {} -> Nothing
       AlreadyFolded {} -> Nothing

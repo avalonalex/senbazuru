@@ -2030,6 +2030,42 @@ senbazuru: quarter-stop.foldseq:10:3: step 2 (quarter): "fold in quarters" is no
 Any other refusal writes nothing. What a run can fold so far, and what it
 refuses as not run yet, is in `Senbazuru.Sequence.Run`'s header.
 
+A fold may run across paper that is already folded, where no crease runs yet.
+The paper under the line is then several layers, and the run creases only
+the ones that move: the [flap](glossary.md#origami) containing the fold's
+seed, which is its `moving P` or, for a fold such as `P to Q`, its first
+point. Cut the model along the line with scissors, and the flap is the piece
+that holds that point. So on a square folded corner to corner,
+`fold in front corner north-east to centre` creases both layers, since the
+corner is where both end, and on a square folded in half
+`fold in front corner north-west to (3/4, 3/4)` creases the upper layer
+alone and leaves the lower one as it was. The report lists each new crease
+where it lies on the sheet, and about half are the other letter from the fold
+as written: a layer lying face down shows the sheet's other side, so a valley
+to the reader is a mountain on it.
+
+```text
+  step 2, move 1: fold valley corner north-east to centre
+    new crease: (0.75, 0.75) to (1, 0.5), valley (internal edge 8)
+    new crease: (0.75, 0.75) to (0.5, 1), mountain (internal edge 9)
+```
+
+Three things this does not do, each on purpose for now:
+
+- **It does not choose layers by count.** `all layers`, `top N layers` and
+  `top flap` are refused as not run yet (milestone M4, #704). Without them a
+  fold always moves the flap containing its seed, which may be more layers
+  than a book's drawing means, or fewer.
+- **It does not ask whether the flap is covered before it tries the turn.** A
+  layer in the middle of a stack cannot turn through the layers around it,
+  and the run refuses it only once the turn is checked, in the library's
+  words about the layer order (`FlapEndpointOrder`), which do not say which
+  paper is in the way.
+- **It does not crease folded paper that has a face that is not
+  [convex](glossary.md#geometry).** The library's cutting of a line across a
+  face is only right for convex faces, and it says so. A flat sheet with such
+  a face still folds, since the flat sheet is creased another way.
+
 A step is one figure, and every move in it is drawn on the state the step
 starts from, so a run refuses two things a figure could not show. A move that
 turns paper an earlier move of the same step left somewhere else is refused as

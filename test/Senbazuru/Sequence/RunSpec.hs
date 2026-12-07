@@ -1723,15 +1723,6 @@ creasing = describe "a fold along a line where no crease runs" $ do
         [take 1 (drop e after') | EdgeId e <- hinge] `shouldBe` replicate (length hinge) [180]
       other -> expectationFailure ("expected one new valley, got " <> show other)
 
-  -- Creasing through the layers of folded paper is M4's. Turns red if the
-  -- runner creased one layer of a folded model as though it were the sheet.
-  it "refuses a new crease on folded paper" $
-    case onSquare (Just (at (3 / 4) (1 / 8))) ColouredUp $ do
-      step_ "Fold the top-left corner onto the bottom-right." (fold valley (Onto (corner NorthWest) (corner SouthEast)))
-      step_ "Fold the top-right corner to the centre." (fold valley (Onto (corner NorthEast) Centre)) of
-      Left (ResolveRefused (InStep 2 Nothing) _ _ (NotRunYet what)) -> what `shouldSatisfy` T.isInfixOf "folded paper"
-      other -> expectationFailure ("expected a new crease on folded paper refused, got " <> either (show . explain) (const "a run") other)
-
   -- Once a later move has creased the paper, an earlier record's edge ids
   -- name other edges: the midline cut the diagonal's crease in two at the
   -- centre, and cut two sides before it, so edge 4 then is edges 6 and 7
