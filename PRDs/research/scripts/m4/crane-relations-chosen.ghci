@@ -1,0 +1,55 @@
+-- The two stacking relations D11, 02 §7 and decisions §7 give for the crane,
+-- checked against the solver. Written for N0 of the M4 plan (#700).
+--
+-- It prints, in order:
+--   1. the faces of examples/crane.fold holding each of the four points, with
+--      the point's distance to the face's nearest edge (negative is inside);
+--   2. the same four points on the sheet after withPlanarFaces, which is the
+--      clean-up a run applies (02 §2.2), as (faces, same ring as the file's);
+--   3. which of the five stackings each set of relations leaves;
+--   4. which of the five are tucked: every tail face (a face at vertex 0)
+--      above body faces 27 and 65 and below 29 and 66;
+--   5. one line, True when the two relations together leave exactly one
+--      stacking, it is tucked, and each relation alone leaves two or more.
+--
+-- A pair (f, g) is in the solver's sense: f on the +z side of g in the folded
+-- model. This filters the enumerated list, which stackingWhere (N17) must not
+-- do; five states is small enough for a check.
+import qualified Data.ByteString as BS
+import qualified Data.List as L
+import qualified Data.Map.Strict as M
+import Senbazuru.Fold.Crossings
+import Senbazuru.Fold.Load
+import Senbazuru.Fold.Types
+import Senbazuru.Geometry
+import Senbazuru.Geometry.Polygon
+import Senbazuru.Origami.Folding
+import Senbazuru.Origami.Stacking
+bytes <- BS.readFile "examples/crane.fold"
+let Right file = decodeFoldFile bytes
+let cp = keyFrame file
+let Right folded = foldFrame cp
+let Right space = stackingSpace defaultBudget folded
+let ringXY fr r = [ let (x:y:_) = verticesCoords fr !! v in (x, y) | VertexId v <- r ]
+let ringPts fr r = [ V2 x y | (x, y) <- ringXY fr r ]
+let facesAt fr p = [ (i, distanceOutside (ringPts fr r) p) | (i, r) <- zip [0 :: Int ..] (facesVertices fr), distanceOutside (ringPts fr r) p <= 0 ]
+let p9 = V2 (2/5) (1/8); p27 = V2 (3/8) (5/9); p29 = V2 (4/9) (3/8); p8 = V2 (1/8) (2/5)
+let points = [p9, p27, p29, p8]
+mapM_ (print . facesAt cp) points
+let Right cut = withPlanarFaces cp
+let sameRing p = [ (j, L.sort (ringXY cut (facesVertices cut !! j)) == L.sort (ringXY cp (facesVertices cp !! i))) | (j, _) <- facesAt cut p, (i, _) <- facesAt cp p ]
+print (length (facesVertices cut), map sameRing points)
+let states = [ M.union st (stackingsForced space) | st <- choiceStates (head (stackingsChoices space)) ]
+let ab st f g = if f < g then M.lookup (FaceId f, FaceId g) st else not <$> M.lookup (FaceId g, FaceId f) st
+let faceAt p = let [(i, _)] = facesAt cp p in i
+let rel a b = (faceAt a, faceAt b)
+let leaves rs = [ k | (k, st) <- zip [0 :: Int ..] states, all (\(f, g) -> ab st f g == Just True) rs ]
+let first = rel p9 p27; second = rel p29 p8
+print (length (stackingsChoices space), length states, first, second)
+print ("both", leaves [first, second], "first alone", leaves [first], "second alone", leaves [second])
+print ("the relations replaced", leaves [(10, 27), (29, 10)], "read from the other side", leaves [(27, 10), (10, 29)])
+let tails = [ i | (i, r) <- zip [0 :: Int ..] (facesVertices cp), VertexId 0 `elem` r ]
+let tucked st = and [ ab st t b == Just True && ab st a t == Just True | t <- tails, b <- [27, 65], a <- [29, 66] ]
+print (tails, map tucked states)
+print (case leaves [first, second] of { [k] -> tucked (states !! k) && length (leaves [first]) >= 2 && length (leaves [second]) >= 2; _ -> False })
+:q

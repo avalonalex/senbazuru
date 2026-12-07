@@ -884,6 +884,16 @@ point is the one the anchor would take in that face (§2.3): its vertex mean, or
 largest ear's where the vertex mean is not inside it. A segment whose face has
 neither is passed over ([owner decision 51](decisions.md#9-owner-decisions)).
 
+**On folded paper that seed cannot choose the layers, so another point does**
+(N14 of the [M4 plan](m4-plan.md), [C170](decisions.md#changes-since-draft-v2)).
+A fold that creases through layers needs to know which layers before it cuts
+them. The seed above is a point inside the face beside L1, and until the fold
+line has cut that face the point may lie on the line or beyond it: on a sheet
+folded in half, `edge north to edge south` puts it at (0.25, 0.5), on the fold.
+So the runner chooses the flap by the middle of that segment of L1, with the
+face beside it (`Resolve.firstLinePiece`), and the record still keeps the seed
+above, found once the face is cut.
+
 - *Example* [py, [check Q](#check-q)]. On §1's step `quarter`, edge north's segments
   are edges 4 and 5, each 1/2 long. The leftmost is edge 5, beside face 2, ring
   `[8,6,3,7]`, so the seed is (1/4, 3/4), inside the moving flap.
@@ -1052,16 +1062,42 @@ holds `StillAmbiguous` and `SeveralStackings` and wraps the library's
   `StackingSpec = Relations [Relation] | StackingFirst` (**SKETCH**).
 - **The budget.** `runSequence` takes a `Budget`, so `--layer-budget` reaches it.
 
-**Crane example** [py]. The crane-wing relations of
+**Crane example** [ran]. The crane-wing relations of
 [decisions §7](decisions.md#7-examples) are
-`layers (1/4, 1/5) above (3/8, 5/9)` and `layers (4/9, 3/8) above (1/4, 1/5)`. The
-three points lie only in tail face 10 and body faces 27 and 29, at 0.0274, 0.0491
-and 0.0491 from the nearest edge.
+`layers (2/5, 1/8) above (3/8, 5/9)` and `layers (4/9, 3/8) above (1/8, 2/5)`.
+The four points lie only in tail face 9, body faces 27 and 29, and tail face 8,
+at 0.0376, 0.0491, 0.0491 and 0.0376 from the nearest edge. A *tail face* is one
+of the eight faces at the sheet's south-west corner, 8 to 15, which fold into
+the crane's tail; faces 27 and 65 are the body's paper on one side of the tail
+and 29 and 66 on the other. The faces are the same after the clean-up a run
+applies (§2.2): `withPlanarFaces` leaves the file's 72 faces as they are.
 
-**UNVERIFIED:** that these two relations leave exactly the tail-tucked stacking,
-today's index 2 of 5 ([`CraneWing.hs:138`](../study/fold-material/CraneWing.hs#L138)),
-and that removing either leaves two or more. That is an M4 acceptance test
-([09](09-testing-and-acceptance.md)).
+The example's header does not say `white side up`, so the reader's side is raw
++z and the pairs handed to the solver are (9, 27) and (29, 8), as written. Read
+from the other side they would be (27, 9) and (8, 29), which no stacking
+satisfies.
+
+| Relations | Stackings left, of the crane's five |
+| --- | --- |
+| `(2/5, 1/8) above (3/8, 5/9)` alone, (9, 27) | three |
+| `(4/9, 3/8) above (1/8, 2/5)` alone, (29, 8) | three |
+| both | one: the *tucked* stacking, in which every tail face lies above 27 and 65 and below 29 and 66 |
+
+That is
+[`crane-relations-chosen.ghci`](research/scripts/m4/crane-relations-chosen.ghci),
+run at `06bb436` as [the M4 plan](m4-plan.md#findings-that-change-the-prds)
+runs its scripts. It filters the solver's five states; the M4 acceptance test
+([09](09-testing-and-acceptance.md)) shows the same through `stackingWhere`,
+which is not built. The test asserts the tuck, not an index: the tucked
+stacking is index 2 today
+([`CraneWing.hs:163`](../study/fold-material/CraneWing.hs#L163)) only because
+of how the faces happen to be numbered.
+
+**The pair this replaces could not choose.** Until
+[C171](decisions.md#changes-since-draft-v2) the example was
+`layers (1/4, 1/5) above (3/8, 5/9)` and `layers (4/9, 3/8) above (1/4, 1/5)`,
+with (1/4, 1/5) in tail face 10. Face 10 lies above 27 and below 29 in every one
+of the five, so both relations were true of all five and ruled none out.
 
 ## 8. Macro-moves
 
