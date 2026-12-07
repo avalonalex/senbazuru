@@ -549,7 +549,9 @@ run before and after, compiled rather than in GHCi
 Fourteen spec files built fixtures in `runIO` on 2026-09-15 at `568dcb6`, and 20
 do at `7af4c92` (`grep -rl runIO test | wc -l`),
 such as [`BlintzSequenceSpec.hs:31`](../test/BlintzSequenceSpec.hs#L31) and
-[`CraneWingSpec.hs:33`](../test/CraneWingSpec.hs#L33). `beforeAll` runs only when
+[`CraneWingSpec.hs:33`](../test/CraneWingSpec.hs#L33), which built its fixture
+there until N20 moved it to `beforeAll`
+([C173](decisions.md#changes-since-draft-v2)). `beforeAll` runs only when
 an item under it runs, as the crane-material specs rely on
 ([`WingBendingSpec.hs:56`](../test/WingBendingSpec.hs#L56)); that is inferred, not
 documented ("Unverified" 7), so the first sequence spec's PR confirms it once
@@ -781,7 +783,9 @@ The questions this file raised earlier are decided: test 2 lands with the later
 of M3 and M4 under rules T1–T5 (§2.3; [C48](decisions.md#changes-since-draft-v2),
 [C49](decisions.md#changes-since-draft-v2)); existing `runIO` specs stay until
 their recipe's deletion PR (§6.3; [C71](decisions.md#changes-since-draft-v2)),
-but for the slow study spec files, which move with the slow job (§6.3 item 5;
+but for `CheckedBirdSpec`, `CraneWingSpec` and `CheckedPetalSpec`, which moved
+to `beforeAll` at N20 (§6.3 item 4; [C173](decisions.md#changes-since-draft-v2)),
+and for the slow study spec files, which move with the slow job (§6.3 item 5;
 [C101](decisions.md#changes-since-draft-v2));
 and the bird page with arrows is pinned as a golden before 05 L3 (§1.3;
 [C70](decisions.md#changes-since-draft-v2)).
