@@ -508,6 +508,7 @@ test-suite senbazuru-test
     Senbazuru.Sequence.CheckSpec
     Senbazuru.Sequence.ElaborateSpec
     Senbazuru.Sequence.ErrorSpec
+    Senbazuru.Sequence.FoldThroughSpec
     Senbazuru.Sequence.HelmetRunSpec
     Senbazuru.Sequence.ParseSpec
     Senbazuru.Sequence.PrettySpec

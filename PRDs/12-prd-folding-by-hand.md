@@ -160,7 +160,11 @@ real pointer drags and took screenshots, and every screenshot was read:
    no crease runs is refused as not run yet
    ([`Resolve.hs:603`](../src/Senbazuru/Sequence/Resolve.hs#L603)). So is choosing
    the layers to fold, M4's selectors. Folds along existing creases do run
-   through layers, so pre-creasing first works.
+   through layers, so pre-creasing first works. *Since N14 of the
+   [M4 plan](m4-plan.md) the first half no longer holds:* such a fold runs,
+   creasing the flap containing its first point. The live refusal was in
+   `Run.creaseAcross`, and the line cited here was a backstop behind it (the
+   plan's finding 2). The selectors are still refused.
 5. **The record says geometry, not intent.** A drop just off the paper became
    `fold in front [centre, corner south-east] moving corner south-west`: the
    right fold, by an odd name. Points that snap to nothing come out as

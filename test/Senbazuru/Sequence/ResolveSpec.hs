@@ -97,15 +97,23 @@ spec = describe "naming paper on a flat state" $ do
 
   describe "refuses a fold line" $ do
     -- The diagonal crosses the central square, face 0, and the two corner
-    -- triangles at its ends, where no crease runs. A runner creases such
-    -- paper first (chordsAcross), so the hinge is asked for only once nothing
-    -- is crossed.
-    it "that crosses paper where no crease runs" $ do
+    -- triangles at its ends, where no crease runs. A runner creases the
+    -- paper that moves first (chordsAcross); what is refused is a flap that
+    -- still holds a face the line crosses, and paper that stays may be
+    -- crossed. Turns red if a crossed face that does not move were refused,
+    -- or one that moves were let through.
+    it "that crosses paper it moves, where no crease runs" $ do
       line <- right (lineOn start (Segment (CornerOf SouthWest) (CornerOf NorthEast)))
       crossedFaces start line `shouldBe` [FaceId 0, FaceId 1, FaceId 3]
-      case hingeAlong start line of
+      uncreasedAmong start line [FaceId 2, FaceId 4] `shouldBe` Right ()
+      case uncreasedAmong start line [FaceId 2, FaceId 3] of
         Left (NotRunYet _) -> pure ()
         other -> expectationFailure ("expected the crossed paper refused, got " <> show other)
+      -- No crease of the blintz lies along its diagonal, so the hinge itself
+      -- is refused for want of one, and not for the paper crossed.
+      case hingeAlong start line of
+        Left (NoSolution (NoCreaseAlong _)) -> pure ()
+        other -> expectationFailure ("expected no crease along the line, got " <> show other)
 
     it "that runs along no crease" $ do
       line <- right (lineOn start (Segment (CornerOf SouthWest) (CornerOf SouthEast)))

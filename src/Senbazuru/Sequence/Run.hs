@@ -11,8 +11,9 @@
 --
 -- 'sheetState' turns a sheet, a file's key frame, into the state a run begins
 -- from, and 'runSequence' runs a checked, elaborated sequence from there. So
--- far it makes @fold@, along creases the paper already has or, on the flat
--- sheet, along a line where none runs yet, its line given by points, by an
+-- far it makes @fold@, along creases the paper already has or along a line
+-- where none runs yet, through the layers of folded paper if the paper is
+-- folded, its line given by points, by an
 -- edge, through a point at right angles to a line, by laying one line onto
 -- another or as @hinge of NAME@; @pre-crease@, the same fold checked and laid
 -- flat again, which leaves its crease and one record; @unfold@; @turn over@,
@@ -37,8 +38,10 @@
 --    ("Senbazuru.Sequence.Resolve"): the fold line where the paper now lies,
 --    the creases along it, and the seed, which is @moving P@ or, for an
 --    alignment fold such as @P to Q@, its first point. Where the line crosses
---    paper with no crease, and the paper is the flat sheet, crease it there
---    first, at rest, and name paper again ('creaseAcross').
+--    paper with no crease, crease it there first, at rest, and name paper
+--    again ('creaseAcross'): all of it on the flat sheet, and on folded
+--    paper only the layers that move, which are the flap containing the
+--    seed. The layers under them are crossed and left as they are.
 -- 2. Take the flap containing the seed, and the creases along the line that
 --    border it, as the hinge. If the flap holds the anchor's face, which
 --    folding holds still, re-anchor first ('reanchor'), carry the fold line
@@ -76,9 +79,10 @@
 --
 -- == Not yet
 --
--- Refused as not run yet: a new crease on folded paper, which creases through
--- its layers (milestone M4); @L1 to L2@ between lines other than an edge
--- and @[P, Q]@; layer words; a @mark@'s @in face containing@, which only a
+-- Refused as not run yet: @L1 to L2@ between lines other than an edge
+-- and @[P, Q]@; the layer words @all layers@, @top N layers@ and
+-- @top flap@, so that a fold through folded paper always moves the flap
+-- containing its seed; a @mark@'s @in face containing@, which only a
 -- point measured where the paper is now needs; and every move but @fold@,
 -- @pre-crease@, @unfold@, @turn over@, @rotate@, @anchor@ and @mark@.
 --
@@ -210,10 +214,10 @@ import Control.Monad (foldM, unless, when)
 import Data.Bifunctor (first)
 import Data.Either (isRight)
 import Data.IntMap.Strict qualified as IM
-import Data.List (maximumBy, nub, sort, sortOn)
+import Data.List (maximumBy, minimumBy, nub, partition, sort, sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as M
-import Data.Maybe (fromMaybe, isJust, listToMaybe)
+import Data.Maybe (fromMaybe, isJust, listToMaybe, mapMaybe)
 import Data.Ord (comparing)
 import Data.Set qualified as S
 import Data.Text (Text)
@@ -234,6 +238,7 @@ import Senbazuru.Origami.Folding (Folded (..), FoldingError, foldFrameWith)
 import Senbazuru.Origami.HingeSweep (SweepSettings, defaultSweepSettings)
 import Senbazuru.Origami.Stacking (Budget, defaultBudget)
 import Senbazuru.Origami.Surface (Sample (..), Surface, surfaceFrame, surfaceFromFolded, surfaceSamples)
+import Senbazuru.Origami.ThroughLayers (Creased (..), Selector (..), Share (..), ThroughError (NoPaperUnderTheLine), carryOrders, creaseLayersThrough, foldLineAcross, selectLayers)
 import Senbazuru.Sequence.Elaborate (Core (..), CoreMove (..), Elaborated (..), ElaboratedStep (..), Origin (..))
 import Senbazuru.Sequence.Error (FoldedBy (..), MoveFailure (..), Place (..), ResolveProblem (..), SelectionError (..), SequenceError (..), SheetProblem (..), refusalKindOf)
 import Senbazuru.Sequence.Pretty (prettyLine, prettyMove, prettyPoint)
@@ -628,7 +633,7 @@ makeMove settings place named figure state surface = \case
           shown' = about [applyRigid (displayOf state) p | p <- surfacePositions surface] `Rigid.after` shown
       Right (Made state {thePresentation = shown'} [presented (placeStep place) (placeMove place) (placeName place) (placeCaption place) (placeOrigin place) turn (theAnchor state) surface (shown, shown') (thePlacement state)] [])
 
--- | A fold along creases the paper has, as the header lays out.
+-- | A fold, as the header lays out.
 foldMove :: RunSettings -> Here -> Map Name [MoveRecord] -> FoldState -> MoveKind -> Sense -> Amount -> Line -> Layers -> Maybe Point -> Either SequenceError (FoldState, [MoveRecord])
 foldMove settings place named arriving kind sense amount line layers seed = do
   (given, found) <- first (refusedAt place . FoldingRefused) (foldNow arriving)
@@ -652,45 +657,68 @@ foldMove settings place named arriving kind sense amount line layers seed = do
   let towardIn st = case sense of
         ValleyFold -> frontOf st
         MountainFold -> opposite (frontOf st)
-  -- A fold's new crease is lettered by its sense, seen from the coloured
-  -- side; a pre-crease's has no direction, since a later move may fold it
-  -- either way (owner decision 14). Creasing is on the flat sheet, where
-  -- re-anchoring moves nothing, so the side is the same before and after it.
+  -- A fold's new crease is lettered by its sense, seen from +z of the paper
+  -- as it arrives, which on the flat sheet is the coloured side; a
+  -- pre-crease's has no direction, since a later move may fold it either way
+  -- (owner decision 14). The paper is creased as it arrives, before any
+  -- re-anchoring, so the side is read from the state given. On folded paper
+  -- this is the letter for a layer lying face up, and the creasing writes
+  -- the other on each layer lying face down ('creaseAcross').
   -- A fold is run as a Turn or a Precrease, never as a Presentation.
   let letter = case kind of
         Precrease -> Unassigned
         _ -> case towardIn given of
           TowardPlusZ -> Valley
           TowardMinusZ -> Mountain
-  (creased, foldedCreased, flatCreased, fresh, around) <- creaseAcross place line given found seen foldAt letter
-  -- The paper that moves: the seed, which is a moving point or an alignment
-  -- fold's first argument, and the flap holding it. For L1 to L2 the seed is
-  -- a line, and the side holding it moves, so it must not lie across the
-  -- fold. Chosen on a state named afresh, so asked twice when the anchor
-  -- moves.
-  let choose flat' at = do
-        candidates <- first (resolvingAt place (prettyLine line)) (hingeAlong flat' at)
+  -- The seed: a moving point, or an alignment fold's first argument. For
+  -- L1 to L2 the seed is a line, and the side holding it moves, so it must
+  -- not lie across the fold. The last of the answer is the point, with its
+  -- faces, that paper not yet creased is chosen by: the seed itself, or for
+  -- L1 to L2 the middle of a piece of L1, since the seed is a point inside
+  -- the face beside that piece and, until the fold line has cut the face,
+  -- may lie beyond the line ('firstLinePiece'). Named on the state given, with the seeds a
+  -- refusal for want of one would offer: one for each flap the line borders
+  -- that the fold can move (02 §12), written as the author would write it
+  -- (owner decisions 53 and 55), if this very move runs from it. Those are
+  -- worked out only if the refusal is read.
+  let seedOn flat' at offers = do
         let pointSeed p = do
               m <- first (resolvingAt place (prettyPoint p)) (materialPoint flat' p)
               picked <- first (resolvingAt place (prettyPoint p)) (seedFaces flat' m)
-              pure (m, picked, prettyPoint p)
-            -- With no seed, the refusal offers one for each flap the line
-            -- borders that the fold can move (02 §12): the flap's seed,
-            -- written as the author would write it ('seedForEachFlap', owner
-            -- decisions 53 and 55), if this very move runs from it. Worked
-            -- out only if the refusal is read.
-            offered = [written | (p, written) <- seedForEachFlap flat' at candidates, isRight (foldMove settings place named arriving kind sense amount line layers (Just p))]
-        (m, picked, seedWords) <- case (layers, seed, line) of
+              pure (m, picked, prettyPoint p, (m, picked))
+            offered = [written | (p, written) <- offers, isRight (foldMove settings place named arriving kind sense amount line layers (Just p))]
+        case (layers, seed, line) of
           (FlapOfFirstArgument, Just p, _) -> pointSeed p
           (FlapOfFirstArgument, Nothing, Onto p _) -> pointSeed p
           (FlapOfFirstArgument, Nothing, LineOnto l1 _ _) -> do
-            (m, (a, b)) <- first (resolvingAt place (prettyLine l1)) (firstLineSeed flat' l1)
+            (m, piece, (a, b)) <- first (resolvingAt place (prettyLine l1)) (firstLinePiece flat' l1)
             when (straddles flat' at (a, b)) (Left (refusedAt place (Selecting (SegmentStraddles (toSheetLengths flat' a) (toSheetLengths flat' b)))))
             picked <- first (resolvingAt place (prettyLine l1)) (seedFaces flat' m)
-            pure (m, picked, prettyLine l1)
+            pure (m, picked, prettyLine l1, piece)
           (FlapOfFirstArgument, Nothing, _) -> Left (refusedAt place (Selecting (SeedMissing offered)))
           (_, _, _) -> Left (refusedAt place (MoveNotRunYet "choosing which layers to fold"))
+      -- On folded paper the seed is wanted before anything is creased, since
+      -- it says which layers are. No crease borders any flap yet, so the
+      -- seeds a refusal offers are found on the paper creased through every
+      -- layer under the line: cut that far, each piece of paper the line
+      -- parts is a face, and the flap a seed chooses there is the flap it
+      -- chooses on the paper as it is. That paper is made only to be asked,
+      -- and only if the refusal is read.
+      everyLayer = S.fromList (zipWith (const . FaceId) [0 ..] (facesVertices (foldedPattern found)))
+      seedsBefore = case creaseThrough place line given found foldAt letter everyLayer of
+        Right (Just (_, _, cutThrough, _, _)) -> either (const []) (seedForEachFlap cutThrough foldAt) (hingeAlong cutThrough foldAt)
+        _ -> []
+      seedBefore = (\(_, _, _, choosingBy) -> choosingBy) <$> seedOn seen foldAt seedsBefore
+  (creased, foldedCreased, flatCreased, fresh, around) <- creaseAcross place line given found seen foldAt letter seedBefore
+  -- The paper that moves: the flap holding the seed. Chosen on a state named
+  -- afresh, so asked twice when the anchor moves. The line may cross paper
+  -- the flap leaves where it is; a face of the flap itself that the line
+  -- still crosses has no crease to turn about, and is refused.
+  let choose flat' at = do
+        candidates <- first (resolvingAt place (prettyLine line)) (hingeAlong flat' at)
+        (m, picked, seedWords, _) <- seedOn flat' at (seedForEachFlap flat' at candidates)
         selection <- first (refusedAt place . Selecting) (flapOf flat' at candidates m picked)
+        first (resolvingAt place (prettyLine line)) (uncreasedAmong flat' at (selectionMoving selection))
         pure (m, seedWords, selection)
   -- A new crease through the anchor leaves it on a crease, in no one face,
   -- and it moves off it (decisions C19): to a face the move holds still,
@@ -748,48 +776,169 @@ foldMove settings place named arriving kind sense amount line layers seed = do
 -- drawn, each with the edges it became and its letter. A line along creases
 -- the paper has crosses no face, and changes nothing.
 --
--- Only the flat sheet is creased here, every crease at rest: the paper is one
--- layer, and the line crosses each face once. On folded paper the line
--- crosses layers, and creasing through them is milestone M4's.
+-- __On the flat sheet__ the paper is one layer and the line crosses each
+-- face once, so every face it crosses is creased, whichever side moves
+-- ('chordsAcross').
+--
+-- __On folded paper__ the line crosses layers, and only the layers that move
+-- are creased ("Senbazuru.Origami.ThroughLayers" has the argument for each
+-- step):
+--
+-- 1. The faces that move are the flap containing the seed, which is why the
+--    seed is asked for here and not after the creasing ('selectLayers').
+-- 2. The fold line is given two ends clear of the model ('foldLineAcross'),
+--    and the chosen faces are creased along it, at rest
+--    ('creaseLayersThrough'). A chosen face the line does not cross gets
+--    nothing; if it crosses none of them, the flap already has its creases
+--    along the line, and nothing is creased. The library says that as its
+--    refusal @NoPaperUnderTheLine@, the one refusal read here as an answer.
+-- 3. The layer order is carried onto the creased paper ('carryOrders').
+--    Creasing renumbers every face, so the order written for the old faces
+--    is dropped with them, and solving for a new one could choose another
+--    stacking than the one the run has shown so far.
 --
 -- The new creases take the letter they are given: a fold's sense seen from
 -- the coloured side, the "raw sense" of decisions D5, or U for a
--- pre-crease's.
+-- pre-crease's. __On folded paper about half of them are written with the
+-- other letter, and that is right__: a layer lying face down shows the
+-- pattern's side its other way up, so the fold that is a valley to the
+-- reader is a mountain on it ("Senbazuru.Origami.ThroughLayers").
 --
--- Creasing moves no paper. On the flat sheet every face lies where it lies
--- on the sheet, so the fold line found before creasing is still the line
--- after it. The anchor's face, cut in two where the line crosses it, is put
--- first again, the face folding holds still. A line through the anchor
--- itself leaves it in no one face: then the faces are left as traced, and
--- the last of the answer is the faces around the anchor, from which the
--- caller moves it ('reanchor') once it knows which of them the move turns.
-creaseAcross :: Here -> Line -> FoldState -> Folded -> FlatState -> FoldLine -> Assignment -> Either SequenceError (FoldState, Folded, FlatState, [(MaterialSegment, [EdgeId], Assignment)], [Int])
-creaseAcross place line state folded flat foldAt letter = case crossedFaces flat foldAt of
+-- Creasing moves no paper: a crease made at rest is a line drawn on the
+-- paper. So the fold line found before creasing is still the line after it,
+-- provided the creased paper is folded from the same face. The anchor's
+-- face, cut in two where the line crosses it, is put first again, the face
+-- folding holds still. A line through the anchor itself leaves it in no one
+-- face, and the last of the answer is then the faces around the anchor, from
+-- which the caller moves it ('reanchor') once it knows which of them the
+-- move turns. On the flat sheet the faces are then left as traced, since
+-- every face of a flat sheet lies where it lies whichever is first. On
+-- folded paper one of the faces around the anchor is put first: each is a
+-- piece of the face that was held still, so the paper stays where it was.
+creaseAcross :: Here -> Line -> FoldState -> Folded -> FlatState -> FoldLine -> Assignment -> Either SequenceError (V2, [FaceId]) -> Either SequenceError (FoldState, Folded, FlatState, [(MaterialSegment, [EdgeId], Assignment)], [Int])
+creaseAcross place line state folded flat foldAt letter seedBefore = case crossedFaces flat foldAt of
   [] -> Right (state, folded, flat, [], [])
-  crossed -> do
-    unless (all ((<= atRest) . abs) (edgesFoldAngle (theWorking state))) $
-      Left (resolvingAt place (prettyLine line) (NotRunYet "a fold whose line crosses folded paper where no crease runs, which creases through its layers,"))
-    let chords = chordsAcross flat foldAt crossed
-    (creased, pieces) <- first (refusedAt place . CreasingRefused) (creaseAllAlongWith AtRest [(a, b, letter) | (a, b) <- chords] (theWorking state))
-    room <- first (refusedAt place . CreasingRefused) (tolerance <$> sheetOf creased)
-    let material = materialPoints creased
-        ring = ringOn material
-        faces = facesVertices creased
-        -- A face holds a point on its outline too, as a closed polygon does.
-        holds face = insideRing room (ring face) anchor || any ((<= room) . (`distanceToSegment` anchor)) (edges (ring face))
-    -- Strictly inside one face, the anchor stays, and that face goes first;
-    -- on a crease, it is held by the faces around it, and the caller moves
-    -- it. On none at all, nothing could say which face to hold still.
-    (ordered, around) <- case [i | (i, face) <- zip [0 ..] faces, insideRing room (ring face) anchor] of
-      [i] -> Right (firstOf i faces, [])
-      _ -> case [i | (i, face) <- zip [0 ..] faces, holds face] of
-        [] -> Left (refusedAt place (MoveNotRunYet "a new crease that leaves the anchor on no face,"))
-        held -> Right (faces, held)
-    (next, refolded) <- first (refusedAt place . FoldingRefused) (foldNow state {theWorking = creased {facesVertices = ordered}, theFold = Nothing})
-    named <- first (resolvingAt place (prettyLine line)) (flatState refolded)
-    pure (next, refolded, named, [(MaterialSegment (MaterialPoint a) (MaterialPoint b), ids, letter) | ((a, b), ids) <- zip chords pieces], around)
+  crossed
+    | all ((<= atRest) . abs) (edgesFoldAngle (theWorking state)) -> do
+        let chords = chordsAcross flat foldAt crossed
+        (creased, pieces) <- first (refusedAt place . CreasingRefused) (creaseAllAlongWith AtRest [(a, b, letter) | (a, b) <- chords] (theWorking state))
+        (faces, holds, inside) <- anchorAmong creased
+        -- Strictly inside one face, the anchor stays, and that face goes
+        -- first; on a crease, it is held by the faces around it, and the
+        -- caller moves it. On none at all, nothing could say which face to
+        -- hold still.
+        (ordered, around) <- case inside of
+          [i] -> Right (firstOf i faces, [])
+          _ -> case [i | (i, face) <- zip [0 ..] faces, holds face] of
+            [] -> Left noFaceForAnchor
+            held -> Right (faces, held)
+        (next, refolded) <- first (refusedAt place . FoldingRefused) (foldNow state {theWorking = creased {facesVertices = ordered}, theFold = Nothing})
+        named <- first (resolvingAt place (prettyLine line)) (flatState refolded)
+        pure (next, refolded, named, [(MaterialSegment (MaterialPoint a) (MaterialPoint b), ids, letter) | ((a, b), ids) <- zip chords pieces], around)
+    | otherwise -> do
+        (seed, picked) <- seedBefore
+        first (refusedAt place . Selecting) (seedOffTheLine flat foldAt seed)
+        chosen <- first (refusedAt place . SelectLayersRefused) (selectLayers (FlapContaining seed picked) (twoPointsOf foldAt) folded)
+        -- With nothing to crease the library has still folded once, to
+        -- check the fold it was handed, before it could say so.
+        fromMaybe (state {theRefolds = theRefolds state + 1}, folded, flat, [], []) <$> creaseThrough place line state folded foldAt letter chosen
   where
-    MaterialPoint anchor = theAnchor state
+    anchorAmong = anchorFaces place (theAnchor state)
+    noFaceForAnchor = anchorOnNoFace place
+
+-- | Two points of a fold line, a length of 1 apart: how the library is
+-- handed a line.
+twoPointsOf :: FoldLine -> (V2, V2)
+twoPointsOf (FoldLine origin direction) = (origin, origin ^+^ direction)
+
+-- | A creased pattern's faces; whether a face holds the anchor, its outline
+-- included as a closed polygon's is; and the faces the anchor lies strictly
+-- inside.
+anchorFaces :: Here -> MaterialPoint -> Frame -> Either SequenceError ([[VertexId]], [VertexId] -> Bool, [Int])
+anchorFaces place (MaterialPoint anchor) creased = do
+  room <- first (refusedAt place . CreasingRefused) (tolerance <$> sheetOf creased)
+  let ring = ringOn (materialPoints creased)
+      faces = facesVertices creased
+      holds face = insideRing room (ring face) anchor || any ((<= room) . (`distanceToSegment` anchor)) (edges (ring face))
+  pure (faces, holds, [i | (i, face) <- zip [0 ..] faces, insideRing room (ring face) anchor])
+
+anchorOnNoFace :: Here -> SequenceError
+anchorOnNoFace place = refusedAt place (MoveNotRunYet "a new crease that leaves the anchor on no face,")
+
+-- | Crease the chosen faces of folded paper along the fold line, at rest,
+-- and carry the layer order onto the creased paper: steps 2 and 3 of
+-- 'creaseAcross', which says why each, and what the answer holds. 'Nothing'
+-- if the line crosses none of the faces chosen, so that nothing was creased.
+creaseThrough :: Here -> Line -> FoldState -> Folded -> FoldLine -> Assignment -> S.Set FaceId -> Either SequenceError (Maybe (FoldState, Folded, FlatState, [(MaterialSegment, [EdgeId], Assignment)], [Int]))
+creaseThrough place line state folded foldAt letter chosen = do
+  let through = refusedAt place . ThroughLayersRefused
+  ends <- first (refusedAt place . SelectLayersRefused) (foldLineAcross (twoPointsOf foldAt) folded)
+  case creaseLayersThrough AtRest chosen ends letter folded of
+    Left NoPaperUnderTheLine -> Right Nothing
+    Left refusal -> Left (through refusal)
+    Right made -> do
+      (faces, holds, inside) <- anchorFaces place (theAnchor state) (creasedPattern made)
+      (ordered, onCrease) <- case inside of
+        [i] -> Right (firstOf i faces, False)
+        _ -> case [i | (i, face) <- zip [0 ..] faces, holds face] of
+          [] -> Left (anchorOnNoFace place)
+          i : _ -> Right (firstOf i faces, True)
+      let around = if onCrease then [i | (i, face) <- zip [0 ..] ordered, holds face] else []
+      -- Folded twice: once to have the creased fold the layer order is
+      -- carried onto, and again with that order written on the pattern,
+      -- since a fold takes its orders from the pattern it folds.
+      (bare, child) <- first (refusedAt place . FoldingRefused) (foldNow state {theWorking = (creasedPattern made) {facesVertices = ordered}, theFold = Nothing})
+      orders <- first through (carryOrders folded child)
+      (next, refolded) <- first (refusedAt place . FoldingRefused) (foldNow bare {theWorking = (foldedPattern child) {faceOrders = orders}, theFold = Nothing})
+      named <- first (resolvingAt place (prettyLine line)) (flatState refolded)
+      -- The library folds too, to check each fold it is handed before it
+      -- reads one ('untouchedFold'): once in the creasing, for the fold it
+      -- creases, and twice in the carrying, for the folds before and after.
+      -- A record's cost counts them with the runner's own.
+      let counted = next {theRefolds = theRefolds next + 3}
+      pure (Just (counted, refolded, named, creasesOf (toleranceOf (IM.elems (materialPoints (creasedPattern made)))) (creasedShares made), around))
+
+-- | The creases a fold through layers drew, as a record keeps them: each
+-- face's share of the line, with shares that are one crease on the sheet
+-- joined into one, as 'chordsAcross' joins the stretches of a line across a
+-- flat sheet.
+--
+-- Two shares are one crease when they have one letter, lie along one line on
+-- the sheet, and meet end to end, all within the sheet's tolerance. Meeting
+-- end to end is not enough. Two layers joined by a folded crease have shares
+-- that meet on that crease, each the mirror image of the other in it: at an
+-- angle unless the fold line meets that crease squarely, and with opposite
+-- letters unless the crease is a pre-crease, whose letter is U on every
+-- layer. Shares of faces that touch only at a corner can meet there with one
+-- letter and two directions. So a pre-crease squarely across a folded crease
+-- is one crease through both layers, as it is one line on the sheet, and
+-- faces joined by a crease lying flat are one piece of paper, whose shares
+-- run straight on.
+creasesOf :: Double -> [Share] -> [(MaterialSegment, [EdgeId], Assignment)]
+creasesOf room = mapMaybe crease . foldr place []
+  where
+    place share groups = case partition (any (continues share)) groups of
+      (meeting, apart) -> (share : concat meeting) : apart
+    continues a b =
+      shareAs a == shareAs b
+        && or [norm (p ^-^ q) <= room | p <- [shareFrom a, shareTo a], q <- [shareFrom b, shareTo b]]
+        && all (\p -> distanceToLine (shareFrom a, shareTo a) p <= room) [shareFrom b, shareTo b]
+    distanceToLine (p, q) x = abs (cross2 (q ^-^ p) (x ^-^ p)) / norm (q ^-^ p)
+    -- A group's shares lie along one line, so they are put in order along
+    -- the first one's direction, and the crease runs from the first end to
+    -- the last.
+    crease group = case group of
+      first' : _ ->
+        let along x = dot (x ^-^ shareFrom first') (shareTo first' ^-^ shareFrom first')
+            ordered = sortOn (along . shareFrom) (map forwards group)
+            forwards share = if along (shareTo share) < along (shareFrom share) then share {shareFrom = shareTo share, shareTo = shareFrom share, shareEdges = reverse (shareEdges share)} else share
+            ends = concat [[shareFrom share, shareTo share] | share <- ordered]
+         in Just
+              ( MaterialSegment (MaterialPoint (minimumBy (comparing along) ends)) (MaterialPoint (maximumBy (comparing along) ends)),
+                concatMap shareEdges ordered,
+                shareAs first'
+              )
+      [] -> Nothing
 
 -- | Move the anchor to one of the faces given, which folding then holds
 -- still, chosen as 'sheetState' chooses the default anchor ('anchorIn',
@@ -1115,7 +1264,9 @@ handOn place state folded record = do
 -- | The working pattern folded, and the state keeping that fold: the fold
 -- it keeps already, if any, else the pattern folded afresh, which is one
 -- refold, counted ('theRefolds'). This is the one place the runner folds,
--- so that no refold goes uncounted.
+-- so that no refold goes uncounted; the folds the library makes inside a
+-- crease through layers are added where it is called ('creaseAcross' and
+-- 'creaseThrough').
 foldNow :: FoldState -> Either FoldingError (FoldState, Folded)
 foldNow state = case theFold state of
   Just folded -> Right (state, folded)

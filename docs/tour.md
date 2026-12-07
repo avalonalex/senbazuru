@@ -1080,6 +1080,28 @@ to a `.svg`, or one state as a 3D model to a `.glb`:
 stack run -- run helmet.foldseq -o helmet.svg
 ```
 
+A fold need not start from the flat sheet, or along a crease the paper has. A
+book's step 4 says "fold the top corner down" about paper that was folded in
+half in step 2, and a sequence says the same thing the same way:
+
+```text
+step "Fold the top-left corner onto the bottom-right." { fold in front corner north-west to corner south-east }
+step "Fold the top-right corner to the centre." { fold in front corner north-east to centre }
+```
+
+The second fold's line crosses two layers of paper, and the run creases them
+both, because both move: the corner is the tip of the folded triangle, where
+the two layers end. Which layers move is the
+[flap](glossary.md#origami) containing the point the fold is named by. Cut
+the model along the fold line, right through, and the paper falls into
+pieces; the piece holding that point is the flap. Layers the line crosses
+that are not in it get no crease and stay where they are, so on a sheet
+folded in half the upper layer's corner folds down alone. The layer order
+from before the crease is carried across it rather than worked out again,
+since a model can have several and working one out afresh could pick
+another. Choosing layers by count, `top 2 layers` or `all layers`, is not
+run yet; [usage.md](usage.md#run) says what else is not.
+
 The page has a figure for each state the run writes: the sheet, then the paper
 as each step left it, a turn-over included, except a step whose moves were all
 `expect refused`, which writes no state. Each figure's paper is drawn as
@@ -1144,9 +1166,9 @@ which [collapses](glossary.md#origami) the creased square into a square
 [base](glossary.md#origami): a macro move, one that turns several creases at
 once, and the runner makes none yet. Refused there, `run` writes nothing. The
 crane is there to show the language can write down a whole model first, and
-the rest of it waits on macro moves, on folding some layers of folded paper,
-on repeating an earlier step turned about the centre, and on five moves the
-language has no word for yet.
+the rest of it waits on macro moves, on the words that choose which layers of
+folded paper a fold moves, on repeating an earlier step turned about the
+centre, and on five moves the language has no word for yet.
 [usage.md](usage.md#run) has the flags.
 
 ## Fold-material experiment

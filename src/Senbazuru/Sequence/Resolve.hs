@@ -40,10 +40,11 @@
 --
 -- == The hinge is creases the paper has
 --
--- 'hingeAlong' finds the creases lying along a fold line, and refuses a line
--- that crosses a face where no crease runs. A runner creases such paper
--- first: 'crossedFaces' says where the line crosses it, and 'chordsAcross'
--- where on the sheet the new creases go.
+-- 'hingeAlong' finds the creases lying along a fold line. Where the line
+-- crosses paper that has no crease, a runner creases the paper that moves
+-- first: on the flat sheet 'crossedFaces' says where the line crosses it,
+-- and 'chordsAcross' where on the sheet the new creases go. Paper that stays
+-- may be crossed and left alone; 'uncreasedAmong' refuses a flap that is.
 --
 -- == Only flat states
 --
@@ -68,9 +69,11 @@ module Senbazuru.Sequence.Resolve
     carryLine,
     hingeLine,
     hingeAlong,
+    uncreasedAmong,
     crossedFaces,
     chordsAcross,
     firstLineSeed,
+    firstLinePiece,
     straddles,
     eastOrNorth,
     lineAsSeen,
@@ -82,6 +85,7 @@ module Senbazuru.Sequence.Resolve
     seedFaces,
     Selection (..),
     flapOf,
+    seedOffTheLine,
     seedForEachFlap,
     hingeStretches,
   )
@@ -509,17 +513,31 @@ eastOrNorth direction@(V2 dx dy) =
 -- A tie is within the sheet's tolerance, in a length, a height or a distance
 -- across, so that rounding cannot decide one, as the anchor's rule does.
 firstLineSeed :: FlatState -> Line -> Either ResolveProblem (V2, (V2, V2))
-firstLineSeed st = \case
+firstLineSeed st l1 = (\(seed, _, stretch) -> (seed, stretch)) <$> firstLinePiece st l1
+
+-- | The seed of 'firstLineSeed', the piece of L1 it was chosen beside, as
+-- the middle of that piece on the sheet with the face beside it, and L1's
+-- stretch.
+--
+-- The piece is for a fold whose line crosses the face beside L1, on folded
+-- paper, where the moving paper has to be chosen before it is creased. The
+-- seed is a point inside that whole face, and may lie beyond the fold line
+-- or on it: the vertex mean of half a square is on the line that halves it
+-- again. The middle of the piece is on L1 itself, which is the side that
+-- moves. It lies on the face's outline and so in no face's inside, which is
+-- why it comes with its face, and why it is not the seed a record keeps.
+firstLinePiece :: FlatState -> Line -> Either ResolveProblem (V2, (V2, [FaceId]), (V2, V2))
+firstLinePiece st = \case
   EdgeOf side -> do
     stretch <- edgeNow st side
     let room = flatRoom st
-        beside a b = [ringOf st ring | (_, ring) <- flatFaces st, (x, y) <- edges ring, (x, y) `elem` [(a, b), (b, a)]]
+        beside a b = [(f, ringOf st ring) | (f, ring) <- flatFaces st, (x, y) <- edges ring, (x, y) `elem` [(a, b), (b, a)]]
         pieces =
-          [ (seed, norm (q ^-^ p), 0.5 *^ (p ^+^ q))
+          [ ((seed, (0.5 *^ (p ^+^ q), [f])), norm (q ^-^ p), 0.5 *^ (p ^+^ q))
             | (_, a, b) <- edgePieces st side,
               Just p <- [IM.lookup a (flatMaterial st)],
               Just q <- [IM.lookup b (flatMaterial st)],
-              ring : _ <- [beside a b],
+              (f, ring) : _ <- [beside a b],
               Just seed <- [pointInside room ring]
           ]
         chosen = case pieces of
@@ -530,9 +548,9 @@ firstLineSeed st = \case
                 lowest = minimum [y | (_, _, V2 _ y) <- long]
                 low = [piece | piece@(_, _, V2 _ y) <- long, y <= lowest + room]
                 leftmost = minimum [x | (_, _, V2 x _) <- low]
-             in [seed | (seed, _, V2 x _) <- low, x <= leftmost + room]
+             in [found | (found, _, V2 x _) <- low, x <= leftmost + room]
     case chosen of
-      seed : _ -> Right (seed, stretch)
+      (seed, piece) : _ -> Right (seed, piece, stretch)
       []
         | null (edgePieces st side) -> Left (EdgeNotStraight side [])
         | otherwise -> Left (NotRunYet "a seed for \"L1 to L2\" where no face along L1 has a point found clear of its outline,")
@@ -583,27 +601,47 @@ hingeLine st name hinge =
     key (V2 x y) = (round (x * 1e9) :: Integer, round (y * 1e9) :: Integer)
 
 -- | The creases lying along the fold line: the candidates a fold turns
--- about. Refused if the line runs along no crease, or if it crosses a face
--- where no crease runs: a runner creases those first ('chordsAcross').
+-- about. Refused if the line runs along no crease.
 --
 -- Every crease along the line is a candidate, on every layer and whatever its
 -- letter. A fold turns only those beside the paper it moves, and an F crease
 -- cannot hinge at all, so the runner keeps the creases beside its moving
 -- flap, and refuses an F among them, when it chooses that flap.
 --
--- A face counts as crossed when it has corners strictly on both sides of the
--- line. On a face that is not convex, a line can pass through the notch
--- between two arms with corners on both sides and miss the paper; that is
--- refused too, which costs a fold that would have been possible and never
--- folds one that is not.
+-- The line may cross paper where no crease runs. On folded paper that is
+-- ordinary: a fold of the top flap runs over the layers beneath it, which
+-- stay where they are and get no crease. What must not be crossed is the
+-- paper that /moves/, and only the flap, once chosen, says which that is;
+-- so that is asked afterwards, by 'uncreasedAmong'.
 hingeAlong :: FlatState -> FoldLine -> Either ResolveProblem [EdgeId]
 hingeAlong st line@(FoldLine origin direction) = do
   let side v = maybe 0 (\p -> cross2 direction (p ^-^ origin)) (IM.lookup v (flatPlaced st))
       room = flatRoom st
-  unless (null (crossedFaces st line)) (Left (NotRunYet "a fold whose line crosses paper where no crease runs, which needs a new crease,"))
   case [e | (e, a, b, letter) <- flatEdges st, letter `notElem` [Border, Cut, Join], abs (side a) <= room, abs (side b) <= room] of
     [] -> Left (NoSolution (NoCreaseAlong (Just (candidateOf st line))))
     hinge -> Right hinge
+
+-- | Refuse a fold whose line still crosses one of the faces it moves: that
+-- face has paper on both sides of the line and no crease to turn about. A
+-- runner creases the paper that moves first ('chordsAcross' on the flat
+-- sheet), so this is asked once it has, of the flap it then chose.
+--
+-- A face counts as crossed when it has corners strictly on both sides of the
+-- line ('crossedFaces'). On a face that is not convex, a line can pass
+-- through the notch between two arms with corners on both sides and miss the
+-- paper; that is refused too, which costs a fold that would have been
+-- possible and never folds one that is not.
+uncreasedAmong :: FlatState -> FoldLine -> [FaceId] -> Either ResolveProblem ()
+uncreasedAmong st line moving =
+  when (any (`elem` moving) (crossedFaces st line)) (Left (NotRunYet "a fold whose line crosses paper where no crease runs, which needs a new crease,"))
+
+-- | Refuse a seed lying on the fold line, within the sheet's tolerance: it is
+-- on both sides, and says nothing about which one moves. A seed that is not
+-- on the paper is passed, since that is another refusal's to make.
+seedOffTheLine :: FlatState -> FoldLine -> V2 -> Either SelectionError ()
+seedOffTheLine st (FoldLine origin direction) seed = case placedAt st seed of
+  Right at | abs (cross2 direction (at ^-^ origin)) <= flatRoom st -> Left (SeedOnTheLine (toSheetLengths st seed))
+  _ -> Right ()
 
 -- | The faces a line crosses: those with corners strictly on both sides of
 -- it. Where a fold line crosses one, no crease runs, and the paper has to be
@@ -788,12 +826,8 @@ seedForEachFlap st line candidates =
 -- picks paper on both sides, if no candidate borders the flap, or if one that
 -- does is F.
 flapOf :: FlatState -> FoldLine -> [EdgeId] -> V2 -> [FaceId] -> Either SelectionError Selection
-flapOf st (FoldLine origin direction) candidates seed picked = do
-  let room = flatRoom st
-      side p = cross2 direction (p ^-^ origin)
-  case placedAt st seed of
-    Right at | abs (side at) <= room -> Left (SeedOnTheLine (toSheetLengths st seed))
-    _ -> Right ()
+flapOf st line candidates seed picked = do
+  seedOffTheLine st line seed
   let owners = M.fromListWith (++) [(key a b, [f]) | (f, ring) <- flatFaces st, (a, b) <- edges ring]
       facesOf a b = M.findWithDefault [] (key a b) owners
       cut = IS.fromList [e | EdgeId e <- candidates]

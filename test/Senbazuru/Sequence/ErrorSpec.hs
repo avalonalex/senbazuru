@@ -44,10 +44,11 @@ import Senbazuru.Fold.Query (CreaseEnd (..), FoldError (..))
 import Senbazuru.Fold.Types (EdgeId (..), FaceId (..), VertexId (..))
 import Senbazuru.Geometry (V2 (..))
 import Senbazuru.Origami.Flap (FlapError (..))
-import Senbazuru.Origami.Folding (FoldingError (..))
+import Senbazuru.Origami.Flat (FlatError (..))
+import Senbazuru.Origami.Folding (FoldingError (..), StartError (..))
 import Senbazuru.Origami.HingeSweep (SweepError (..))
 import Senbazuru.Origami.Surface (SurfaceError (..))
-import Senbazuru.Origami.ThroughLayers (ThroughError (..))
+import Senbazuru.Origami.ThroughLayers (SelectLayersError (..), ThroughError (..))
 import Senbazuru.Sequence.Error
 import Senbazuru.Sequence.Syntax (Compass (..), Corner (..), RefusalKind (..), Span (..))
 import Test.Hspec
@@ -185,6 +186,15 @@ spec = do
       map (excerptOf "fold\n") [Span "t.foldseq" 9 1 9 2, Span "t.foldseq" 0 1 0 2]
         `shouldBe` [Nothing, Nothing]
 
+  -- Decisions D20: a library's refusal reaches an author in the library's
+  -- own words. Turns red if the runner put words of its own round one, or
+  -- said it again its own way.
+  describe "a refusal of creasing through layers" $
+    it "is the library's sentence, with nothing added" $ do
+      [e | e <- throughSamples, explain (ThroughLayersRefused e) /= explain e] `shouldBe` []
+      [e | e <- selectLayersSamples, explain (SelectLayersRefused e) /= explain e] `shouldBe` []
+      explain (stepRefusal (ThroughLayersRefused (FaceNotConvex (FaceId 3)))) `shouldBe` "step 1: " <> explain (FaceNotConvex (FaceId 3))
+
   describe "refusalKinds" $ do
     it "lists no kind twice" $
       length (nub refusalKinds) `shouldBe` length refusalKinds
@@ -256,7 +266,30 @@ noKind =
     "FlapWrongSide",
     "RefusalNotRaised",
     "RefusedDifferently",
-    "MoveAfterPresentation"
+    "MoveAfterPresentation",
+    -- The library's refusals of choosing layers, creasing through them and
+    -- carrying their order, all but LineStopsOnTheModel: the runner's own
+    -- fault, or a face that is not convex, which is a gap in the library.
+    "SelectionNotFlat",
+    "FoldLineWithoutLength",
+    "SeedPicksNoFace",
+    "SeedFaceNotInFold",
+    "SeedOutsideFace",
+    "SeedOnFoldLine",
+    "CannotFold",
+    "PaperStillInTheAir",
+    "FaceNotConvex",
+    "ThroughRefused",
+    "LineWithoutLength",
+    "NoPaperUnderTheLine",
+    "LayerNotPlaced",
+    "CannotCrease",
+    "NotTheWorkingFold",
+    "LayerNotInThisFold",
+    "NoLayersChosen",
+    "CreasedNotAtRest",
+    "ChildOutsideParents",
+    "ParentsUnordered"
   ]
 
 -- | One refusal of every constructor 'refusalKindOf' looks at, as a run
@@ -275,6 +308,8 @@ everyRefusal =
     <> [(named e, named e, stepRefusal (FlapRefused e)) | e <- flapSamples]
     <> [(named e, named e, stepRefusal (FoldingRefused e)) | e <- foldingSamples]
     <> [("FlapFolding " <> named e, named e, stepRefusal (FlapRefused (FlapFolding e))) | e <- foldingSamples]
+    <> [(named e, named e, stepRefusal (SelectLayersRefused e)) | e <- selectLayersSamples]
+    <> [(named e, named e, stepRefusal (ThroughLayersRefused e)) | e <- throughSamples]
   where
     named :: (Show a) => a -> String
     named = takeWhile isAlphaNum . show
@@ -304,7 +339,7 @@ resolveSamples =
 selectionSamples :: [SelectionError]
 selectionSamples = [SeedMissing [], SeedOnTheLine (V2 0 0), SeedSplit (V2 0 0), SegmentStraddles (V2 0 0) (V2 1 0), NothingSelected, ExistingHingeFlat (EdgeId 0)]
 
--- | Every 'MoveFailure' but the three that wrap another type's refusal,
+-- | Every 'MoveFailure' but the five that wrap another type's refusal,
 -- which are sampled by that type.
 moveSamples :: [MoveFailure]
 moveSamples =
@@ -318,6 +353,37 @@ moveSamples =
     NotModelledStop "an inside reverse fold",
     RefusalNotRaised (RefusalKind "NoSolution"),
     RefusedDifferently (RefusalKind "NoSolution") (RefusalKind "SeedMissing")
+  ]
+
+-- | Every refusal of choosing the layers a fold moves.
+selectLayersSamples :: [SelectLayersError]
+selectLayersSamples =
+  [ SelectionNotFlat (ConcaveFace (FaceId 0)),
+    FoldLineWithoutLength,
+    SeedPicksNoFace,
+    SeedFaceNotInFold (FaceId 0),
+    SeedOutsideFace (FaceId 0) 0.5,
+    SeedOnFoldLine (V2 0 0)
+  ]
+
+-- | Every refusal of creasing through layers and of carrying their order.
+throughSamples :: [ThroughError]
+throughSamples =
+  [ CannotFold NoFaces,
+    PaperStillInTheAir 0.5,
+    FaceNotConvex (FaceId 0),
+    ThroughRefused NoVertices,
+    LineWithoutLength,
+    NoPaperUnderTheLine,
+    LineStopsOnTheModel FromEnd (V2 0 0) (FaceId 0),
+    LayerNotPlaced (FaceId 0),
+    CannotCrease NoVertices,
+    NotTheWorkingFold StartMismatch,
+    LayerNotInThisFold (FaceId 0),
+    NoLayersChosen,
+    CreasedNotAtRest (EdgeId 0),
+    ChildOutsideParents (FaceId 0),
+    ParentsUnordered (FaceId 0) (FaceId 1)
   ]
 
 flapSamples :: [FlapError]

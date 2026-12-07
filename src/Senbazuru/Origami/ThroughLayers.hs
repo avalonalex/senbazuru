@@ -262,6 +262,7 @@ module Senbazuru.Origami.ThroughLayers
 
     -- * Choosing which paper moves
     selectLayers,
+    foldLineAcross,
     Selector (..),
     SelectLayersError (..),
   )
@@ -999,6 +1000,28 @@ selectLayers (FlapContaining seed picked) (from, to) folded = do
           | S.member x seen -> reach seen rest
           | otherwise -> reach (S.insert x seen) (M.findWithDefault [] x beside ++ rest)
   pure (S.map (FaceId . fst) (reach S.empty [half f (side at) | FaceId f <- picked]))
+
+-- | A fold line as a stretch with both ends clear of the folded model: the
+-- stretch 'selectLayers' cuts along, for a caller that goes on to crease
+-- with 'creaseLayersThrough'.
+--
+-- A fold line has no ends, and 'creaseLayersThrough' reads a stretch that
+-- has two, refusing one that stops inside a face. So a caller folding along
+-- a whole line has to hand the creasing two ends beyond all the paper. They
+-- are worked out here, and not by each caller, for the reason 'crossing' is
+-- one function: choosing and creasing must agree about which faces the line
+-- crosses, and they agree exactly when both clip the same stretch. Hand
+-- 'selectLayers' the two points you have, and 'creaseLayersThrough' what
+-- this makes of the same two points.
+--
+-- Each end lies further along the line than every vertex of the model, by
+-- more than the model's own length along it, so neither can be inside a
+-- face and 'LineStopsOnTheModel' cannot be the answer.
+foldLineAcross :: (V2, V2) -> Folded -> Either SelectLayersError (V2, V2)
+foldLineAcross (from, to) folded = do
+  sheet <- first SelectionNotFlat (flatSheet (foldedFrame folded))
+  when (norm (to ^-^ from) <= sheetHair sheet) (Left FoldLineWithoutLength)
+  pure (acrossTheModel sheet (from, to))
 
 -- | Where a seed on the sheet is in the folded model, read through one of the
 -- faces it is said to lie in, or why that face cannot say.
