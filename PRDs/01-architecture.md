@@ -354,7 +354,7 @@ and "the golden does not move" ("Done when").
 
 > A sequence is a first-order value, `Sequence`, built in Haskell or parsed from a
 > sequence source. A step is one figure holding one or more moves; `Move` names one
-> move. `runSequence :: Budget -> RunSettings -> Map FilePath Frame -> Elaborated ->
+> move. `runSequence :: RunSettings -> Map FilePath FoldFile -> Elaborated ->
 > Either SequenceError Run` threads a `FoldState` and returns one `MoveRecord` per
 > move, and `Sequence.Write` turns the run into the multi-frame `FoldFile` the
 > renderer already consumes. It is not `[Move] -> [Frame]`: presentation, the
@@ -367,8 +367,7 @@ and "the golden does not move" ("Done when").
 > A plain first-order ADT and ordinary functions over it; not a free monad or
 > tagless final. "One interpreter" no longer holds (check, elaborate, run,
 > pretty-print, page and material make six), but a first-order value is still what
-> they share, because it can be compared, printed and saved
-> (`docs/notes/sequences.md`).
+> they share, because it can be compared, printed and saved.
 >
 > 1. **Turn the model over.** Presentation, not a frame move: a half turn about a
 >    model-intrinsic axis through the bounding-box centre, never a reflection, which
@@ -388,8 +387,12 @@ and "the golden does not move" ("Done when").
 >   and face rings exactly; each assignment equal to the state rule applied to the
 >   fixture's assignment and angle; `frame_classes` compared; `frame_title`,
 >   `faceOrders` and `frame_attributes` not compared. `render --steps`
->   over these frames is a new reviewed golden; the existing golden stays as the
->   regression for the unchanged fixture.
+>   over these frames is a new reviewed golden,
+>   `test/golden/quarter-fold-sequence-steps.svg`. It cannot be the fixture's
+>   own page, `quarter-fold-steps.svg`: the state rule writes a crease lying
+>   flat as F, drawn grey and solid, where the fixture writes M and V at angle
+>   0, drawn dashed. The existing golden stays as the regression for the
+>   unchanged fixture.
 > - **Authoring.** The same moves from `sheet square` write coarser crease graphs,
 >   so frames are compared by material identity, which piece of paper each vertex
 >   and edge is, by five rules per state. T1: each fixture edge lies inside exactly

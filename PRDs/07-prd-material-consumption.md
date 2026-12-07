@@ -78,7 +78,7 @@ across the wing along folded y = 1/4 ([`:77`](../study/fold-material/CraneWing.h
 turning 72 faces (flat regions between creases) into 76 ([`:109-119`](../study/fold-material/CraneWing.hs#L109-L119)),
 picks the [stacking](glossary-additions.md#running-a-sequence) with the tail
 tucked between the body layers, index 2 of five
-([`:135-138`](../study/fold-material/CraneWing.hs#L135-L138)), takes "every
+([`:163`](../study/fold-material/CraneWing.hs#L163)), takes "every
 `Unassigned` edge" as the [*hinge*](glossary-additions.md#origami) ([`:114`](../study/fold-material/CraneWing.hs#L114)),
 and checks a +90° turn of the face on the tip's side of the hinge
 ([`:132`](../study/fold-material/CraneWing.hs#L132), [`:140`](../study/fold-material/CraneWing.hs#L140)).

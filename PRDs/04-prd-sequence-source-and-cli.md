@@ -917,8 +917,8 @@ title "Lower one crane wing"
 sheet "examples/crane.fold"
 anchor (19/20, 1/3)        # strictly inside face 0
 start folded {
-  layers (1/4, 1/5) above (3/8, 5/9)     # UNVERIFIED: must leave exactly the tail-tucked stacking
-  layers (4/9, 3/8) above (1/4, 1/5)
+  layers (2/5, 1/8) above (3/8, 5/9)     # a tail layer (face 9) above body face 27
+  layers (4/9, 3/8) above (1/8, 2/5)     # body face 29 above a tail layer (face 8): together, the tucked stacking
 }
 
 step wing "Fold the underneath wing away from you until it stands straight out." {
@@ -933,22 +933,24 @@ python3 -c 'import json, math; f=json.load(open("examples/crane.fold")); V=f["ve
 def seg(p, a, b): t = max(0, min(1, ((p[0]-a[0])*(b[0]-a[0]) + (p[1]-a[1])*(b[1]-a[1]))/math.dist(a, b)**2)); return math.dist(p, (a[0]+t*(b[0]-a[0]), a[1]+t*(b[1]-a[1])))
 def rings(r): return list(zip([V[k] for k in r], [V[k] for k in r[1:]+r[:1]]))
 inside = lambda p, r: sum((a[1] > p[1]) != (b[1] > p[1]) and p[0] < a[0]+(p[1]-a[1])*(b[0]-a[0])/(b[1]-a[1]) for a, b in rings(r)) % 2
-for p in [(19/20, 1/3), (1/4, 1/5), (3/8, 5/9), (4/9, 3/8)]: print(p, [(i, round(min(seg(p, a, b) for a, b in rings(r)), 3)) for i, r in enumerate(F) if inside(p, r)])
+for p in [(19/20, 1/3), (2/5, 1/8), (3/8, 5/9), (4/9, 3/8), (1/8, 2/5)]: print(p, [(i, round(min(seg(p, a, b) for a, b in rings(r)), 3)) for i, r in enumerate(F) if inside(p, r)])
 print([i for i, r in enumerate(F) if 2 in r], V[2], V[28], V[57], "edges_foldAngle" in f)'
 python3 PRDs/research/scripts/layer-selection-analyse.py fold examples/crane.fold | grep -E '^faces|^v (2|28|57) '
 python3 PRDs/research/scripts/layer-selection-analyse.py line examples/crane.fold 0,0.3758485593336277 2,0.3758485593336277 0.02,0.97 | grep -E 'seed_faces|component_faces'
 ```
 
-The anchor's comment is checked by the command above; the comments marked
-**UNVERIFIED** are not. The *tail-tucked stacking* is the one of the fixture's five
-layer orders that puts all eight tail faces between the two sides of the body,
-index 2
-([CraneWing.hs:135-138](../study/fold-material/CraneWing.hs#L135-L138);
-[several stackings](../docs/notes/several-stackings.md)).
+The anchor's comment is checked by the command above; the comment marked
+**UNVERIFIED** is not. The *tucked stacking* is the one of the fixture's five
+layer orders that puts all eight tail faces between the two sides of the body.
+That the two relations leave it and no other is checked against the solver
+([02 §7](02-language-semantics.md#7-stacking-relations)). It is index 2 today
+([CraneWing.hs:163](../study/fold-material/CraneWing.hs#L163);
+[several stackings](../docs/notes/several-stackings.md)), which a test must not
+rely on.
 
 - **Every typed point is inside exactly one face.** The anchor is in face 0, 0.05
-  from its boundary. The relation points are in tail face 10 (0.027), body face 27
-  (0.049) and body face 29 (0.049).
+  from its boundary. The relation points are in tail face 9 (0.038), body face 27
+  (0.049), body face 29 (0.049) and tail face 8 (0.038).
 - **The named points are vertices.** `corner north-west` is vertex 2 at
   (5.886846565772426e-15, 0.9999999999999996). `midpoint of edge north` lands on vertex 28 at
   (0.49999999999998834, 1), and `corner north-east` on vertex 57 at

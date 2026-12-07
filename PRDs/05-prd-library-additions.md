@@ -94,7 +94,7 @@ Each line is something a runner cannot do with today's exports.
   two overlapping faces lies above; creasing empties them
   ([`Creasing.hs:266`](../src/Senbazuru/Fold/Creasing.hs#L266)), and the crane
   recipe re-solves and picks index 2 of five
-  ([`CraneWing.hs:135-138`](../study/fold-material/CraneWing.hs#L135-L138)).
+  ([`CraneWing.hs:163`](../study/fold-material/CraneWing.hs#L163)).
 - **Step inference refuses a growing graph and counts a turn-over as a motion**
   ([`Step.hs:94-96`](../src/Senbazuru/Origami/Step.hs#L94-L96),
   [`:30-34`](../src/Senbazuru/Origami/Step.hs#L30-L34)).
@@ -659,7 +659,7 @@ pattern (R-05-16, R-05-19, `motionsAcross`) in #673, S6
 LineStopsOnTheModel !CreaseEnd !V2 !FaceId     -- SKETCH; was !CreaseEnd !FaceId
 ```
 
-**Why.** Its message starts with `creaseEndFlag end`, `--from` or `--to`
+**Why.** Until N1 its message started with `creaseEndFlag end`, `--from` or `--to`
 ([`ThroughLayers.hs:195-202`](../src/Senbazuru/Origami/ThroughLayers.hs#L195-L202),
 [`Query.hs:68-71`](../src/Senbazuru/Fold/Query.hs#L68-L71)); a runner has no
 flags. `CreaseEndMeetsNothing` already names the point and "deliberately /not/"
@@ -669,7 +669,8 @@ the end ([`Query.hs:160-165`](../src/Senbazuru/Fold/Query.hs#L160-L165),
 **Semantics.**
 
 - **R-05-21.** The message names the end by the point given, through `coord`
-  ([`Query.hs:423-430`](../src/Senbazuru/Fold/Query.hs#L423-L430), now exported).
+  ([`Query.hs:489-490`](../src/Senbazuru/Fold/Query.hs#L489-L490)), which
+  `Fold.Query` did not export until N1 did so.
   SKETCH, for `ThroughLayersSpec`'s end (0.2, 0.2) on `diagonal-cp.fold`
   ([`ThroughLayersSpec.hs:263`](../test/Senbazuru/Origami/ThroughLayersSpec.hs#L263)): *"the end at (0.2, 0.2) is inside face 0 of
   the folded model rather than on that face's edge, so that layer would be creased
@@ -678,12 +679,15 @@ the end ([`Query.hs:160-165`](../src/Senbazuru/Fold/Query.hs#L160-L165),
 - **R-05-22.** `CreaseEnd` stays (tested at
   [`ThroughLayersSpec.hs:279-285`](../test/Senbazuru/Origami/ThroughLayersSpec.hs#L279-L285)).
   `creaseEndFlag` is deleted: `grep -rn creaseEndFlag app src test docs study`
-  finds only `Query` and `ThroughLayers`. If `app/` wants flags back, it maps
-  `CreaseEnd` itself.
-- **R-05-23.** Two texts change in the same PR. The pinned sentence
+  found only `Query` and `ThroughLayers`, and finds nothing now. If `app/`
+  wants flags back, it maps `CreaseEnd` itself.
+- **R-05-23.** Two texts change in the same PR, and one test that builds the
+  constructor, `Sequence.ErrorSpec`'s list of every refusal
+  ([`ErrorSpec.hs:378`](../test/Senbazuru/Sequence/ErrorSpec.hs#L378)), gains
+  the point. The pinned sentence
   ([`ThroughLayersSpec.hs:271-275`](../test/Senbazuru/Origami/ThroughLayersSpec.hs#L271-L275))
   becomes "the end at (0.2, 0.2) is inside face 0 …". The example in
-  [`usage.md:1652-1658`](../docs/usage.md), a separate run on
+  [`usage.md:1685-1691`](../docs/usage.md), a separate run on
   `bird-base.cp`, becomes "the end at (-200.0, 150.0) is inside face 12 …".
   Only the first is pinned by a test. The digits are `coord`'s ("gives back
   `0.01` and `3.0`").
@@ -701,9 +705,10 @@ purpose; stdout does not.
 
 **Built** ([C169](decisions.md#changes-since-draft-v2), N1 of the
 [M4 plan](m4-plan.md), 2026-12-06), as sketched. Three statements above were
-already untrue of the code and stay as written, since the plan's finding 3
-records them: `coord` was not exported until this, `ErrorSpec` also builds
-the constructor, and the line numbers have moved. The point carried is the
+untrue of the code when written, and N0 of the plan corrected them in place
+([C172](decisions.md#changes-since-draft-v2)): `coord` was called exported
+before it was, `ErrorSpec` was not listed among what changes, and two
+citations had come to point at other text. The point carried is the
 folded model's, where the line was drawn. Nothing typed at the command line
 can show what `coord` does with a number that was worked out, and a runner's
 ends will be: it writes `0.30000000000000004` in full, and negative zero as
@@ -743,12 +748,18 @@ folding ([02 §2.4, invariant 3](02-language-semantics.md#24-the-seven-invariant
   `Folded` failing *both* the surface check and a start check after the length
   test changes its reported reason: from `FlapSurface` to `FlapFolding`,
   `FlapGeometry` or `FlapStartMismatch`, because the surface check now runs
-  second;
-  `grep -rn "FlapStartMismatch\|FlapSurface\|FlapGeometry" test study` finds no
-  test naming any of them.
+  second. Tests do name these refusals, which this file once denied
+  ([C172](decisions.md#changes-since-draft-v2)): two runs in `RunSpec` expect
+  `FlapSurface`
+  ([`RunSpec.hs:1048`](../test/Senbazuru/Sequence/RunSpec.hs#L1048),
+  [`:1072`](../test/Senbazuru/Sequence/RunSpec.hs#L1072)), `ExplainSpec`
+  prints one, and `ErrorSpec` lists all three. Both `RunSpec` cases passed
+  unchanged when N2 moved the surface check second.
 
 **Acceptance.** A new `FlapSpec` case moves one vertex of `foldedFrame` by 1e-6
 and expects `FlapStartMismatch` (red if the check is dropped); L8 has the twin.
+Built by N2 of the [M4 plan](m4-plan.md)
+([`FlapSpec.hs:374`](../test/Senbazuru/Origami/FlapSpec.hs#L374)).
 
 **Outputs unchanged.** A pure extraction.
 
@@ -914,7 +925,7 @@ the faces do not overlap.
 
 | Test | Turns red if |
 | --- | --- |
-| Folded `quarter-fold.fold` with its solved stacking, line (0.5, 0)–(1, 0.5): faces 2, 1, 0, 3 from +z; 3, 0, 1, 2 from −z. That is the order forced by [tacos](../docs/glossary.md#origami), two faces joined along a crease and folded back onto each other ([`Stacking.hs:44-52`](../src/Senbazuru/Origami/Stacking.hs#L44-L52)), per [gap-layer-selective-folds](research/gap-layer-selective-folds.md) "A second and third fixture (script)", finding 15; **UNVERIFIED in Haskell** | the sign is read against the first face's normal, or `fromAbove` is ignored |
+| Folded `quarter-fold.fold` with its solved stacking, line (0.5, 0)–(1, 0.5): faces 2, 1, 0, 3 from +z; 3, 0, 1, 2 from −z. That is the order forced by [tacos](../docs/glossary.md#origami), two faces joined along a crease and folded back onto each other ([`Stacking.hs:44-52`](../src/Senbazuru/Origami/Stacking.hs#L44-L52)), per [gap-layer-selective-folds](research/gap-layer-selective-folds.md) "A second and third fixture (script)", finding 15, and reproduced in Haskell by ranking with `nearness`, before `orderedCover` existed, in [`quarter-fold-cover.ghci`](research/scripts/m4/quarter-fold-cover.ghci): the four faces over (0.75, 0.25) read 2, 1, 0, 3 from +z and 3, 0, 1, 2 from −z | the sign is read against the first face's normal, or `fromAbove` is ignored |
 | Removing one order between overlapping crossed faces gives `UnorderedCover` naming them | a missing order reads as "neither nearer" |
 
 **Built so far** ([C171](decisions.md#changes-since-draft-v2), N5 of the
@@ -998,7 +1009,7 @@ on material points, as L5 does.
 
 | Test | Turns red if |
 | --- | --- |
-| Crane creased by L8 under `AtRest`. The parent orders are the stacking of `crane.fold`, among its five, under which the tail relations of [`CraneWingSpec.hs:84-109`](../test/CraneWingSpec.hs#L84-L109) hold, resolved through material rings as that test does. Carried, the relations hold on the child without `solveStackingAs [2]`. That index 2 on the *creased* 76-face frame ([`CraneWing.hs:135-138`](../study/fold-material/CraneWing.hs#L135-L138)) is the same stacking on the uncreased one is **UNVERIFIED**, so the parent is chosen by relation, not by index | a pair is lost |
+| Crane creased by L8 under `AtRest`. The parent orders are the stacking of `crane.fold`, among its five, under which the tail relations of [`CraneWingSpec.hs:84-109`](../test/CraneWingSpec.hs#L84-L109) hold, resolved through material rings as that test does. Carried, the relations hold on the child without `solveStackingAs [2]`. Index 2 on the *creased* 76-face frame ([`CraneWing.hs:163`](../study/fold-material/CraneWing.hs#L163)) is the same stacking on the uncreased one, and no other index is: the parent's stacking k, carried, is the creased frame's stacking 4 − k for each of the five ([`carried-against-fresh.ghci`](research/scripts/m4/carried-against-fresh.ghci), N6). The parent is still chosen by relation, not by index, which is an accident of face ids | a pair is lost |
 | Every rule of `stackingRules child` holds under the carried orders | a sign flips |
 | A `FlatForAssignment` child gives `CreasedNotAtRest` | the exactness guard is skipped |
 
@@ -1073,16 +1084,18 @@ with L9, then refuse a selection that is *coupled*, still joined to paper that
 must stay ([glossary-additions](glossary-additions.md#running-a-sequence)), or
 *covered* (`FlapCovered`): a stationary face lies nearer than a selected face, over
 the same stretch, on the side the flap turns towards. That check runs before
-`Flap`'s sweep ([D8](decisions.md#d8-folding-some-layers)). `SelectionError`
-takes that note's "Refusal list".
+`Flap`'s sweep ([D8](decisions.md#d8-folding-some-layers)). The library's
+error type, built as `SelectLayersError`, takes that note's "Refusal list";
+`SelectionError` in the sketch above is the name the runner's own type already
+had.
 
 **Acceptance.**
 
 | Test | Turns red if |
 | --- | --- |
-| `crane.fold`, line (0, 1/4)–(2, 1/4): `FlapContaining (0.02, 0.97)` gives {2, 3, 6, 7}, `FlapContaining (0.97, 0.02)` gives {0, 1, 4, 5} (finding 12, Python) | the rule and `CraneWing`'s hand list diverge |
+| `crane.fold`, line (0, 1/4)–(2, 1/4): `FlapContaining (0.02, 0.97)` gives {2, 3, 6, 7}, `FlapContaining (0.97, 0.02)` gives {0, 1, 4, 5} (finding 12, Python; in Haskell since N8, `SelectLayersSpec`) | the rule and `CraneWing`'s hand list diverge |
 | Same line: the coupling check (02 §6.3 step 3) on the restricted set {6, 7}, the set a one-layer selection of that wing gives, is refused as coupled, naming face 2 or 6 (finding 13). Which `Selector` and moving side yield {6, 7} is **UNVERIFIED** | the separation check is dropped |
-| `crane.fold`, line (0, y\*)–(2, y\*) at the wing's [root](../docs/glossary.md#origami), y\* = 1 − (√2/4)(1 + 2 sin 22.5°) = 0.3758485593336277: `FlapContaining (0.02, 0.97)` gives {2, 3, 6, 7, 32, 34, 35, 38}, and `FlapContaining (0.97, 0.02)` gives {0, 1, 4, 5, 33, 36, 37, 39} (Python, [02's check P](02-language-semantics.md#check-p); the Haskell reproduction [D8](decisions.md#d8-folding-some-layers) requires) | the rule selects other faces at the root |
+| `crane.fold`, line (0, y\*)–(2, y\*) at the wing's [root](../docs/glossary.md#origami), y\* = 1 − (√2/4)(1 + 2 sin 22.5°) = 0.3758485593336277: `FlapContaining (0.02, 0.97)` gives {2, 3, 6, 7, 32, 34, 35, 38}, and `FlapContaining (0.97, 0.02)` gives {0, 1, 4, 5, 33, 36, 37, 39} (Python, [02's check P](02-language-semantics.md#check-p); the Haskell reproduction [D8](decisions.md#d8-folding-some-layers) requires, which N8 built with the line taken from `wingRoot`) | the rule selects other faces at the root |
 | `quarter-fold.fold`, line (0.5, 0)–(1, 0.5): `FlapContaining` with a seed near (1, 0) is refused as covered, since faces 1 and 2 cover it from above and face 3 from below (finding 15) | orders are ignored |
 
 **Milestone.** M4.
@@ -1161,7 +1174,7 @@ moves, L11.)
 | (f, g) with (g, f) gives `RelationsContradict` | reported as `Unstackable` |
 | Relations that survive propagation but leave a component with no state in the search give `RelationsContradict` (fixture **UNVERIFIED**: to be found at M4) | reported as `Unstackable` |
 | Non-overlapping faces give `RelationNotOverlapping` | silently kept |
-| D11's crane relations leave exactly today's index 2, and dropping either leaves two or more (**UNVERIFIED**; an M4 acceptance test per [D11](decisions.md#d11-stacking-choices-are-relations)) | the relations are wrong |
+| D11's crane relations, the pairs (9, 27) and (29, 8), leave exactly one stacking, and it is the tucked one: every tail face, 8 to 15, above faces 27 and 65 and below 29 and 66. (9, 27) alone leaves three, and so does (29, 8) alone. (27, 10), a pair every stacking contradicts, must give `RelationsContradict` and not `Unstackable` (R-05-38). Measured by filtering the solver's five states ([02 §7](02-language-semantics.md#7-stacking-relations)); through `stackingWhere` **UNVERIFIED** until it is built | the relations are ignored or read from the wrong side; the tuck is asserted as "index 2" |
 
 **Outputs unchanged.** `solveStacking`, `layerOrderFor` and `stackingSpace`
 pass no pre-decided pairs; `crane-folded` and every stacked golden stay.
@@ -1571,7 +1584,7 @@ docs, and is a follow-up issue ([D20](decisions.md#d20-errors),
 | `RequestRefused i e` | `Origami.ThroughLayers` | "line 2 of this batch: " <> `explain e` |
 | `CreasedNotAtRest e` | `Origami.ThroughLayers` | "(internal edge 7) changed angle when creasing, so layer orders cannot be carried across it" |
 | `ChildOutsideParents f`, `ParentsUnordered f g` | `Origami.ThroughLayers` | "(internal faces 2 and 6) overlap but have no layer order to carry" |
-| `SelectionError` | `Origami.ThroughLayers` | per the research refusal list |
+| `SelectLayersError` (sketched as `SelectionError`, the name of the runner's type) | `Origami.ThroughLayers` | per the research refusal list |
 | `CoverError` (3) | `Origami.Visible` | "(internal faces 1 and 2) overlap at (0.750000, 0.250000) with no layer order between them", pinned by `ExplainSpec` (C141) |
 | `RelationOnOneFace`, `RelationNotOverlapping`, `RelationsContradict` | `Origami.Stacking` | "(internal faces 10 and 27) do not overlap, so no layer order relates them" |
 | `MaterialCoordinatesMissing`, `VerticesNotAPrefix`, `AddedVertexOffPaper` | `Fold.Query` (`FoldError`) | "vertex 7 of the later frame lies on no edge and in no face of the earlier one" |

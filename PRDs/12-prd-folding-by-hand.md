@@ -58,8 +58,9 @@ real it looks.
    the spike's sizes. That is a single reading, **UNVERIFIED**.
 3. **Milestone M4 is on the critical path.** After the first fold, most
    natural second folds cross folded paper where no crease runs yet. They need
-   creasing through layers, which today is refused as not run yet
-   ([`Resolve.hs:603`](../src/Senbazuru/Sequence/Resolve.hs#L603)).
+   creasing through layers, which at the spike's commit, `0b519f3`, was
+   refused as not run yet, in `Run.creaseAcross` (`Run.hs:767-771` there).
+   N14 of the [M4 plan](m4-plan.md) has since built it.
 
 **Render reuses PRD 11's shape track and adds two things.** PRD 11 already
 plans the sheet energy, the Newton solver and contact that keeps paper out of
@@ -157,14 +158,13 @@ real pointer drags and took screenshots, and every screenshot was read:
    exact. A snap radius of 0.03 sheet lengths missed by hand. 0.05 worked. That
    is one person's feel, **UNVERIFIED**.
 4. **M4 blocks most second folds.** A fold whose line crosses folded paper where
-   no crease runs is refused as not run yet
-   ([`Resolve.hs:603`](../src/Senbazuru/Sequence/Resolve.hs#L603)). So is choosing
+   no crease runs is refused as not run yet (`Run.hs:767-771` at `0b519f3`, in
+   `Run.creaseAcross`). So is choosing
    the layers to fold, M4's selectors. Folds along existing creases do run
    through layers, so pre-creasing first works. *Since N14 of the
    [M4 plan](m4-plan.md) the first half no longer holds:* such a fold runs,
-   creasing the flap containing its first point. The live refusal was in
-   `Run.creaseAcross`, and the line cited here was a backstop behind it (the
-   plan's finding 2). The selectors are still refused.
+   creasing the flap containing its first point. This item first cited `Resolve.hs:603`, in `hingeAlong`, which was
+   a backstop behind that refusal (the plan's finding 2). The selectors are still refused.
 5. **The record says geometry, not intent.** A drop just off the paper became
    `fold in front [centre, corner south-east] moving corner south-west`: the
    right fold, by an odd name. Points that snap to nothing come out as
