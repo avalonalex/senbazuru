@@ -297,10 +297,14 @@ spec = do
           T.take 22 (renderThroughError err) `shouldBe` "the end at (0.2, 0.2) "
         other -> expectationFailure ("expected a refusal, got " <> show (fmap frameClasses other))
 
-    it "writes the point as it was given, not as arithmetic left it" $ do
+    it "writes a typed coordinate so that it reads back as the one typed" $ do
       -- A coordinate typed as 0.01 reads back as 0.01, where show gives
       -- 1.0e-2, and a whole number keeps one decimal place. Built by hand,
       -- since the sentence is all that is being asked about.
+      --
+      -- This is not a promise about a number that was worked out. Shortest
+      -- text that reads back the same means 0.1 + 0.2 is written in full,
+      -- as 0.30000000000000004.
       renderThroughError (LineStopsOnTheModel FromEnd (V2 0.01 (-200)) (FaceId 12))
         `shouldSatisfy` T.isPrefixOf "the end at (0.01, -200.0) is inside face 12 of"
 

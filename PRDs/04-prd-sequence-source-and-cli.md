@@ -628,8 +628,9 @@ command.** Today `decodeFile` decodes every unrecognised extension as FOLD
 that the file is a sequence source. The advice "use `senbazuru run PATH`" is
 appended by `app/`'s `withFoldFile`, not written by `explain`, because a library
 message is also read from GHCi and by the study, where a command is no help
-([D13](decisions.md#d13-the-run-verb-and-io)). The repository has that leak once
-today, and [D20](decisions.md#d20-errors) removes it: `Fold.Query.creaseEndFlag`
+([D13](decisions.md#d13-the-run-verb-and-io)). The repository had that leak once
+when this was written (removed 2026-12-06,
+[C169](decisions.md#changes-since-draft-v2)), and [D20](decisions.md#d20-errors) removes it: `Fold.Query.creaseEndFlag`
 returns `--from` or `--to` ([Query.hs:68-71](../src/Senbazuru/Fold/Query.hs#L68-L71)),
 and `ThroughLayers`' message starts with it
 ([ThroughLayers.hs:195-196](../src/Senbazuru/Origami/ThroughLayers.hs#L195-L196)).
