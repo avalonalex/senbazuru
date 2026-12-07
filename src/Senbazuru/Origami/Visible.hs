@@ -1003,7 +1003,9 @@ orderedCover fromAbove fr orders (from, to) = do
 --
 -- Asked of the stretch's middle alone, which is enough for the reason
 -- 'showsAnEdge' gives: the line was cut wherever a face's boundary meets it,
--- so a stretch is inside a face for all its length or for none.
+-- so a stretch is inside a face for all its length or for none. All its
+-- length but a hair, for the first and last stretch: a boundary within a hair
+-- of an end of the line is not a cut, and the stretch runs on to the end.
 --
 -- Sorting by how many of the others are nearer is a sort by place in the
 -- stack only because 'inOneStack' has passed: with every pair ordered and no

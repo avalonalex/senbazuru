@@ -106,7 +106,8 @@ newCrease title fr line = do
   showCover False fr line
 
 -- The lines of the folded model that a mountain or valley lies along, each as
--- the segment from its lowest to its highest end.
+-- one segment from end to end, pointing the way the first crease found on it
+-- points. So "left" and "right" below are relative to the two points printed.
 hingeLines :: Frame -> [(V2, V2)]
 hingeLines fr = foldr add [] segments
   where
@@ -114,7 +115,7 @@ hingeLines fr = foldr add [] segments
     segments = [(flat2 (creaseStart c), flat2 (creaseEnd c)) | c <- creases, creaseAssignment c `elem` [Mountain, Valley], norm (flat2 (creaseEnd c) ^-^ flat2 (creaseStart c)) > 1e-9]
     add seg@(p, q) ls = case break (\l -> abs (off l p) < 1e-9 && abs (off l q) < 1e-9) ls of
       (before, l : after) -> before <> (widen l seg : after)
-      (_, []) -> ls <> [if alongLine (p, q) q >= 0 then seg else (q, p)]
+      (_, []) -> ls <> [seg]
     widen l@(a, b) (p, q) =
       let d = normalize' (b ^-^ a)
           ts = [alongLine l x | x <- [a, b, p, q]]
@@ -130,6 +131,7 @@ hinges title fr = do
   printf "  lines a mountain or valley lies along: %d\n" total
   printf "  lines where the cover lists a face with an edge along the line: %d\n" (length [() | (_, listed, _, _) <- rows, listed > 0])
   printf "  lines where the cover lists no face at all: %d\n" (length [() | (_, _, through, _) <- rows, through == 0])
+  printf "  lines refused: %d\n" (length [() | (_, _, through, _) <- rows, through < 0])
   printf "  lines where a top-N count changes along the line for some N: %d\n" (length [() | (_, _, _, changes) <- rows, changes])
   where
     row :: (V2, V2) -> IO (Int, Int, Int, Bool)
@@ -140,13 +142,13 @@ hinges title fr = do
       case orderedCover True fr (faceOrders fr) line of
         Left err -> do
           printf "  (%.4f, %.4f)-(%.4f, %.4f): refused: %s\n" ax ay bx by (T.unpack (explain err))
-          pure (length beside, 0 :: Int, 0 :: Int, False)
+          pure (length beside, 0 :: Int, -1 :: Int, False)
         Right cover -> do
           let through = sort (nub (concatMap stretchFaces cover))
               listed = [f | f <- through, f `elem` map fst beside]
               deepest = maximum (0 : map (length . stretchFaces) cover)
               changes = or [either (const True) (const False) (topN n cover) | n <- [1 .. deepest]]
-          printf "  (%.4f, %.4f)-(%.4f, %.4f): edge along it %d (left %d, right %d); cover lists %d of those and %d others, thickest %d%s\n" ax ay bx by (length beside) (length left) (length rightSide) (length listed) (length through) deepest (if changes then "; top N changes along it" else "" :: String)
+          printf "  (%.4f, %.4f)-(%.4f, %.4f): edge along it %d (left %d, right %d); cover lists %d of those and %d others, thickest %d%s\n" ax ay bx by (length beside) (length left) (length rightSide) (length listed) (length through - length listed) deepest (if changes then "; top N changes along it" else "" :: String)
           pure (length beside, length listed, length through, changes)
 :}
 square <- folded "square-base" []

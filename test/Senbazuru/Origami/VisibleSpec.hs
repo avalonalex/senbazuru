@@ -562,8 +562,9 @@ spec = do
 
     -- The same line with each order taken away in turn. All four faces lie
     -- over the whole line, so whichever pair lost its order is the pair
-    -- named, at the line's middle. Red if a missing order were read as
-    -- neither face being nearer, which lists four faces in some order.
+    -- named, at the line's middle. Red if the faces under a stretch were not
+    -- checked to be one stack: a missing order then reads as neither face
+    -- being nearer, and four faces are listed in some order.
     it "refuses two faces under the line with no order, naming them" $ do
       (_, quarter) <- framed True "quarter-fold"
       let os = faceOrders quarter
@@ -582,7 +583,7 @@ spec = do
       map stretchFaces cover `shouldBe` [[], map FaceId [2, 1, 0, 3], []]
       map stretchFrom cover `shouldSatisfy` nearAll [0, 0.25, 0.75]
       map stretchTo cover `shouldSatisfy` nearAll [0.25, 0.75, 1]
-      -- A line that stops a millionth of a hair past the model's corner stops
+      -- A line that stops a small part of a hair past the model's corner stops
       -- at the corner: the last stretch ends at 1, not at the boundary just
       -- short of it.
       orderedCover True quarter (faceOrders quarter) (V2 0.5 0, V2 (1 + 1e-13) (0.5 + 1e-13))
