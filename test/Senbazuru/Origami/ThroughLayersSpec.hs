@@ -17,10 +17,12 @@ module Senbazuru.Origami.ThroughLayersSpec (spec) where
 
 import Data.ByteString qualified as BS
 import Data.List (sort)
+import Data.Text qualified as T
 import Senbazuru.Fold.Load (decodeFile, renderLoadError)
 import Senbazuru.Fold.Query (CreaseEnd (..))
 import Senbazuru.Fold.Types
   ( Assignment (..),
+    FaceId (..),
     Frame (..),
     VertexId (..),
     keyFrame,
@@ -261,28 +263,50 @@ spec = do
       -- which says it as "vertex 4 has 1 crease at it".
       flat <- fixture "diagonal-cp.fold"
       case creaseThroughLayers (V2 0.2 0.2) (V2 2 0.2) Valley flat of
-        Left err@(LineStopsOnTheModel end _) -> do
+        Left err@(LineStopsOnTheModel end at _) -> do
           -- Which end, because being told an end is in the middle of a face is
           -- half an instruction if you then have to guess which one to move.
           end `shouldBe` FromEnd
+          -- And the point given for it, exactly. Red if the other end is
+          -- carried, or a point worked out from this one.
+          at `shouldBe` V2 0.2 0.2
           -- And the sentence itself, because it is the whole of what this
-          -- refusal does and docs/usage.md quotes it verbatim.
+          -- refusal does and docs/usage.md quotes it verbatim. It names the
+          -- end by that point. It used to start "--from", a flag of the
+          -- command line, which someone running a fold sequence never typed.
           renderThroughError err
-            `shouldBe` ( "--from is inside face 0 of the folded model rather than on"
-                           <> " that face's edge, so that layer would be creased only"
-                           <> " part of the way across. Each layer the line reaches has"
-                           <> " to be creased right across, so move this end onto an"
-                           <> " edge or clear of the paper"
+            `shouldBe` ( "the end at (0.2, 0.2) is inside face 0 of the folded model"
+                           <> " rather than on that face's edge, so that layer would be"
+                           <> " creased only part of the way across. Each layer the line"
+                           <> " reaches has to be creased right across, so move this end"
+                           <> " onto an edge or clear of the paper"
                        )
         other -> expectationFailure ("expected a refusal, got " <> show (fmap frameClasses other))
 
     it "names the second end when that is the one in the middle of a face" $ do
       -- Guards the test above: if the end were not carried, or were always
-      -- reported as the first, this would still say --from.
+      -- reported as the first, this would still say FromEnd, and if the point
+      -- carried were always the first one given it would be (2, 0.2).
       flat <- fixture "diagonal-cp.fold"
       case creaseThroughLayers (V2 2 0.2) (V2 0.2 0.2) Valley flat of
-        Left (LineStopsOnTheModel end _) -> end `shouldBe` ToEnd
+        Left err@(LineStopsOnTheModel end at _) -> do
+          end `shouldBe` ToEnd
+          at `shouldBe` V2 0.2 0.2
+          -- The same sentence as above, word for word: which of the two ends
+          -- it was is told by the point and by nothing else.
+          T.take 22 (renderThroughError err) `shouldBe` "the end at (0.2, 0.2) "
         other -> expectationFailure ("expected a refusal, got " <> show (fmap frameClasses other))
+
+    it "writes a typed coordinate so that it reads back as the one typed" $ do
+      -- A coordinate typed as 0.01 reads back as 0.01, where show gives
+      -- 1.0e-2, and a whole number keeps one decimal place. Built by hand,
+      -- since the sentence is all that is being asked about.
+      --
+      -- This is not a promise about a number that was worked out. Shortest
+      -- text that reads back the same means 0.1 + 0.2 is written in full,
+      -- as 0.30000000000000004.
+      renderThroughError (LineStopsOnTheModel FromEnd (V2 0.01 (-200)) (FaceId 12))
+        `shouldSatisfy` T.isPrefixOf "the end at (0.01, -200.0) is inside face 12 of"
 
     it "allows an end that lands on an inside crease of the model" $ do
       -- The other side of that test, and the one the clearance actually has to

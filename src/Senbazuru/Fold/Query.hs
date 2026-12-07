@@ -16,7 +16,7 @@ module Senbazuru.Fold.Query
   ( -- * Errors
     FoldError (..),
     CreaseEnd (..),
-    creaseEndFlag,
+    coord,
     renderFoldError,
 
     -- * Refined views of a frame
@@ -58,19 +58,19 @@ import Senbazuru.Geometry.V3 (V3 (..), hasRelief)
 
 -- | Which end of a crease a refusal is about.
 --
--- Named rather than a 'Bool' because it reaches the user, who typed the two
--- ends as separate flags and has to be told which one to move. Lives here
--- beside 'FoldError' rather than in either caller, so that
--- "Senbazuru.Fold.Creasing" and "Senbazuru.Origami.ThroughLayers" do not grow
--- two names for it.
+-- Named rather than a 'Bool' because a caller has to be able to tell which
+-- of the two ends it gave is the one to move. Lives here beside 'FoldError'
+-- rather than in either caller, so that "Senbazuru.Fold.Creasing" and
+-- "Senbazuru.Origami.ThroughLayers" do not grow two names for it.
+--
+-- It is never put into words. This used to come with a function giving the
+-- command-line flag the end was typed as, @--from@ or @--to@, and one message
+-- started with it. A library's sentence is read by whoever called the
+-- library, and a fold sequence's author typed no flags, so every message
+-- names an end by its point instead, through 'coord'. A caller that wants
+-- its own word for an end has this to map from.
 data CreaseEnd = FromEnd | ToEnd
   deriving stock (Eq, Show)
-
--- | The flag the user typed for this end.
-creaseEndFlag :: CreaseEnd -> Text
-creaseEndFlag = \case
-  FromEnd -> "--from"
-  ToEnd -> "--to"
 
 -- | Everything that can be structurally wrong with an otherwise well-formed
 -- FOLD frame, or with a pair of frames that are meant to be two states of one
@@ -482,6 +482,10 @@ renderFoldError = explain
 -- this number's whole job is to be recognised as one of the two the caller
 -- passed in. 'showFFloat' with no digit count is fixed-point and shortest
 -- round-tripping, so it gives back @0.01@ and @3.0@.
+--
+-- Exported for "Senbazuru.Origami.ThroughLayers", whose refusal of an end
+-- names it the same way, so that one end reads the same in both modules'
+-- sentences.
 coord :: Double -> Text
 coord x = T.pack (showFFloat Nothing x "")
 
