@@ -34,6 +34,7 @@ import Data.Text qualified as T
 import Senbazuru.Explain (explain)
 import Senbazuru.Fold.Creasing (NewCreaseAngle (..))
 import Senbazuru.Fold.Load (decodeFile, renderLoadError)
+import Senbazuru.Fold.Query (CreaseEnd (..))
 import Senbazuru.Fold.Types (Assignment (..), EdgeId (..), FaceId (..), Frame (..), VertexId (..), keyFrame)
 import Senbazuru.Geometry (V2 (..))
 import Senbazuru.Origami.Folding (Folded (..), StartError (..), foldFrameWith)
@@ -231,7 +232,7 @@ spec = do
       -- face.
       let (from, to) = (V2 0.8 0.25, V2 1.27 0.25)
       case creaseThroughLayers from to Unassigned fr of
-        Left (LineStopsOnTheModel _ _) -> pure ()
+        Left LineStopsOnTheModel {} -> pure ()
         other -> expectationFailure ("expected every layer to refuse this line, got " <> show (fmap frameClasses other))
       whole <- right (creaseLayersThrough FlatForAssignment (faces [2, 3, 6, 7]) (level 0.25) Unassigned folded)
       short <- right (creaseLayersThrough FlatForAssignment (faces [2, 3, 6, 7]) (from, to) Unassigned folded)
@@ -243,8 +244,10 @@ spec = do
       length (facesVertices (creasedPattern short)) `shouldBe` 76
       -- And an end inside a face that /was/ chosen is still refused: x = 0.95
       -- is in the middle of face 2. Red if the ends were not judged at all.
+      -- The point carried is the end as given, on the folded model, and not
+      -- where face 2 holds it on the unfolded sheet.
       case creaseLayersThrough FlatForAssignment (faces [2, 3, 6, 7]) (V2 0.95 0.25, V2 1.27 0.25) Unassigned folded of
-        Left (LineStopsOnTheModel _ (FaceId 2)) -> pure ()
+        Left (LineStopsOnTheModel FromEnd at (FaceId 2)) -> at `shouldBe` V2 0.95 0.25
         other -> expectationFailure ("expected an end inside face 2, got " <> show (fmap creasedShares other))
 
   describe "a square folded in half, creased at rest" $ beforeAll half $ do

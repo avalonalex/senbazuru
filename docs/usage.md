@@ -1684,11 +1684,15 @@ the paper divides nothing:
 
 ```console
 $ senbazuru crease examples/bird-base.cp --folded --from=-200,150 --to=-100,150 --valley
-senbazuru: cannot crease examples/bird-base.cp: --from is inside face 12 of the folded
-model rather than on that face's edge, so that layer would be creased only part of the
-way across. Each layer the line reaches has to be creased right across, so move this
-end onto an edge or clear of the paper
+senbazuru: cannot crease examples/bird-base.cp: the end at (-200.0, 150.0) is inside face
+12 of the folded model rather than on that face's edge, so that layer would be creased
+only part of the way across. Each layer the line reaches has to be creased right across,
+so move this end onto an edge or clear of the paper
 ```
+
+The end is named by the point that was given for it, here `--from`, so that
+the sentence reads the same to someone who typed no flags: a fold sequence
+reaches this refusal too.
 
 An end *on* a face's edge is fine, wherever it is — including well inside the
 model's outline. What matters is only that every layer the line reaches gets

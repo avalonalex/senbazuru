@@ -383,7 +383,7 @@ constructorsOfToday =
       show (FlapUnresolved 0 1 []),
       show (TornAt (VertexId 0) 0),
       show (AngleNotAchieved (EdgeId 0) 0),
-      show (LineStopsOnTheModel FromEnd (FaceId 0)),
+      show (LineStopsOnTheModel FromEnd (V2 0 0) (FaceId 0)),
       show (GaveUpStacking 0)
     ]
 

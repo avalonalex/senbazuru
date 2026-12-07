@@ -69,7 +69,8 @@
 --
 -- __Neither end may be in the middle of a face.__ That layer would be creased
 -- only part of the way across, and a crease that stops in the middle of the
--- paper divides nothing. Refused by name, as 'LineStopsOnTheModel'.
+-- paper divides nothing. Refused by name, as 'LineStopsOnTheModel', whose
+-- sentence says where: it names the end by the point that was given for it.
 --
 -- Note what that does /not/ say. The test is per face and not about the model:
 -- an end on the boundary of every face it touches is fine wherever it is,
@@ -283,7 +284,7 @@ import Senbazuru.Fold.Query
     CreaseEnd (..),
     Face (..),
     FoldError (..),
-    creaseEndFlag,
+    coord,
     frameCreases,
     frameFaces,
   )
@@ -346,7 +347,15 @@ data ThroughError
     NoPaperUnderTheLine
   | -- | An end of the line is inside one of the model's faces rather than on
     -- that face's edge, so the crease that layer gets would stop in the middle
-    -- of its own paper. Carries which end, and a face it landed in.
+    -- of its own paper. Carries which end, the point given for that end, and
+    -- a face it landed in.
+    --
+    -- The point is the one the caller passed, untouched: in the folded
+    -- model's coordinates, since that is where the line was drawn, and not
+    -- moved onto anything or clipped to anything. Its only job is to be
+    -- recognised by whoever gave it, which is also why the sentence names the
+    -- end by this point and not as \"the first end\" or by a command-line
+    -- flag. A fold sequence's author typed no flags.
     --
     -- Asked of each face and not of the model as a whole, which is the tempting
     -- generalisation and is the wrong question. What has to be true is that
@@ -365,7 +374,7 @@ data ThroughError
     -- Unlike "Senbazuru.Fold.Creasing", which has no way to say where a sheet
     -- /is/ and says so, this can ask: the folded model is a list of convex
     -- panels and the question is one predicate on each.
-    LineStopsOnTheModel !CreaseEnd !FaceId
+    LineStopsOnTheModel !CreaseEnd !V2 !FaceId
   | -- | A face of the folded model has no motion recorded for it, so there is
     -- no way to take its share of the line back to the sheet.
     --
@@ -435,9 +444,12 @@ instance Explain ThroughError where
     NoPaperUnderTheLine ->
       "no face of the folded model has this line across it, so there is nothing"
         <> " to crease: either it misses the model or it runs along its edges"
-    LineStopsOnTheModel end (FaceId f) ->
-      creaseEndFlag end
-        <> " is inside face "
+    LineStopsOnTheModel _ (V2 x y) (FaceId f) ->
+      "the end at ("
+        <> coord x
+        <> ", "
+        <> coord y
+        <> ") is inside face "
         <> tshow f
         <> " of the folded model rather than on that face's edge, so that layer"
         <> " would be creased only part of the way across. Each layer the line"
@@ -716,12 +728,12 @@ sharesOf sheet placements chosen (from, to) assignment = do
   -- Asked of the ends before anything is clipped, because a clip cannot tell
   -- the difference: a line stopping halfway over the model comes back from
   -- 'clipSegment' looking exactly like one that crossed a narrow face.
-  case [ (which, panelId p)
+  case [ LineStopsOnTheModel which end (panelId p)
          | (which, end) <- [(FromEnd, from), (ToEnd, to)],
            p <- panels,
            stopsOn sheet p end
        ] of
-    ((which, f) : _) -> Left (LineStopsOnTheModel which f)
+    (refusal : _) -> Left refusal
     [] -> Right ()
   -- Asked once, up front, rather than folded into the per-face Maybe below,
   -- where "no motion for this face" would be indistinguishable from "the line

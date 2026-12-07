@@ -699,6 +699,16 @@ purpose; stdout does not.
 ([D20](decisions.md#d20-errors);
 [decisions §3](decisions.md#3-recorded-text-this-design-changes) row 17).
 
+**Built** ([C169](decisions.md#changes-since-draft-v2), N1 of the
+[M4 plan](m4-plan.md), 2026-12-06), as sketched. Three statements above were
+already untrue of the code and stay as written, since the plan's finding 3
+records them: `coord` was not exported until this, `ErrorSpec` also builds
+the constructor, and the line numbers have moved. The point carried is the
+folded model's, where the line was drawn. Nothing typed at the command line
+can show what `coord` does with a number that was worked out, and a runner's
+ends will be: it writes `0.30000000000000004` in full, and negative zero as
+`-0.0`. That is N14's to weigh when it wraps this refusal.
+
 ---
 
 ### L7. The untouched-fold check, shared
