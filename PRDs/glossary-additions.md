@@ -82,7 +82,7 @@ not gain new meanings.
 | Term | Meaning |
 | --- | --- |
 | **Proper rotation** | A rigid motion with determinant +1, so no mirror; a mirrored model folds fine and is wrong. Checked for presentation, since `Rigid` "will hold any 3×3 matrix … and nothing here checks" ([`Rigid.hs:24-26`](../src/Senbazuru/Geometry/Rigid.hs#L24-L26)). |
-| **Ordered cover** | For each stretch of a line across a folded model, the faces over it, nearest first from the *reader's side*; refused where overlapping faces have no order. Built on `Visible.nearness` ([`Visible.hs:240`](../src/Senbazuru/Origami/Visible.hs#L240)). See [05](05-prd-library-additions.md). |
+| **Ordered cover** | For each stretch of a line across a folded model, the faces over it, nearest first from the *reader's side*; refused where overlapping faces have no order. A face is over a stretch only where the stretch runs through its inside: one that runs along a face's edge is not under that face. Built as `Visible.orderedCover` on `Visible.nearness`. See [05](05-prd-library-additions.md#l9-ordered-cover). |
 | **Sweep interval** | A stretch of a hinge turn's angle `HingeSweep` examines: clear if every triangle pair is provably apart, else halved. The count is capped (4096, [`HingeSweep.hs:95`](../src/Senbazuru/Origami/HingeSweep.hs#L95)); the cap gives *unresolved*, never *clear* ([`:455`](../src/Senbazuru/Origami/HingeSweep.hs#L455)). Budgets count these, not seconds. |
 | **ulp** | "Unit in the last place", the gap to the next `Double`. The manifest's rabbit-ear literal is one ulp from its formula and fails `==`, so formula angles use a named tolerance. [gap-exact-landmarks-and-macro-binding](research/gap-exact-landmarks-and-macro-binding.md) "Summary" (Python). |
 

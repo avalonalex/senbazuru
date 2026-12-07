@@ -917,6 +917,26 @@ the faces do not overlap.
 | Folded `quarter-fold.fold` with its solved stacking, line (0.5, 0)–(1, 0.5): faces 2, 1, 0, 3 from +z; 3, 0, 1, 2 from −z. That is the order forced by [tacos](../docs/glossary.md#origami), two faces joined along a crease and folded back onto each other ([`Stacking.hs:44-52`](../src/Senbazuru/Origami/Stacking.hs#L44-L52)), per [gap-layer-selective-folds](research/gap-layer-selective-folds.md) "A second and third fixture (script)", finding 15; **UNVERIFIED in Haskell** | the sign is read against the first face's normal, or `fromAbove` is ignored |
 | Removing one order between overlapping crossed faces gives `UnorderedCover` naming them | a missing order reads as "neither nearer" |
 
+**Built so far** ([C171](decisions.md#changes-since-draft-v2), N5 of the
+[M4 plan](m4-plan.md)): `orderedCover` and `CoverStretch` with the sketch's
+signature, and both acceptance rows; the first is no longer unverified. Six
+things the sketch does not say:
+
+- The line is the segment between its two points, and a stretch's ends are
+  fractions of it. The stretches run from 0 to 1 with no gap, so a stretch over
+  bare page, or one that runs only along edges, is listed with no faces.
+- Neighbouring stretches with the same faces in the same order are one
+  stretch, so a line that only touches a face's corner is not cut there.
+- A boundary within `sheetHair` of one of the line's ends is that end.
+- A line shorter than `sheetHair` gives `Right []`. `CoverError` has no
+  constructor for a question that cannot be asked, and none was added.
+- R-05-32's check is `inOneStack`, the function `fanCounts` (L16) calls, so
+  the two refuse alike. An unordered pair is looked for before a circle, and
+  the refusal is the first stretch's along the line.
+- The cuts are found by the function that cuts `visibleForm`'s edges
+  (`meeting`, lifted out of `stretches`), so both agree on where a face's
+  boundary meets a line.
+
 **Outputs unchanged.** `nearness` and `visibleForm` untouched.
 
 **Milestone.** M4.

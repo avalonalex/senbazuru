@@ -160,6 +160,29 @@
 -- wedges belong to which corner. A twist's three flaps lying in a circle are no
 -- obstacle, for the reason the regions give: no wedge lies under all three.
 --
+-- == Which sheets lie under a line, nearest first
+--
+-- A fold that takes only some of the layers under its line (\"the top two\")
+-- has to count them, and the count is made along the line, a stretch at a
+-- time. 'orderedCover' is that list, the /ordered cover/ of the glossary: the
+-- line is cut wherever the boundary of a face meets it, so that the same faces
+-- lie under the whole of a stretch, and each stretch lists those faces from
+-- the one nearest the viewer to the farthest.
+--
+-- A face is under a stretch only when the stretch runs through its inside. A
+-- stretch that runs /along/ an edge is under neither of the faces that meet
+-- there, though it is still under any face whose middle that edge lies in.
+-- That reads like a gap and is on purpose: a line down a face's edge cuts
+-- nothing off that face, so there is nothing of it to count as a layer to
+-- fold. The price is real, and whoever counts layers along an existing crease
+-- must know it: there the two sheets joined at the crease are not in the list
+-- at all.
+--
+-- The order is 'fanCounts'\'s order, checked by the same function, so the two
+-- cannot come to differ: every two faces under one stretch share the paper
+-- around its middle, are in one stack, and are refused with the same
+-- 'CoverError' when they have no order or their orders run in a circle.
+--
 -- == What this does not do
 --
 -- Only models folded flat, for the reason "Senbazuru.Origami.Flat" gives.
@@ -188,13 +211,17 @@ module Senbazuru.Origami.Visible
     -- * How many sheets lie over each vertex
     fanCounts,
     CoverError (..),
+
+    -- * Which sheets lie under a line
+    orderedCover,
+    CoverStretch (..),
   )
 where
 
 import Control.Monad (foldM)
 import Data.Bifunctor (first)
 import Data.IntMap.Strict qualified as IM
-import Data.List (foldl', minimumBy, sort)
+import Data.List (foldl', minimumBy, sort, sortOn)
 import Data.Map.Strict qualified as M
 import Data.Maybe (mapMaybe)
 import Data.Ord (comparing)
@@ -216,6 +243,7 @@ import Senbazuru.Geometry.Polygon
     distanceOutside,
     distanceToSegment,
     signedArea,
+    strictlyInside,
     subtractConvex,
   )
 import Senbazuru.Geometry.V3 (V3 (..))
@@ -682,33 +710,35 @@ stretches hair rims track = case concat [[trackCreaseLo c, trackCreaseHi c] | c 
     where
       -- Cuts beyond the creases would divide a stretch of line nobody draws.
       inRange s = s >= minimum ends && s <= maximum ends
-      cuts = thin (sort (filter inRange (ends <> concatMap meeting rims)))
+      cuts = thin hair (sort (filter inRange (ends <> concatMap (meeting hair track) rims)))
   where
-    -- Where one edge of one face meets this line. An edge lying along the line
-    -- contributes both its ends: the face it belongs to may stop halfway along
-    -- a stretch, and what is beside the line changes there.
-    meeting (a, b)
-      | onLine a && onLine b = [along track a, along track b]
-      | onLine a = [along track a]
-      | onLine b = [along track b]
-      -- Strictly opposite sides, so the crossing is inside the edge. The
-      -- interpolation is safe for the reason 'Senbazuru.Geometry.Polygon' gives
-      -- for its own: the denominator is a sum of same-signed numbers.
-      | (da > 0) /= (db > 0) = [along track (a ^+^ ((da / (da - db)) *^ (b ^-^ a)))]
-      | otherwise = []
-      where
-        da = offset track a
-        db = offset track b
-        onLine x = abs (offset track x) <= hair
-
-    -- Two cuts a hair apart are one cut that rounding has split in two, and a
-    -- stretch between them would be a line of no length. Keeping the first of
-    -- each huddle also drops exact duplicates, which every shared corner of the
-    -- folded form produces.
-    thin [] = []
-    thin (s : ss) = s : thin (dropWhile (\u -> u - s <= hair) ss)
-
     under mid = [c | c <- trackCreases track, trackCreaseLo c <= mid, mid <= trackCreaseHi c]
+
+-- | Where one edge of one face meets a line, as distances along it. An edge
+-- lying along the line contributes both its ends: the face it belongs to may
+-- stop halfway along a stretch, and what is beside the line changes there.
+meeting :: Double -> Track -> (V2, V2) -> [Double]
+meeting hair track (a, b)
+  | onLine a && onLine b = [along track a, along track b]
+  | onLine a = [along track a]
+  | onLine b = [along track b]
+  -- Strictly opposite sides, so the crossing is inside the edge. The
+  -- interpolation is safe for the reason 'Senbazuru.Geometry.Polygon' gives
+  -- for its own: the denominator is a sum of same-signed numbers.
+  | (da > 0) /= (db > 0) = [along track (a ^+^ ((da / (da - db)) *^ (b ^-^ a)))]
+  | otherwise = []
+  where
+    da = offset track a
+    db = offset track b
+    onLine x = abs (offset track x) <= hair
+
+-- | Sorted cuts with each huddle reduced to its first. Two cuts a hair apart
+-- are one cut that rounding has split in two, and a stretch between them would
+-- be a line of no length. Keeping the first of each huddle also drops exact
+-- duplicates, which every shared corner of the folded form produces.
+thin :: Double -> [Double] -> [Double]
+thin _ [] = []
+thin hair (s : ss) = s : thin hair (dropWhile (\u -> u - s <= hair) ss)
 
 -- | Which assignment to draw a stretch with, when several creases lie along
 -- it.
@@ -811,19 +841,22 @@ data Side = OnTheLeft | OnTheRight | OnBothSides
 raise :: Double -> V2 -> V3
 raise z (V2 x y) = V3 x y z
 
--- | Why the layers over a vertex of a flat-folded frame cannot be counted.
+-- | Why the layers over one place of a flat-folded frame cannot be counted.
+-- The place is a vertex for 'fanCounts' and the middle of a stretch of the
+-- line for 'orderedCover'.
 data CoverError
   = -- | The frame is not a flat-folded model of convex faces, or its layer
     -- orders contradict one another a pair at a time: 'flatSheet' or the
     -- reading of @faceOrders@ refused it.
     CoverFlat !FlatError
-  | -- | Two faces lie over one wedge at a vertex with no layer order between
-    -- them. Carries the two faces, the lower id first, and where the vertex
-    -- lies.
+  | -- | Two faces lie over one place, a wedge at a vertex or a stretch of a
+    -- line, with no layer order between them. Carries the two faces, the
+    -- lower id first, and the vertex's position or the stretch's middle.
     UnorderedCover !FaceId !FaceId !V2
-  | -- | The faces over one wedge at a vertex have orders that run in a circle:
-    -- each is nearer the viewer than the next, and the last nearer than the
-    -- first. Carries the faces, the lowest id first, and where the vertex lies.
+  | -- | The faces over one place have orders that run in a circle: each is
+    -- nearer the viewer than the next, and the last nearer than the first.
+    -- Carries the faces, the lowest id first, and the vertex's position or
+    -- the stretch's middle.
     CyclicCover ![FaceId] !V2
   deriving stock (Eq, Show)
 
@@ -913,6 +946,76 @@ inOneStack nearer p faces = do
     [] -> Right ()
   where
     sorted = sort faces
+
+-- | One stretch of a line across a flat-folded model, and the faces under it.
+data CoverStretch = CoverStretch
+  { -- | Where the stretch starts and ends, as fractions of the way from the
+    -- line's first point to its second: 0 at the first, 1 at the second.
+    stretchFrom :: !Double,
+    stretchTo :: !Double,
+    -- | The faces the stretch runs through the inside of, the one nearest the
+    -- viewer first. Empty where the stretch lies over no paper, or only along
+    -- edges.
+    stretchFaces :: ![FaceId]
+  }
+  deriving stock (Eq, Show)
+
+-- | The faces under a line across a flat-folded frame, stretch by stretch,
+-- each stretch's faces from the nearest the viewer to the farthest. The module
+-- header says what counts as under.
+--
+-- @orderedCover fromAbove frame orders (from, to)@ takes its first three
+-- arguments as 'visibleForm' does, and the line as the segment between two
+-- points of the folded model's plane. The stretches run from 0 to 1 with no
+-- gap, each starting where the one before stopped, so a stretch over bare page
+-- is listed with no faces rather than left out. Neighbouring stretches with
+-- the same faces are one stretch: a line that only touches a face's corner is
+-- not cut there.
+--
+-- A line shorter than a hair has no stretches, @Right []@: there is no
+-- direction to cut along, and 'CoverError' is about the paper, not the
+-- question.
+--
+-- Refused at the first stretch along the line that cannot be listed, as
+-- 'UnorderedCover' or 'CyclicCover' carrying the stretch's middle, and as
+-- 'CoverFlat' where the frame is not flat or its orders contradict one
+-- another.
+orderedCover :: Bool -> Frame -> [FaceOrder] -> (V2, V2) -> Either CoverError [CoverStretch]
+orderedCover fromAbove fr orders (from, to) = do
+  sheet <- first CoverFlat (flatSheet fr)
+  nearer <- first CoverFlat (nearness fromAbove sheet orders)
+  let hair = sheetHair sheet
+      len = norm (to ^-^ from)
+  case normalize (to ^-^ from) of
+    Just direction | len > hair -> do
+      let track = Track from direction (sheetPlane sheet) []
+          rims = [(p, q) | panel <- sheetPanels sheet, let ring = panelRing panel, (p, q) <- zip ring (drop 1 ring <> take 1 ring)]
+          -- The line's own two ends are cuts whatever lies near them, so a
+          -- boundary within a hair of an end is that end.
+          inside = [s | s <- concatMap (meeting hair track) rims, s > hair, s < len - hair]
+          cuts = 0 : thin hair (sort inside) <> [len]
+      listed <- traverse (coverOver sheet nearer track) (zip cuts (drop 1 cuts))
+      pure [CoverStretch (s0 / len) (s1 / len) faces | (faces, s0, s1) <- joinRuns listed]
+    _ -> Right []
+
+-- | The faces one stretch of a line runs through the inside of, nearest
+-- first, once they are found to be one stack.
+--
+-- Asked of the stretch's middle alone, which is enough for the reason
+-- 'showsAnEdge' gives: the line was cut wherever a face's boundary meets it,
+-- so a stretch is inside a face for all its length or for none.
+--
+-- Sorting by how many of the others are nearer is a sort by place in the
+-- stack only because 'inOneStack' has passed: with every pair ordered and no
+-- circle, the counts are 0, 1, 2 and so on, one face each.
+coverOver :: Sheet -> (FaceId -> FaceId -> Bool) -> Track -> (Double, Double) -> Either CoverError ([FaceId], Double, Double)
+coverOver sheet nearer track (s0, s1) = do
+  inOneStack nearer mid faces
+  pure (sortOn rank faces, s0, s1)
+  where
+    mid = pointAt track (0.5 * (s0 + s1))
+    faces = [panelId panel | panel <- sheetPanels sheet, strictlyInside (sheetHair sheet) (panelRing panel) mid]
+    rank f = length [g | g <- faces, nearer g f]
 
 -- | The directions a face covers at a point of its closure.
 data Cone
