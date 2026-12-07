@@ -567,7 +567,10 @@ with an uncommitted `beforeAll` action writing to stderr under a zero-match run.
    limit CI puts on time (§6.1), and updates `ci.yml`'s comment that counts the jobs.
 4. Existing `runIO` specs stay as they are until their recipe's deletion PR (§9)
    ([D16](decisions.md#d16-testing-and-acceptance),
-   [C71](decisions.md#changes-since-draft-v2)), except as item 5 says.
+   [C71](decisions.md#changes-since-draft-v2)), except as item 5 says, and
+   except `CheckedBirdSpec`, `CraneWingSpec` and `CheckedPetalSpec`, which hold
+   nearly all of the cost and moved to `beforeAll` at N20 of the
+   [M4 plan](m4-plan.md) (#547, [C173](decisions.md#changes-since-draft-v2)).
 5. The PR that adds the slow job also moves into it, whole, every study spec file
    holding a test of 10 s or more in one full `stack test` at its base, never
    single tests, since tests share fixtures (owner decision 12, decided
