@@ -839,7 +839,9 @@ creaseAcross place line state folded flat foldAt letter seedBefore = case crosse
         (seed, picked) <- seedBefore
         first (refusedAt place . Selecting) (seedOffTheLine flat foldAt seed)
         chosen <- first (refusedAt place . SelectLayersRefused) (selectLayers (FlapContaining seed picked) (twoPointsOf foldAt) folded)
-        fromMaybe (state, folded, flat, [], []) <$> creaseThrough place line state folded foldAt letter chosen
+        -- With nothing to crease the library has still folded once, to
+        -- check the fold it was handed, before it could say so.
+        fromMaybe (state {theRefolds = theRefolds state + 1}, folded, flat, [], []) <$> creaseThrough place line state folded foldAt letter chosen
   where
     anchorAmong = anchorFaces place (theAnchor state)
     noFaceForAnchor = anchorOnNoFace place
@@ -904,10 +906,14 @@ creaseThrough place line state folded foldAt letter chosen = do
 -- Two shares are one crease when they have one letter, lie along one line on
 -- the sheet, and meet end to end, all within the sheet's tolerance. Meeting
 -- end to end is not enough. Two layers joined by a folded crease have shares
--- that meet on that crease at an angle, each the mirror image of the other,
--- and with opposite letters; and shares of faces that touch only at a corner
--- can meet there with one letter and two directions. Faces joined by a crease
--- lying flat are one piece of paper, and their shares run straight on.
+-- that meet on that crease, each the mirror image of the other in it: at an
+-- angle unless the fold line meets that crease squarely, and with opposite
+-- letters unless the crease is a pre-crease, whose letter is U on every
+-- layer. Shares of faces that touch only at a corner can meet there with one
+-- letter and two directions. So a pre-crease squarely across a folded crease
+-- is one crease through both layers, as it is one line on the sheet, and
+-- faces joined by a crease lying flat are one piece of paper, whose shares
+-- run straight on.
 creasesOf :: Double -> [Share] -> [(MaterialSegment, [EdgeId], Assignment)]
 creasesOf room = mapMaybe crease . foldr place []
   where
@@ -1259,7 +1265,8 @@ handOn place state folded record = do
 -- it keeps already, if any, else the pattern folded afresh, which is one
 -- refold, counted ('theRefolds'). This is the one place the runner folds,
 -- so that no refold goes uncounted; the folds the library makes inside a
--- crease through layers are added where it is called ('creaseAcross').
+-- crease through layers are added where it is called ('creaseAcross' and
+-- 'creaseThrough').
 foldNow :: FoldState -> Either FoldingError (FoldState, Folded)
 foldNow state = case theFold state of
   Just folded -> Right (state, folded)

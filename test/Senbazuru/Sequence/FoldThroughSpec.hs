@@ -136,6 +136,9 @@ spec = describe "a fold through folded paper" $ do
     record <- moveOf 3 run
     recordNewCreases record `shouldBe` []
     length (concatMap snd (recordHinge record)) `shouldBe` 1
+    -- Nothing was creased, and the library still folded once to check the
+    -- fold it was handed. Red if that refold went uncounted.
+    recordCost record `shouldBe` StepCost 1 9
     -- In front, the layer lying on the corner is in its way.
     case onSquare (covered ++ ["fold in front [(1/2, 0), (1, 1/2)] moving corner south-east"]) of
       Left (StepRefused 3 _ _ (FlapRefused (FlapEndpointOrder 0 _))) -> pure ()
