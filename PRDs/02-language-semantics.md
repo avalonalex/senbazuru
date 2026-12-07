@@ -1094,7 +1094,7 @@ stacking is index 2 today
 of how the faces happen to be numbered.
 
 **The pair this replaces could not choose.** Until
-[C171](decisions.md#changes-since-draft-v2) the example was
+[C172](decisions.md#changes-since-draft-v2) the example was
 `layers (1/4, 1/5) above (3/8, 5/9)` and `layers (4/9, 3/8) above (1/4, 1/5)`,
 with (1/4, 1/5) in tail face 10. Face 10 lies above 27 and below 29 in every one
 of the five, so both relations were true of all five and ruled none out.

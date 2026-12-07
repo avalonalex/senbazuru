@@ -706,7 +706,7 @@ purpose; stdout does not.
 **Built** ([C169](decisions.md#changes-since-draft-v2), N1 of the
 [M4 plan](m4-plan.md), 2026-12-06), as sketched. Three statements above were
 untrue of the code when written, and N0 of the plan corrected them in place
-([C171](decisions.md#changes-since-draft-v2)): `coord` was called exported
+([C172](decisions.md#changes-since-draft-v2)): `coord` was called exported
 before it was, `ErrorSpec` was not listed among what changes, and two
 citations had come to point at other text. The point carried is the
 folded model's, where the line was drawn. Nothing typed at the command line
@@ -749,7 +749,7 @@ folding ([02 §2.4, invariant 3](02-language-semantics.md#24-the-seven-invariant
   test changes its reported reason: from `FlapSurface` to `FlapFolding`,
   `FlapGeometry` or `FlapStartMismatch`, because the surface check now runs
   second. Tests do name these refusals, which this file once denied
-  ([C171](decisions.md#changes-since-draft-v2)): two runs in `RunSpec` expect
+  ([C172](decisions.md#changes-since-draft-v2)): two runs in `RunSpec` expect
   `FlapSurface`
   ([`RunSpec.hs:1048`](../test/Senbazuru/Sequence/RunSpec.hs#L1048),
   [`:1072`](../test/Senbazuru/Sequence/RunSpec.hs#L1072)), `ExplainSpec`
@@ -925,7 +925,7 @@ the faces do not overlap.
 
 | Test | Turns red if |
 | --- | --- |
-| Folded `quarter-fold.fold` with its solved stacking, line (0.5, 0)–(1, 0.5): faces 2, 1, 0, 3 from +z; 3, 0, 1, 2 from −z. That is the order forced by [tacos](../docs/glossary.md#origami), two faces joined along a crease and folded back onto each other ([`Stacking.hs:44-52`](../src/Senbazuru/Origami/Stacking.hs#L44-L52)), per [gap-layer-selective-folds](research/gap-layer-selective-folds.md) "A second and third fixture (script)", finding 15, and reproduced in Haskell by ranking with `nearness`, before `orderedCover` exists, in [`quarter-fold-cover.ghci`](research/scripts/m4/quarter-fold-cover.ghci): the four faces over (0.75, 0.25) read 2, 1, 0, 3 from +z and 3, 0, 1, 2 from −z | the sign is read against the first face's normal, or `fromAbove` is ignored |
+| Folded `quarter-fold.fold` with its solved stacking, line (0.5, 0)–(1, 0.5): faces 2, 1, 0, 3 from +z; 3, 0, 1, 2 from −z. That is the order forced by [tacos](../docs/glossary.md#origami), two faces joined along a crease and folded back onto each other ([`Stacking.hs:44-52`](../src/Senbazuru/Origami/Stacking.hs#L44-L52)), per [gap-layer-selective-folds](research/gap-layer-selective-folds.md) "A second and third fixture (script)", finding 15, and reproduced in Haskell by ranking with `nearness`, before `orderedCover` existed, in [`quarter-fold-cover.ghci`](research/scripts/m4/quarter-fold-cover.ghci): the four faces over (0.75, 0.25) read 2, 1, 0, 3 from +z and 3, 0, 1, 2 from −z | the sign is read against the first face's normal, or `fromAbove` is ignored |
 | Removing one order between overlapping crossed faces gives `UnorderedCover` naming them | a missing order reads as "neither nearer" |
 
 **Built so far** ([C171](decisions.md#changes-since-draft-v2), N5 of the
