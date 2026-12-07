@@ -329,7 +329,7 @@ spec = do
 
     it "in words" $ \_ -> do
       explain (NotTheWorkingFold StartMismatch)
-        `shouldBe` ( "the folded model handed over to be creased cannot be relied on: this folded"
+        `shouldBe` ( "the folded model handed over cannot be relied on: this folded"
                        <> " state is not what folding its own pattern by its own angles gives, so it"
                        <> " was changed after it was folded"
                    )

@@ -972,6 +972,38 @@ on material points, as L5 does.
 | Every rule of `stackingRules child` holds under the carried orders | a sign flips |
 | A `FlatForAssignment` child gives `CreasedNotAtRest` | the exactness guard is skipped |
 
+**Built so far** ([C168](decisions.md#changes-since-draft-v2), N6 of the
+[M4 plan](m4-plan.md)): `carryOrders` with the sketch's signature and its
+three refusals, and the second and third acceptance rows, on the quarter fold.
+The first row, the crane, is N7. Five things the sketch does not say:
+
+- Both folds are checked with `untouchedFold` (L7) and refused as
+  `NotTheWorkingFold`, which C166 added. The parent's orders are the one thing
+  read from the value handed in, from its `foldedFrame`: a refold carries
+  none.
+- The parent's folded form goes through `flatSheet` as the child's does, so a
+  parent in the air or with a concave face is refused as `PaperStillInTheAir`
+  or `FaceNotConvex`. R-05-34 says every face is convex because `flatSheet`
+  refuses a concave one; it is the parent's rings the point test is asked of.
+- R-05-33's "one parent edge" is read as every parent edge holding both ends
+  of the child edge, all of which must have its angle. Angles are compared
+  with `==`: a cut piece is written with its parent's own number.
+- An entry of the parent's whose stacking is `Unordered` is read as no entry,
+  so two overlapping pieces whose parents have only that are
+  `ParentsUnordered`.
+- Every entry the parent has for a pair is carried, in the direction it was
+  written, so a pair the parent orders twice is ordered twice in the child.
+
+**R-05-33 looks one way only.** It asks whether each edge of the child is
+accounted for by the parent, and never whether each crease of the parent is
+still on the child. A child that has lost a parent crease passes: the quarter
+fold as parent and the square with one diagonal laid flat as child give
+`Right []`, pinned in `CarryOrdersSpec` so that closing the gap is a visible
+change. No output of `creaseLayersThrough` is such a child, since cutting only
+adds edges. It stays that way by
+[owner decision 92](decisions.md#9-owner-decisions): the refusal is owed
+by the first caller that is not N14's composition of the two functions.
+
 **Milestone.** M4.
 
 ---

@@ -94,6 +94,7 @@ module Senbazuru.Origami.Folding
     foldFrameWith,
     FoldingError (..),
     renderFoldingError,
+    reorient,
     StartError (..),
     untouchedFold,
   )
