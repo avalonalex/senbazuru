@@ -16,7 +16,7 @@ module Senbazuru.Sequence.RepeatSpec (spec) where
 
 import Data.ByteString (ByteString)
 import Data.Map.Strict qualified as M
-import Data.Maybe (isNothing)
+import Data.Maybe (isJust, isNothing)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Senbazuru.Explain (explain)
@@ -118,6 +118,15 @@ theMap = describe "a mirror or a turn as a map of the sheet" $ do
     it "does, though a crease's end has cut one side of the sheet in two" $ do
       half <- carryIn unitBox (TurnedQuarters 2 Centre)
       sheetLeaves 1e-9 half cut `shouldBe` Nothing
+
+    -- A file may letter no edge as a border. Red if a pattern with no
+    -- outline to walk were one nothing leaves.
+    it "does not, for a quarter turn off centre, though no edge is lettered as a border" $ do
+      let bare = square {edgesAssignment = replicate 4 Unassigned}
+      off <- carryIn unitBox (TurnedQuarters 1 (AtSheet (1 / 4) (1 / 4)))
+      centred <- carryIn unitBox (TurnedQuarters 1 Centre)
+      sheetLeaves 1e-9 off bare `shouldSatisfy` isJust
+      sheetLeaves 1e-9 centred bare `shouldBe` Nothing
 
     -- Turned a quarter about its centre, (1, 0.5), a sheet 2 by 1 stands on
     -- its end. Red if nothing asked the sheet, or only asked its box's

@@ -710,9 +710,15 @@ repeatSteps settings place named told figure state surface from to isometry = do
           (Just found, _) -> first (refusedAt place . MoveNotRunYet . ("a \"repeat\", mirrored or turned, of " <>)) (carriedMove found core)
         let written = fromMaybe (originWritten origin) (if isJust carry then writtenAs copy else Nothing)
             here = place {placeOrigin = (placeOrigin place) {originWritten = written}}
+            -- An expect refused hands its inner move's own origin to what
+            -- it runs, and that span is the original's line: the copy's
+            -- is the repeat's.
+            atRepeat = case copy of
+              CoreExpectRefused kind (Just (CoreMove inner expected)) -> CoreExpectRefused kind (Just (CoreMove inner {originSpan = originSpan (placeOrigin place)} expected))
+              other -> other
             shownTurned = listToMaybe [prettyMove (originWritten (recordOrigin r)) | r <- made, Presentation _ <- [recordKind r]]
             drawnOn = figure {figurePresented = shownTurned, figureMovedOn = figureMovedOn figure || (s, j) /= (firstStep, 1)}
-        Made st' records refused <- runMove settings here names told drawnOn st surf copy
+        Made st' records refused <- runMove settings here names told drawnOn st surf atRepeat
         let originals = [r | r <- toldRecords told, recordStep r == s, recordMoveIndex r == j]
         maybe (Right ()) (asymmetric s) (notRepeated box room carry originals records)
         Right (st', maybe surf recordAfter (listToMaybe (reverse records)), made ++ records, got ++ refused, names)

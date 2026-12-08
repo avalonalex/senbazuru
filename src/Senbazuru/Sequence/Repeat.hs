@@ -205,9 +205,18 @@ carryPoint carry m =
 -- A side runs from one corner of the outline to the next, through any
 -- vertices that lie on it, and a corner is a border vertex whose two border
 -- neighbours are not in line with it.
+--
+-- A pattern with no edge lettered as border has no outline to walk, and
+-- that must not read as an outline nothing leaves: the sides of the sheet's
+-- box stand in for it.
 sheetLeaves :: Double -> Carry -> Frame -> Maybe ((V2, V2), (V2, V2))
-sheetLeaves room carry frame = listToMaybe [((a, b), (a', b')) | (a, b) <- sides, let a' = carryPoint carry a, let b' = carryPoint carry b, not (any (\(c, d) -> near a' c && near b' d) sides)]
+sheetLeaves room carry frame = listToMaybe [((a, b), (a', b')) | (a, b) <- outline, let a' = carryPoint carry a, let b' = carryPoint carry b, not (any (\(c, d) -> near a' c && near b' d) outline)]
   where
+    outline = if null sides then boxSides else sides
+    boxSides =
+      let Box (V2 x0 y0) (V2 x1 y1) = carryBox carry
+          corners = [V2 x0 y0, V2 x1 y0, V2 x1 y1, V2 x0 y1]
+       in concat [[(a, b), (b, a)] | (a, b) <- zip corners (drop 1 corners ++ take 1 corners)]
     points = IM.fromList (zip [0 ..] [V2 x y | x : y : _ <- verticesCoords frame])
     border = [(a, b) | ((VertexId a, VertexId b), Border) <- zip (edgesVertices frame) (edgesAssignment frame)]
     neighbours = M.fromListWith (++) (concat [[(a, [b]), (b, [a])] | (a, b) <- border])
