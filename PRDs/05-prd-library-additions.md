@@ -1082,6 +1082,7 @@ It takes the faces chosen as a set, whoever chose them, and the moving side as
 a point of the sheet with the faces it picks, read as `FlapContaining`'s seed
 is. Its refusal is `SelectionCoupled f g`: f is a chosen face reached on its
 far side, and g the face left whole that the walk first crosses the line by.
+A chosen face lying wholly beyond the line is `ChosenFaceStays`.
 `selectLayers` asks the same of the flap it finds, which can be coupled only
 round a face the line passes over without crossing it by `crossing`'s measure.
 Step 4, the covered check, is not built.

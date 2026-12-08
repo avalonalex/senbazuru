@@ -277,6 +277,7 @@ noKind =
     "SeedOutsideFace",
     "SeedOnFoldLine",
     "ChosenFaceNotInFold",
+    "ChosenFaceStays",
     "SelectionCoupled",
     "CannotFold",
     "PaperStillInTheAir",
@@ -367,6 +368,7 @@ selectLayersSamples =
     SeedOutsideFace (FaceId 0) 0.5,
     SeedOnFoldLine (V2 0 0),
     ChosenFaceNotInFold (FaceId 0),
+    ChosenFaceStays (FaceId 0),
     SelectionCoupled (FaceId 0) (FaceId 1)
   ]
 

@@ -34,7 +34,7 @@ module Senbazuru.Origami.SelectLayersSpec (spec) where
 import CraneWing (wingRoot)
 import Data.ByteString qualified as BS
 import Data.ByteString.Char8 qualified as BC
-import Data.List (subsequences)
+import Data.List (nub, subsequences)
 import Data.Set qualified as S
 import Data.Text qualified as T
 import Senbazuru.Explain (explain)
@@ -308,7 +308,9 @@ spec = do
         alone folded (V2 0 0) (V2 0.5 0, V2 0 0.5) [1] `shouldBe` Right ()
 
       it "accepts faces the line does not cross, and no faces" $ \folded -> do
-        -- A fold about the crease already there cuts nothing.
+        -- A fold about the crease already there cuts nothing, so there are
+        -- no two halves to find joined. Red only if a choice the line cuts
+        -- nothing of were refused for that.
         alone folded (V2 0 0) (V2 1 0, V2 0 1) [0] `shouldBe` Right ()
         alone folded side across [] `shouldBe` Right ()
 
@@ -380,9 +382,19 @@ spec = do
         -- joined to paper behind them along the centreline.
         let top = (V2 0.5 (0.5 * tan (pi / 8)), V2 (0.5 * tan (pi / 8)) 0.5)
             corner = V2 0.5 0.5
-        alone folded corner top [0 .. 7] `shouldBe` Right ()
         alone folded corner top [1, 2] `shouldSatisfy` coupled
         alone folded corner top [0, 1, 2, 3] `shouldSatisfy` coupled
+        -- Of all 256 choices, the two that fold are every face and none.
+        [faces | faces <- subsequences [0 .. 7], alone folded corner top faces == Right ()]
+          `shouldBe` [[], [0 .. 7]]
+
+      it "refuses a chosen face lying wholly beyond the line" $ \folded -> do
+        -- Face 2 lies on the far side of the kite line from the flap, with
+        -- one corner on the line. Red if the walk started from it: it is
+        -- joined to the flap's far halves, and the refusal would call it a
+        -- face lying across the line.
+        alone folded side kite [0, 1, 2] `shouldBe` Left (ChosenFaceStays (FaceId 2))
+        alone folded side kite [2] `shouldBe` Left (ChosenFaceStays (FaceId 2))
 
     describe "the face it names" $ do
       it "is the one lying across the line, not the first one on the way" $ \() -> do
@@ -392,12 +404,17 @@ spec = do
         -- over the line. Red if the first whole face on the way is named.
         folded <- columns
         [left, below, right, above] <- traverse (faceAt folded) [V2 0.5 0.5, V2 1.5 0.5, V2 2.5 0.5, V2 1.5 1.5]
+        [left, below, right, above] `shouldBe` nub [left, below, right, above]
         alone folded (V2 0.5 0.5) (level 1) [left] `shouldBe` Left (SelectionCoupled (FaceId left) (FaceId right))
         -- The crease lying on the line parts below from above. Red if a
         -- crease along the line joined its faces: above would then be on the
         -- shortest way, and the choice of both columns would be coupled.
         alone folded (V2 0.5 0.5) (level 1) [left, right] `shouldBe` Right ()
-        [below, above] `shouldSatisfy` all (`notElem` [left, right])
+        -- A whole face on the moving side may be chosen, and one beyond the
+        -- line may not. Red if the far side were not asked about, and red
+        -- the other way if any whole face were refused.
+        alone folded (V2 0.5 0.5) (level 1) [left, below, right] `shouldBe` Right ()
+        alone folded (V2 0.5 0.5) (level 1) [left, right, above] `shouldBe` Left (ChosenFaceStays (FaceId above))
 
     describe "a flap round a face the line does not cross" $ beforeAll spike $ do
       -- The level line 3e-9 below the spike's tip passes over 6e-10 of

@@ -145,9 +145,10 @@
 --
 -- 'selectLayers' asks the same of the flap it finds. A flap found by cutting
 -- every layer can hold both halves of a face only round a face the line
--- passes over without crossing by 'crossing''s measure: one with a sharp
--- corner poking less than a hair's width of paper past the line. That is
--- rare, and it used to hand back the whole model as the flap.
+-- passes over without crossing by 'crossing''s measure, which wants more
+-- than a hair of line inside the face: for example one with a sharp corner
+-- poking so little past the line that the line sees less than a hair's width
+-- of it. That is rare, and it used to hand back the whole model as the flap.
 --
 -- == Creasing only the chosen layers
 --
@@ -932,6 +933,9 @@ data SelectLayersError
     SeedOnFoldLine !V2
   | -- | A face chosen to fold is not a face of this fold.
     ChosenFaceNotInFold !FaceId
+  | -- | A face chosen to fold lies wholly beyond the fold line from the side
+    -- that moves, so no part of it would turn.
+    ChosenFaceStays !FaceId
   | -- | The faces chosen are __coupled__: cut along the fold line, the paper
     -- that would turn is still joined to paper that stays. Carries a chosen
     -- face whose two halves are still one piece, and the face that joins
@@ -968,6 +972,11 @@ instance Explain SelectLayersError where
         <> "), which is on the fold line and so on both sides of it"
     ChosenFaceNotInFold (FaceId f) ->
       "face " <> tshow f <> " was chosen to fold, and is not a face of this fold"
+    ChosenFaceStays (FaceId f) ->
+      "face "
+        <> tshow f
+        <> " was chosen to fold, and lies wholly beyond the fold line from the"
+        <> " side that moves, so no part of it would turn"
     SelectionCoupled (FaceId f) (FaceId g) ->
       "the paper chosen cannot fold along this line by itself: the part of"
         <> " face "
@@ -1021,10 +1030,16 @@ selectLayers (FlapContaining seed picked) ends folded = do
 -- \"what did I leave out\": on the crane's wing, choosing the two faces of
 -- one side names the face of the other side creased to them.
 --
--- What it does not refuse: a choice the line crosses no face of. Such a fold
--- turns about creases already there and cuts nothing, so there are no two
--- halves to find joined. An empty choice passes for the same reason;
--- 'creaseLayersThrough' refuses that one, as 'NoLayersChosen'.
+-- A chosen face that the line does not cross and that has no corner on the
+-- moving side is refused first, as 'ChosenFaceStays': it lies wholly beyond
+-- the line, where nothing turns, so it was chosen by mistake, and walking
+-- from it would start the walk on the wrong side.
+--
+-- What it does not refuse: a choice the line crosses no face of, all on the
+-- moving side. Such a fold turns about creases already there and cuts
+-- nothing, so there are no two halves to find joined. An empty choice passes
+-- for the same reason; 'creaseLayersThrough' refuses that one, as
+-- 'NoLayersChosen'.
 uncoupled :: (V2, [FaceId]) -> (V2, V2) -> S.Set FaceId -> Folded -> Either SelectLayersError ()
 uncoupled side ends chosen folded = do
   under <- underTheLine side ends folded
@@ -1033,7 +1048,19 @@ uncoupled side ends chosen folded = do
     f : _ -> Left (ChosenFaceNotInFold f)
     [] -> Right ()
   let cut = IS.intersection (lineCrossed under) (IS.fromList (map unFaceId (S.toList chosen)))
-      reached = reachFrom under cut [standingOn cut f (lineMoving under) | FaceId f <- S.toList chosen]
+      sheet = lineSheet under
+      -- A face left whole turns only if it has paper on the side that moves.
+      turns =
+        IS.fromList
+          [ f
+            | face <- sheetFaces sheet,
+              let FaceId f = faceId face,
+              any (\v -> lineSide under (vertexAt sheet v) == lineMoving under) (faceVertexIds face)
+          ]
+  case [f | f <- S.toList chosen, not (IS.member (unFaceId f) cut), not (IS.member (unFaceId f) turns)] of
+    f : _ -> Left (ChosenFaceStays f)
+    [] -> Right ()
+  let reached = reachFrom under cut [standingOn cut f (lineMoving under) | FaceId f <- S.toList chosen]
   maybe (Right ()) Left (coupling under cut reached)
 
 -- | A folded model with a fold line drawn across it and one side of the line

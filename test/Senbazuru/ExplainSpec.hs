@@ -95,6 +95,7 @@ everyType =
     ("SelectLayersError, a seed", explain (SeedOnFoldLine (V2 0.25 0.25))),
     ("SelectLayersError, a coupled choice", explain (SelectionCoupled (FaceId 6) (FaceId 2))),
     ("SelectLayersError, a face not there", explain (ChosenFaceNotInFold (FaceId 9))),
+    ("SelectLayersError, a face that stays", explain (ChosenFaceStays (FaceId 2))),
     ("GltfError", explain (GltfConcaveFace (FaceId 2))),
     ("StepError", explain (StepError 2 NoVertices)),
     ("SequenceError", explain (StaticRefused (InStep 2 Nothing) NoSpan EmptyStep)),
