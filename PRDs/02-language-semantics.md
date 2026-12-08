@@ -1052,6 +1052,15 @@ are acceptable is the runner's policy, so `Sequence.Error`'s `StackingChoiceErro
 holds `StillAmbiguous` and `SeveralStackings` and wraps the library's
 `StackingError`.
 
+As built by N18 of [the M4 plan](m4-plan.md)
+([C178](decisions.md#changes-since-draft-v2)), the wrapper is
+`StackingNotSolved`, and it holds the relations as the author wrote them beside
+the solver's refusal, each with the pair of faces handed to the solver, so the
+message quotes the line to change where the solver names only faces. The count
+is exact, or `at least` when the budget cut the search short after it had found
+some stackings. An open pair is written as `layers A above B` with a point
+inside each face, and the message shows the first three and counts the rest.
+
 - **No relations and several stackings.** Refused as `SeveralStackings`, with the
   count and the open pairs, unless the author writes `stacking first`, which records
   index 0 as a stated default. `StillAmbiguous` is kept for relations that leave two
