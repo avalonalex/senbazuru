@@ -28,11 +28,8 @@ import Test.Golden (goldenText)
 import Test.Hspec
 
 spec :: Spec
-spec = describe "checked crane wing" $ do
-  source <- runIO (loadFoldFile "examples/crane.fold" >>= right)
-  wing <- runIO (right (buildCraneWing (keyFrame source)))
-  states <- runIO (right (craneStates wing))
-  it "adds only four wing creases and keeps the original folded crane in place" $ do
+spec = beforeAll load $ describe "checked crane wing" $ do
+  it "adds only four wing creases and keeps the original folded crane in place" $ \Fixture {..} -> do
     reference <- right (foldFrameWith (keyFrame source))
     expected <- right (frameVertices (foldedFrame reference))
     let start = foldedFrame (craneStart wing)
@@ -50,7 +47,7 @@ spec = describe "checked crane wing" $ do
   -- wing's widest point. There the crease also cuts the four triangles folded
   -- inside the wing, and a join along the widest point gives the base between
   -- them faces of its own.
-  it "creases every layer of the wing along a line above its widest point" $ do
+  it "creases every layer of the wing along a line above its widest point" $ \Fixture {..} -> do
     high <- right (buildCraneWingAt 0.376 (keyFrame source))
     let start = foldedFrame (craneStart high)
         joins frame = length (filter (== Join) (edgesAssignment frame))
@@ -69,11 +66,11 @@ spec = describe "checked crane wing" $ do
       Left (FlapEndpointOrder 0 _) -> pure ()
       other -> expectationFailure (show other)
 
-  it "refuses a crease line that does not cross the wing" $
+  it "refuses a crease line that does not cross the wing" $ \Fixture {..} ->
     forM_ [0, 0.5, 0 / 0] $
       \y -> buildCraneWingAt y (keyFrame source) `shouldSatisfy` isLeft
 
-  it "accepts the entire outward turn and refuses departure through the other wing" $ do
+  it "accepts the entire outward turn and refuses departure through the other wing" $ \Fixture {..} -> do
     sweepOutcome (flapCheck (craneOpening wing)) `shouldBe` SweepClear
     sweepIntervals (flapCheck (craneOpening wing)) `shouldSatisfy` (> 0)
     craneRefusal wing `shouldSatisfy` (not . T.null)
@@ -81,7 +78,7 @@ spec = describe "checked crane wing" $ do
       Left (FlapEndpointOrder 0 _) -> pure ()
       other -> expectationFailure (show other)
 
-  it "tucks every tail layer between both sides of the body" $ do
+  it "tucks every tail layer between both sides of the body" $ \Fixture {..} -> do
     reference <- right (foldFrameWith (keyFrame source))
     let start = foldedFrame (craneStart wing)
         sourceRings = facesVertices (foldedPattern reference)
@@ -108,7 +105,7 @@ spec = describe "checked crane wing" $ do
       actual <- worldOrder (surfaceFrame sheet)
       required `S.isSubsetOf` actual `shouldBe` True
 
-  it "keeps lengths, shared vertices, crease angles, fixed faces and contact valid" $ do
+  it "keeps lengths, shared vertices, crease angles, fixed faces and contact valid" $ \Fixture {..} -> do
     let material = foldedPattern (craneStart wing)
         topology = facesVertices material
         moving = flapMovingFaces (craneOpening wing)
@@ -161,7 +158,7 @@ spec = describe "checked crane wing" $ do
         report <- right (checkPanelContact direction ordered [Panel (name (faceId h)) (faceCorners h) | h <- [f, g]])
         contactPassed report `shouldBe` True
 
-  it "round-trips the four illustrations with material coordinates and orders" $ do
+  it "round-trips the four illustrations with material coordinates and orders" $ \Fixture {..} -> do
     let file = craneFile states
     eitherDecode (encode file) `shouldBe` Right file
     forM_ (zip (otherFrames file) states) $ \(fr, (_, original)) -> do
@@ -169,16 +166,18 @@ spec = describe "checked crane wing" $ do
       map sampleMaterial (surfaceSamples reloaded) `shouldBe` map (Just . sampleMaterial) (surfaceSamples original)
       faceOrders (surfaceFrame reloaded) `shouldBe` faceOrders (surfaceFrame original)
 
-  it "renders four reviewed illustrations with one camera and scale" $
+  it "renders four reviewed illustrations with one camera and scale" $ \Fixture {..} ->
     right (craneSvg (craneFile states)) >>= goldenText "test/golden/checked-crane.svg"
 
   -- The wing lowered about its root (owner decisions 34 and 35), built once
-  -- for the tests below, and only when one of them runs.
-  beforeAll (rootWing (keyFrame source)) $ describe "about its root" $ do
+  -- for the tests below, and only when one of them runs. It is built from the
+  -- crane the outer fixture loaded, so it is 'beforeAllWith', which hands that
+  -- fixture in, and each test below takes the two together.
+  beforeAllWith withRootWing $ describe "about its root" $ do
     -- The gallery lowers the wing about its root, above the widest point,
     -- where the crease cuts eight faces four layers deep. Its states must
     -- keep their paper unstretched as the 1/4 ones do.
-    it "lowers the wing about its root with every state keeping its lengths" $ \(_, root) -> do
+    it "lowers the wing about its root with every state keeping its lengths" $ \(Fixture {..}, (_, root)) -> do
       rooted <- right (craneStates root)
       map fst rooted `shouldBe` map fst states
       forM_ rooted $ \(_, sheet) -> materialError sheet `shouldSatisfy` (< 1e-9)
@@ -193,7 +192,7 @@ spec = describe "checked crane wing" $ do
     -- Below the widest point no join is drawn either way. Turns red if the
     -- join were drawn anyway, below the widest point too, or if leaving it out
     -- changed the stacking chosen.
-    it "leaves out the join along the widest point, as a fold does" $ \(hinge, joined) -> do
+    it "leaves out the join along the widest point, as a fold does" $ \(Fixture {..}, (hinge, joined)) -> do
       open <- right (buildCraneWingWith WithoutWidestJoin hinge (keyFrame source))
       let coords w = verticesCoords (foldedPattern (craneStart w))
           shared = S.intersection (S.fromList (faceNames joined)) (S.fromList (faceNames open))
@@ -211,12 +210,36 @@ spec = describe "checked crane wing" $ do
       below <- right (buildCraneWingWith WithoutWidestJoin studyHinge (keyFrame source))
       foldedFrame (craneStart below) `shouldBe` foldedFrame (craneStart wing)
 
--- The wing's root and the wing built about it, with the join.
-rootWing :: Frame -> IO (Double, CraneWing)
-rootWing frame = do
+-- | What every example here reads: the crane, its wing creased at the
+-- study's line, and the four illustrated states of that wing.
+--
+-- 'beforeAll' builds it, where 'runIO' did (#547). hspec runs a 'runIO'
+-- action while it builds the tree of examples, before @--match@ has chosen
+-- any, so every filtered run paid the seconds 'buildCraneWing' takes. A
+-- 'beforeAll' action runs once, when the first example under it does, and not
+-- at all when none is chosen. The price is that the fixture is an argument of
+-- each example and no longer a name in scope while the tree is built.
+data Fixture = Fixture
+  { source :: FoldFile,
+    wing :: CraneWing,
+    states :: [(T.Text, Surface V2)]
+  }
+
+load :: IO Fixture
+load = do
+  source <- loadFoldFile "examples/crane.fold" >>= right
+  wing <- right (buildCraneWing (keyFrame source))
+  states <- right (craneStates wing)
+  pure Fixture {..}
+
+-- The fixture with the wing's root and the wing built about it, with the join.
+withRootWing :: Fixture -> IO (Fixture, (Double, CraneWing))
+withRootWing fixture = do
   hinge <- right (wingRoot frame)
-  wing <- right (buildCraneWingAt hinge frame)
-  pure (hinge, wing)
+  root <- right (buildCraneWingAt hinge frame)
+  pure (fixture, (hinge, root))
+  where
+    frame = keyFrame (source fixture)
 
 -- Each face of a wing's start named by its vertex ids, in order.
 faceNames :: CraneWing -> [[VertexId]]

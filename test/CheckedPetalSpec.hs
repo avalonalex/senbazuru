@@ -31,44 +31,37 @@ import Test.Hspec
 import Test.QuickCheck
 
 spec :: Spec
-spec = describe "continuously checked bird petal" $ do
-  cases <- runIO (BL.readFile "study/fold-material/cases.json" >>= right . eitherDecode)
-  entry <- runIO (require "bird petal case" (find ((== "bird-petal") . caseId) (cases :: [CaseSpec])))
-  source <- runIO (keyFrame <$> (loadFoldFile (caseSource entry) >>= right))
-  motion <- runIO (right (preparePetal entry source))
-  start <- runIO (right (checkedPetalAt motion 0))
-  (_, orders) <- runIO (require "orders" (poseOrders start))
-
-  it "certifies all pairs, edge lengths and both flat endpoint orders over one whole interval" $
+spec = beforeAll load $ describe "continuously checked bird petal" $ do
+  it "certifies all pairs, edge lengths and both flat endpoint orders over one whole interval" $ \Fixture {..} ->
     petalCheck motion `shouldBe` PetalCertificate 1 120 71 28
-  it "certifies the held first petal while the second moves, then both pressing" $ do
+  it "certifies the held first petal while the second moves, then both pressing" $ \Fixture {..} -> do
     certifySecondPetal True orders `shouldSatisfy` isRight
     certifyPress True orders `shouldSatisfy` isRight
-  it "refuses the second petal moving to the front side of the packet" $ do
+  it "refuses the second petal moving to the front side of the packet" $ \Fixture {..} -> do
     certifySecondPetal False orders `shouldSatisfy` isLeft
     certifyPress False orders `shouldSatisfy` isLeft
-  it "rejects a length-preserving route below the packet" $
+  it "rejects a length-preserving route below the packet" $ \Fixture {..} ->
     certifyPetal False orders `shouldSatisfy` isLeft
-  it "rejects missing and cyclic orders rather than treating coincidence as clear" $ do
+  it "rejects missing and cyclic orders rather than treating coincidence as clear" $ \Fixture {..} -> do
     certifyPetal True [] `shouldSatisfy` isLeft
     certifyPetal True ((1, 0) : orders) `shouldSatisfy` isLeft
-  it "rejects a reversed endpoint order that the static square geometry cannot resolve" $ do
+  it "rejects a reversed endpoint order that the static square geometry cannot resolve" $ \Fixture {..} -> do
     let reversed = [if pair == (0, 1) then (1, 0) else pair | pair <- orders]
     certifyPetal True reversed `shouldSatisfy` isLeft
-  it "binds the certificate to its material, topology, stationary anchor and orders" $ do
+  it "binds the certificate to its material, topology, stationary anchor and orders" $ \Fixture {..} -> do
     preparePetal entry source {verticesCoords = [0.01, 0] : drop 1 (verticesCoords source)} `shouldSatisfy` isLeft
     preparePetal entry source {edgesVertices = reverse (edgesVertices source)} `shouldSatisfy` isLeft
     preparePetal entry {caseFixedPanel = Nothing} source `shouldSatisfy` isLeft
     preparePetal entry {caseContact = fmap (\c -> c {panelOrders = []}) (caseContact entry)} source `shouldSatisfy` isLeft
-  it "rejects invalid requested angles before evaluating the exact path" $
+  it "rejects invalid requested angles before evaluating the exact path" $ \Fixture {..} ->
     forM_ [-1, 181, 0 / 0, 1 / 0] $
       \t -> checkedPetalAt motion t `shouldSatisfy` isLeft
-  it "matches the original independent angle-state implementation at arbitrary progress" $
+  it "matches the original independent angle-state implementation at arbitrary progress" $ \Fixture {..} ->
     forAll (choose (0, 180)) $ \t -> case (checkedPetalAt motion t, buildCasePose 0 entry source (PoseSpec "independent" (independentAngles t))) of
       (Right actual, Right reference) -> counterexample (show t) (close (verticesCoords (poseFrame actual)) (verticesCoords (poseFrame reference)))
       other -> counterexample (show other) False
 
-  it "keeps one set of shared vertices, material lengths and signed crease angles throughout the move" $
+  it "keeps one set of shared vertices, material lengths and signed crease angles throughout the move" $ \Fixture {..} ->
     forM_ [0, 0.001, 15, 30, 60, 90, 120, 150, 175, 179.999, 180] $ \t -> do
       pose <- right (checkedPetalAt motion t)
       poseContact pose `shouldBe` Just (ContactCheck 120 [] [] [] [])
@@ -109,7 +102,7 @@ spec = describe "continuously checked bird petal" $ do
             minimum (map abs [difference, difference - 360, difference + 360]) `shouldSatisfy` (< 1e-8)
           _ -> expectationFailure "crease must have two incident panels"
 
-  it "keeps the lower packet still and lifts exactly one original corner" $ do
+  it "keeps the lower packet still and lifts exactly one original corner" $ \Fixture {..} -> do
     end <- right (checkedPetalAt motion 180)
     a <- right (frameVertices (poseFrame start))
     b <- right (frameVertices (poseFrame end))
@@ -117,7 +110,7 @@ spec = describe "continuously checked bird petal" $ do
     tip <- require "tip" (lookup 1 (zip [0 :: Int ..] b))
     norm (tip ^-^ V3 (1 - 1 / sqrt 2) (1 / sqrt 2) 0) `shouldSatisfy` (< 1e-12)
 
-  it "exports eight self-contained ordinary FOLD frames, including the exact landing" $ do
+  it "exports eight self-contained ordinary FOLD frames, including the exact landing" $ \Fixture {..} -> do
     file <- right (petalFile motion)
     eitherDecode (encode file) `shouldBe` Right file
     length (otherFrames file) `shouldBe` 8
@@ -128,14 +121,42 @@ spec = describe "continuously checked bird petal" $ do
       faceOrders frame `shouldSatisfy` (not . null)
       loaded <- right (surfaceFromFrame frame >>= requireMaterialCoordinates)
       map sampleMaterial (surfaceSamples loaded) `shouldBe` [V2 x y | [x, y] <- verticesCoords source]
-  it "exports stable glTF at every illustration, including buried coplanar packet layers" $
+  it "exports stable glTF at every illustration, including buried coplanar packet layers" $ \Fixture {..} ->
     forM_ petalStates $ \t -> do
       surface <- right (checkedPetalSurface motion t)
       renderSurfaceGlb defaultBudget VisiblePaper Nothing surface `shouldSatisfy` isRight
-  it "renders the complete first-petal page with a common side camera and scale" $ do
+  it "renders the complete first-petal page with a common side camera and scale" $ \Fixture {..} -> do
     file <- right (petalFile motion)
     svg <- right (petalSvg file)
     goldenText "test/golden/checked-petal.svg" svg
+
+-- | What every example here reads: the bird-petal case, its crease pattern,
+-- the petal's certified motion, its starting pose and that pose's layer
+-- orders.
+--
+-- 'beforeAll' builds it, where 'runIO' did (#547). hspec runs a 'runIO'
+-- action while it builds the tree of examples, before @--match@ has chosen
+-- any, so every filtered run paid for 'preparePetal'. A 'beforeAll' action
+-- runs once, when the first example under it does, and not at all when none
+-- is chosen. The price is that the fixture is an argument of each example and
+-- no longer a name in scope while the tree is built.
+data Fixture = Fixture
+  { entry :: CaseSpec,
+    source :: Frame,
+    motion :: CheckedPetal,
+    start :: StudyPose,
+    orders :: [(Int, Int)]
+  }
+
+load :: IO Fixture
+load = do
+  cases <- BL.readFile "study/fold-material/cases.json" >>= right . eitherDecode
+  entry <- require "bird petal case" (find ((== "bird-petal") . caseId) (cases :: [CaseSpec]))
+  source <- keyFrame <$> (loadFoldFile (caseSource entry) >>= right)
+  motion <- right (preparePetal entry source)
+  start <- right (checkedPetalAt motion 0)
+  (_, orders) <- require "orders" (poseOrders start)
+  pure Fixture {..}
 
 independentAngles :: Double -> [Double]
 independentAngles t =
