@@ -1,0 +1,52 @@
+-- D11's crane relations through stackingWhere itself, where
+-- crane-relations-chosen.ghci filters the solver's five states. Written for
+-- N17 of the M4 plan (#705).
+--
+-- A pair (f, g) is in the solver's sense: f on the +z side of g in the folded
+-- model. Each relation line prints
+--   (pairs settled, open pairs per group, orders per group, guesses per group,
+--    whether each order left is tucked)
+-- or the refusal. "Tucked" is every tail face, 8 to 15, above body faces 27
+-- and 65 and below 29 and 66.
+--
+-- It prints, in order:
+--   1. the crane with no relations, and whether stackingWhere with none equals
+--      stackingSpace;
+--   2. each of D11's relations alone, both, and both in the other order;
+--   3. the orders a filter of the five keeps for each of those, by index, and
+--      whether stackingWhere's orders are those same orders;
+--   4. (27, 10), which every order contradicts; D11's first pair, replaced by
+--      C172; two relations that each leave orders and together leave none; a
+--      pair said both ways;
+--   5. (9, 27) with a budget of 0, 1 and 2 guesses;
+--   6. one line, True when both relations leave exactly one order, it is
+--      tucked, each alone leaves three, and (27, 10) is RelationsContradict.
+import qualified Data.ByteString as BS
+import qualified Data.Map.Strict as M
+import Senbazuru.Fold.Load
+import Senbazuru.Fold.Types
+import Senbazuru.Origami.Folding
+import Senbazuru.Origami.Stacking
+bytes <- BS.readFile "examples/crane.fold"
+let Right file = decodeFoldFile bytes
+let Right folded = foldFrame (keyFrame file)
+let Right space = stackingSpace defaultBudget folded
+let whole sp = [ M.unions (stackingsForced sp : states) | states <- mapM choiceStates (stackingsChoices sp) ]
+let ab st f g = if f < g then M.lookup (FaceId f, FaceId g) st else not <$> M.lookup (FaceId g, FaceId f) st
+let rel = map (\(f, g) -> (FaceId f, FaceId g))
+let tucked st = and [ ab st t b == Just True && ab st a t == Just True | t <- [8 .. 15], b <- [27, 65], a <- [29, 66] ]
+let summary r = case r of { Left e -> "Left " <> show e; Right sp -> show (M.size (stackingsForced sp), map (length . choicePairs) (stackingsChoices sp), map (length . choiceStates) (stackingsChoices sp), map choiceGuesses (stackingsChoices sp), map tucked (whole sp)) }
+let w rs = stackingWhere defaultBudget (rel rs) folded
+let first = (9, 27); second = (29, 8)
+putStrLn ("none " <> summary (Right space) <> " equal " <> show (w [] == Right space))
+mapM_ (\rs -> putStrLn (show rs <> " " <> summary (w rs))) [[first], [second], [first, second], [second, first]]
+let keeps rs st = all (\(f, g) -> ab st f g == Just True) rs
+let filtered rs = [ k | (k, st) <- zip [0 :: Int ..] (whole space), keeps rs st ]
+let same rs = fmap whole (w rs) == Right (filter (keeps rs) (whole space))
+mapM_ (\rs -> print (rs, filtered rs, same rs)) [[first], [second], [first, second]]
+mapM_ (\rs -> putStrLn (show rs <> " " <> summary (w rs))) [[(27, 10)], [(10, 27), (29, 10)], [(27, 9)], [(8, 29)], [(27, 9), (8, 29)], [(9, 27), (27, 9)]]
+mapM_ (\b -> putStrLn ("budget " <> show b <> " " <> summary (stackingWhere (Budget b) (rel [first]) folded))) [0, 1, 2]
+let count rs = fmap (length . whole) (w rs)
+let contradicts = case w [(27, 10)] of { Left (RelationsContradict _ _) -> True; _ -> False }
+print (fmap (map tucked . whole) (w [first, second]) == Right [True] && count [first] == Right 3 && count [second] == Right 3 && contradicts)
+:q
