@@ -1977,7 +1977,8 @@ stack run -- run blintz.foldseq > blintz.fold
     source names with `mark` (#643);
   - layers fanned apart, so that sheets stacked by a fold show side by side
     (#644);
-  - the mark for a `repeat` of earlier steps (milestone M4);
+  - the mark for a `repeat` of earlier steps, on a run's page (#643): the
+    repeat itself runs, and its folds are drawn;
   - sample figures (milestone M5).
 
 Each flag goes only with the output it shapes, and is refused with any other,
@@ -2071,8 +2072,9 @@ Three things this does not do, each on purpose for now:
   face is only right for convex faces, and it says so. A flat sheet with such
   a face still folds, since the flat sheet is creased another way.
 
-A step is one figure, and every move in it is drawn on the state the step
-starts from, so a run refuses two things a figure could not show. A move that
+A step is one figure, and every move in it, a `repeat`'s copies included, is
+drawn on the state the step starts from, so a run refuses two things a figure
+could not show. A move that
 turns paper an earlier move of the same step left somewhere else is refused as
 `MoveLeavesFigure`, naming a point of that paper on the sheet: the helmet's
 diagonal fold and then its first corner, written as one step, are refused, and
@@ -2080,6 +2082,60 @@ its two steps run. And a step may end with one `turn over` or `rotate`, and any
 move after one in the same step is refused as `MoveAfterPresentation`. Either
 way the message ends "start a new step for this move". A fold then a turn-over
 is one step; a turn-over then a fold is two.
+
+`repeat NAME` does a named step again, and `repeat A..B` the steps from A to
+B, the unnamed ones between them too. A book writes "repeat steps 3 and 4 on
+the other side", and the two longer forms say which other side:
+`mirrored across [P, Q]`, in the line through two points, or
+`turned k/4 about P`, by quarter turns anticlockwise as the sheet is drawn. A
+blintz is then one fold and three repeats:
+
+```text
+step c1 { fold behind corner south-east to centre }
+step { repeat c1 turned 1/4 about centre }
+step { repeat c1 turned 2/4 about centre }
+step { repeat c1 turned 3/4 about centre }
+```
+
+The repeat moves the names in the step: `corner south-east`, turned a quarter
+about the centre, is `corner north-east`, and the report prints the fold the
+copy made, `fold mountain corner north-east to centre`. A valley stays a
+valley under a mirror too, since a mirror in the sheet swaps left and right
+and not the paper's two sides. A `turn over` or `rotate` is kept as written.
+The run writes exactly what the same folds typed out would write.
+
+A repeat is refused as `RepeatNotSymmetric`, naming the step repeated, in two
+cases. The mirror or turn has to map the sheet's outline to itself, and the
+message names a side of the sheet that it carries off it:
+
+```text
+senbazuru: blintz.foldseq:6:10: step 2: this is not step 1 (c1) over again: its mirror or turn does not map the sheet to itself: the sheet's side from (0, 0) to (0, 1) is carried onto the stretch from (0.5, 0) to (-0.5, 0), which is no side of the sheet
+```
+
+And after each move of the copy the run compares the creases it folded, those
+it turned about or drew, with the creases the original folded, carried over:
+each must be there with the same letter and the same change of angle. Moving
+names does not guarantee that. `unfold c1` names a step, not a place, so a
+turned repeat of a step holding it opens the same corner again, not the next
+one round, and is refused, naming the crease and where it is carried.
+
+Four things about `repeat`, each on purpose for now:
+
+- **A name inside a repeat means the copy.** In `repeat A..B`, a move of B
+  that says `unfold A` or `hinge of A` is carried to the copy of A that the
+  repeat has just made. A step outside the range keeps meaning itself. After
+  the repeat, its copies are reached together by the name of the step that
+  holds the `repeat`, so `unfold` of that step turns them all back. No copy
+  has a name of its own that a source can write.
+- **A repeat is one figure,** so its copies are held to it as any step's
+  moves are, by the two rules below. `repeat A..B` is refused as
+  `MoveLeavesFigure` when B turns paper that A moved, as a fold and its
+  unfold do, though A and B were two steps and each had its own figure.
+- **A step holding a `mark` is not repeated,** since the copy would give the
+  mark's name a second time, and neither is a step holding a `repeat` when
+  the outer one is mirrored or turned. Both are refused as not run yet.
+- **The page does not draw a repeat's mark yet** (#643). Each copy's fold is
+  drawn as any fold is.
 
 `mark A = P` names the point of paper P names on the sheet, for a page to
 label: a corner, an edge's midpoint, `centre`, `(u, v)` or a point between two

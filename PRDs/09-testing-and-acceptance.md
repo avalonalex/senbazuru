@@ -414,7 +414,7 @@ order; "row N" is row N of
 | M3 (a) | E7 | as in §3 |
 | M4 (a) | On `crane.fold` the Haskell layer selection for the wing fold at its root (the faces a move folds when it folds only some layers, the [top flap](glossary-additions.md#references)) gives faces `[2,3,6,7,32,34,35,38]`, the faces `CraneWing` creases at the root ([`wingSegments`](../study/fold-material/CraneWing.hs)), and the line crosses 40 faces, where one 1e-8 lower crosses 48; until then the evidence is Python ([02's check P](02-language-semantics.md#check-p); [05](05-prd-library-additions.md) L11) | layers counted from the far side instead of the reader's |
 | M4 (b) | Under [D11](decisions.md#d11-stacking-choices-are-relations) (stacking choices are relations, solved with a budget), the two crane [stacking relations](glossary-additions.md#running-a-sequence) leave exactly one of the crane's five stackings, the tucked one, every tail face (8 to 15) above body faces 27 and 65 and below 29 and 66, and dropping either leaves two or more. The test asserts the tuck, not today's index 2. Measured on the solver's five states at `06bb436` ([02 §7](02-language-semantics.md#7-stacking-relations)), and through `stackingWhere` by `StackingSpec` since N17 of [the M4 plan](m4-plan.md): each alone leaves three, both leave the tucked one. Through a run it waits for N19 | the relations filter a budget-capped list of stackings |
-| M4 (c) | A `repeat` whose creases are not the original's image under its mirror or quarter turns is refused as `RepeatNotSymmetric` ([02 §9](02-language-semantics.md#9-repeat-checkpoint-not-modelled-expect-refused)) | *senses*, whether each fold is mountain or valley, compared as seen instead of in material terms |
+| M4 (c) | A `repeat` whose creases are not the original's image under its mirror or quarter turns is refused as `RepeatNotSymmetric` ([02 §9](02-language-semantics.md#9-repeat-checkpoint-not-modelled-expect-refused)). Built by N22 ([C179](decisions.md#changes-since-draft-v2)) in `RepeatSpec`: a corner folded in front, the model turned over, and the fold repeated turned half way, which is in front again as seen and the other letter on the paper | *senses*, whether each fold is mountain or valley, compared as seen instead of in material terms |
 | M4 (d) | §2.3's test 2 and its page, in M4's last PR, after M3 has merged | as in §2.3 |
 | M4 (e) | Crane-wing prefix equivalence (§9), slow job | as in §9 |
 | M5 (a) | `collapse at centre` on a crane's [precreased](glossary-additions.md#origami) centre: what it must do is open before M5, since a pre-crease's crease is U and has no intent to match ([02 §8.2](02-language-semantics.md#82-collapse)) | the first match taken silently |
@@ -469,7 +469,11 @@ quarter turn would lift an adjacent corner, which no petal moves, and `repeat`
 would refuse it as `RepeatNotSymmetric` (reasoned from
 [D21](decisions.md#d21-repeat-checkpoint-not-modelled-expect-refused), which checks
 a repeat's creases and hinge turns against the isometry's image). Which of the two
-spellings the runner accepts is **UNVERIFIED**, like the senses.
+spellings the runner accepts is **UNVERIFIED**, like the senses. So is the kind of
+that refusal, since N22 ([decisions §10](decisions.md#10-corrections), item 47): a
+repeat carries the step's names, so the copy of a petal names the adjacent corner
+and is refused, if it is, by the petal's own move there, by that move's kind;
+`RepeatNotSymmetric` is raised where the copy runs and folds other creases.
 
 **The path that looks truncated.** Step 28 writes `"crane.fold"`, not
 `"examples/crane.fold"`, because a `checkpoint` path is relative to the source's

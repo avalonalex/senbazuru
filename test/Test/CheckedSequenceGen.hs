@@ -63,6 +63,7 @@ where
 import Control.Monad (join, replicateM)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.State.Strict (StateT, evalStateT, get, gets, modify', put)
+import Data.Maybe (listToMaybe)
 import Data.Ratio ((%))
 import Data.Set (Set)
 import Data.Set qualified as Set
@@ -201,13 +202,14 @@ stepG number = do
   -- A step of one macro-move and nothing else is what @continue@ needs, and
   -- among steps of several random moves it would be rare.
   moves <- choice [(1, pure <$> macroG), (4, movesG)]
+  earlier <- gets scopeSteps
   let finished =
         Finished
           { finishedName = name,
             finishedNumber = number,
             finishedFigure = any drawsSomething moves,
             finishedMacros = sum (map macrosIn moves),
-            finishedTurns = length (filter turnsPaper moves),
+            finishedTurns = sum (map (turnsIn earlier) moves),
             finishedClean = clean
           }
   modify' (\scope -> scope {scopeSteps = scopeSteps scope <> [finished]})
@@ -237,6 +239,19 @@ macrosIn = \case
   Macro {} -> 1
   Together members -> sum (map (macrosIn . locValue) members)
   _ -> 0
+
+-- | How many times a move turns paper: once, but for a @repeat@, which
+-- turns paper as often as the steps it repeats did.
+turnsIn :: [Finished] -> Move -> Int
+turnsIn earlier = \case
+  Repeat from to _ -> case (numberOf from, maybe (numberOf from) numberOf to) of
+    (Just first, Just final) -> sum [finishedTurns step | step <- earlier, finishedNumber step >= first, finishedNumber step <= final]
+    _ -> 0
+  move
+    | turnsPaper move -> 1
+    | otherwise -> 0
+  where
+    numberOf name = listToMaybe [finishedNumber step | step <- earlier, finishedName step == Just name]
 
 turnsPaper :: Move -> Bool
 turnsPaper = \case

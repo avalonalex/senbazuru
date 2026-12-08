@@ -1167,8 +1167,10 @@ which [collapses](glossary.md#origami) the creased square into a square
 once, and the runner makes none yet. Refused there, `run` writes nothing. The
 crane is there to show the language can write down a whole model first, and
 the rest of it waits on macro moves, on the words that choose which layers of
-folded paper a fold moves, on repeating an earlier step turned about the
-centre, and on five moves the language has no word for yet.
+folded paper a fold moves, and on five moves the language has no word for yet.
+Its four `repeat`s, each an earlier step turned half way about the centre,
+would run today (`repeat` does, mirrored or turned), but each repeats a step
+that waits on one of those.
 [usage.md](usage.md#run) has the flags.
 
 ## Fold-material experiment
