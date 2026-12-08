@@ -276,6 +276,8 @@ noKind =
     "SeedFaceNotInFold",
     "SeedOutsideFace",
     "SeedOnFoldLine",
+    "ChosenFaceNotInFold",
+    "SelectionCoupled",
     "CannotFold",
     "PaperStillInTheAir",
     "FaceNotConvex",
@@ -363,7 +365,9 @@ selectLayersSamples =
     SeedPicksNoFace,
     SeedFaceNotInFold (FaceId 0),
     SeedOutsideFace (FaceId 0) 0.5,
-    SeedOnFoldLine (V2 0 0)
+    SeedOnFoldLine (V2 0 0),
+    ChosenFaceNotInFold (FaceId 0),
+    SelectionCoupled (FaceId 0) (FaceId 1)
   ]
 
 -- | Every refusal of creasing through layers and of carrying their order.

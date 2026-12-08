@@ -23,13 +23,22 @@
 -- crosses at folded y = 1\/4, or the 40 it crosses at the wing's root, and
 -- which faces those are was known before this was written: the study
 -- @CraneWing@ lists them by hand.
+--
+-- __A choice that cannot fold by itself__ is the second half: 'uncoupled',
+-- which refuses faces that are __coupled__, still joined to paper that stays
+-- once only they are cut along the line (@docs\/glossary.md@). It is asked
+-- on the same square and the same crane, on the square base, and on two
+-- sheets drawn here for the two cases no folded fixture separates.
 module Senbazuru.Origami.SelectLayersSpec (spec) where
 
 import CraneWing (wingRoot)
 import Data.ByteString qualified as BS
+import Data.ByteString.Char8 qualified as BC
+import Data.List (subsequences)
 import Data.Set qualified as S
 import Data.Text qualified as T
 import Senbazuru.Explain (explain)
+import Senbazuru.Fold.Crossings (withPlanarFaces)
 import Senbazuru.Fold.Load (decodeFile, renderLoadError)
 import Senbazuru.Fold.Query (Face (..), frameFaces)
 import Senbazuru.Fold.Types (FaceId (..), Frame (..), keyFrame)
@@ -85,6 +94,88 @@ facesAt folded m = case frameFaces (foldedPattern folded) of
 -- folded model, as face numbers.
 flapAt :: Folded -> V2 -> (V2, V2) -> Either SelectLayersError [Int]
 flapAt folded seed line = map unFaceId . S.toList <$> selectLayers (FlapContaining seed (facesAt folded seed)) line folded
+
+-- | The square base: a square collapsed along its diagonals and midlines to
+-- a square a quarter the size, four flaps of two layers each. The file
+-- records no faces, so they are traced, as a run traces them.
+--
+-- Folded, the sheet's four corners lie together at (0, 0) and its centre is
+-- at (1\/2, 1\/2). The eight faces are triangles, and four of them, 0, 1, 6
+-- and 7, lie on one another over the triangle (0, 0), (1\/2, 0),
+-- (1\/2, 1\/2).
+squareBase :: IO Folded
+squareBase = sheetFrom "examples/square-base.fold" >>= traced >>= folding
+
+-- | A pattern with its faces worked out from its creases.
+traced :: Frame -> IO Frame
+traced fr = either (fail . T.unpack . explain) pure (withPlanarFaces fr)
+
+-- | A flat sheet drawn here: corners, then creases as pairs of corners. No
+-- crease is folded, so the folded model is the sheet and every answer can be
+-- read off the drawing.
+drawn :: [(Double, Double)] -> [(Int, Int)] -> IO Folded
+drawn corners creases = do
+  let bytes =
+        BC.pack $
+          "{\"file_spec\": 1.2, \"vertices_coords\": "
+            <> show [[x, y] | (x, y) <- corners]
+            <> ", \"edges_vertices\": "
+            <> show [[a, b] | (a, b) <- creases]
+            <> ", \"edges_assignment\": "
+            <> show (map (const ("F" :: String)) creases)
+            <> ", \"edges_foldAngle\": "
+            <> show (map (const (0 :: Int)) creases)
+            <> "}"
+  case decodeFile "drawn.fold" bytes of
+    Left err -> fail (show (renderLoadError err))
+    Right f -> traced (keyFrame f) >>= folding
+
+-- | Four columns' worth of paper, 3 wide and 2 tall, with the level line
+-- y = 1 to fold along:
+--
+-- > (0,2)-----(1,2)-----(2,2)-----(3,2)
+-- >   |         |  above  |         |
+-- >   |  left   +---------+  right  |      the line y = 1
+-- >   |         |  below  |         |
+-- > (0,0)-----(1,0)-----(2,0)-----(3,0)
+--
+-- @left@ and @right@ are whole columns the line crosses. @below@ and @above@
+-- are the two halves of the middle column, already parted by a crease lying
+-- on the line.
+columns :: IO Folded
+columns =
+  drawn
+    [(0, 0), (1, 0), (2, 0), (3, 0), (0, 2), (1, 2), (2, 2), (3, 2), (1, 1), (2, 1)]
+    [(0, 1), (1, 2), (2, 3), (4, 5), (5, 6), (6, 7), (0, 4), (3, 7), (1, 8), (8, 5), (2, 9), (9, 6), (8, 9)]
+
+-- | A unit square with a thin spike of paper standing on its bottom edge,
+-- 0.1 wide at the foot, its tip at the centre:
+--
+-- > (0,1)-----------(1,1)
+-- >   | \\   top   // |
+-- >   |   \\     //   |
+-- >   | west  (P)  east |      P = (1/2, 1/2)
+-- >   |      /   \\     |
+-- > (0,0)---A-----B---(1,0)    A = (0.45, 0), B = (0.55, 0)
+--
+-- The spike is the triangle A, B, P. A level line a little below P passes
+-- over a width of spike a fifth of its distance below P.
+spike :: IO Folded
+spike =
+  drawn
+    [(0, 0), (0.45, 0), (0.55, 0), (1, 0), (1, 1), (0, 1), (0.5, 0.5)]
+    [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0), (1, 6), (2, 6), (4, 6), (5, 6)]
+
+-- | Whether faces chosen by number can fold along a line by themselves, the
+-- moving side named by a point of the sheet.
+alone :: Folded -> V2 -> (V2, V2) -> [Int] -> Either SelectLayersError ()
+alone folded side line faces = uncoupled (side, facesAt folded side) line (S.fromList (map FaceId faces)) folded
+
+-- | The one face of a model holding a point of the sheet.
+faceAt :: Folded -> V2 -> IO Int
+faceAt folded m = case facesAt folded m of
+  [FaceId f] -> pure f
+  other -> fail ("expected one face at " <> show m <> ", found " <> show other)
 
 -- | The level line at a folded height. It runs from x = 0 to x = 2, though
 -- only its direction matters.
@@ -190,6 +281,147 @@ spec = do
       -- the root found another line.
       abs (root - (1 - (sqrt 2 / 4) * (1 + 2 * sin (pi / 8)))) `shouldSatisfy` (< 1e-12)
 
+  describe "a choice that cannot fold by itself" $ do
+    describe "on the square folded in half" $ beforeAll half $ do
+      -- The line from (0, 0) to (1, 1) crosses both layers and the fold
+      -- itself, at (1/2, 1/2). The fold joins the layers on both sides of
+      -- that point.
+      let across = (V2 0 0, V2 1 1)
+          side = V2 0.6 0.3
+      it "refuses one layer where the line crosses the fold, naming the other" $ \folded -> do
+        -- Red if every face under the line is cut, chosen or not: face 1 cut
+        -- as well joins nothing across. Red if the far side of a chosen face
+        -- is not what is looked for. The second face is red if the chosen
+        -- face is named twice.
+        alone folded side across [0] `shouldBe` Left (SelectionCoupled (FaceId 0) (FaceId 1))
+        alone folded side across [1] `shouldBe` Left (SelectionCoupled (FaceId 1) (FaceId 0))
+
+      it "accepts both layers there" $ \folded ->
+        -- Red if the walk starts on both sides of a chosen face, or if
+        -- reaching the moving side is what is refused.
+        alone folded side across [0, 1] `shouldBe` Right ()
+
+      it "accepts one layer where the line lies beside the fold" $ \folded -> do
+        -- The corner it cuts off each layer is joined to nothing else. Red
+        -- if a choice smaller than the flap were refused for that alone.
+        alone folded (V2 0 0) (V2 0.5 0, V2 0 0.5) [0] `shouldBe` Right ()
+        alone folded (V2 0 0) (V2 0.5 0, V2 0 0.5) [1] `shouldBe` Right ()
+
+      it "accepts faces the line does not cross, and no faces" $ \folded -> do
+        -- A fold about the crease already there cuts nothing.
+        alone folded (V2 0 0) (V2 1 0, V2 0 1) [0] `shouldBe` Right ()
+        alone folded side across [] `shouldBe` Right ()
+
+      it "refuses a face the fold does not have" $ \folded ->
+        alone folded side across [0, 9] `shouldBe` Left (ChosenFaceNotInFold (FaceId 9))
+
+      it "reads the moving side as selectLayers reads a seed" $ \folded -> do
+        -- (0, 0) is on this line. Red if the side were not checked.
+        alone folded (V2 0 0) across [0, 1] `shouldBe` Left (SeedOnFoldLine (V2 0 0))
+        uncoupled (V2 0 0, []) across (S.fromList [FaceId 0]) folded `shouldBe` Left SeedPicksNoFace
+
+    describe "on the folded crane" $ beforeAll crane $ do
+      it "refuses one side of a wing at folded y = 1/4, naming the other side" $ \(folded, _) -> do
+        -- The design's row (PRDs/05, L11): faces 6 and 7 are one side of the
+        -- wing whose tip is the corner (0, 1), and faces 2 and 3 the other.
+        -- Face 6 is creased to face 2 along an edge that runs across the
+        -- line. Red if every face under the line is cut: with face 2 cut
+        -- too, nothing joins across.
+        alone folded (V2 0 1) (level 0.25) [6, 7] `shouldBe` Left (SelectionCoupled (FaceId 6) (FaceId 2))
+        alone folded (V2 0 1) (level 0.25) [2, 3] `shouldBe` Left (SelectionCoupled (FaceId 2) (FaceId 6))
+
+      it "accepts the whole wing, and nothing less of it" $ \(folded, _) -> do
+        -- Red if the walk starts on both sides of a chosen face.
+        alone folded (V2 0 1) (level 0.25) [2, 3, 6, 7] `shouldBe` Right ()
+        alone folded (V2 1 0) (level 0.25) [0, 1, 4, 5] `shouldBe` Right ()
+        -- Of the sixteen ways to choose among the wing's four faces, the two
+        -- that fold are all of them and none of them.
+        [faces | faces <- subsequences [2, 3, 6, 7], alone folded (V2 0 1) (level 0.25) faces == Right ()]
+          `shouldBe` [[], [2, 3, 6, 7]]
+
+      it "accepts what selectLayers chooses" $ \(folded, root) -> do
+        -- At the root the flap is eight faces. Red if a flap found by
+        -- cutting every layer could be refused by cutting only its own.
+        let wing = [2, 3, 6, 7, 32, 34, 35, 38]
+        flapAt folded (V2 0 1) (level root) `shouldBe` Right wing
+        alone folded (V2 0 1) (level root) wing `shouldBe` Right ()
+        -- The wing without the four triangles folded inside it is coupled
+        -- to one of them.
+        case alone folded (V2 0 1) (level root) [2, 3, 6, 7] of
+          Left (SelectionCoupled (FaceId f) (FaceId g)) -> (f `elem` [2, 3, 6, 7], g `elem` [32, 34, 35, 38]) `shouldBe` (True, True)
+          other -> expectationFailure ("expected a coupled choice, got " <> show other)
+
+    describe "on the square base" $ beforeAll squareBase $ do
+      -- The kite fold, step 5 of the crane: a flap's raw edge, from (0, 0)
+      -- to (1/2, 0), is folded to the centreline, about the line through
+      -- (0, 0) that halves the angle between them. The paper that moves is
+      -- named by the middle of the sheet's bottom edge, which folds to
+      -- (1/2, 0).
+      let kite = (V2 0 0, V2 0.5 (0.5 * tan (pi / 8)))
+          side = V2 0.5 0
+      it "refuses one sheet of a flap, naming the other" $ \folded -> do
+        -- The design's row. A flap of the square base is two sheets, faces
+        -- 0 and 1, joined along a fold the line crosses. Red if every face
+        -- under the line is cut.
+        alone folded side kite [1] `shouldBe` Left (SelectionCoupled (FaceId 1) (FaceId 0))
+        alone folded side kite [0] `shouldBe` Left (SelectionCoupled (FaceId 0) (FaceId 1))
+
+      it "accepts the flap, which is what selectLayers chooses" $ \folded -> do
+        -- Red if the walk starts on both sides of a chosen face.
+        flapAt folded side kite `shouldBe` Right [0, 1]
+        alone folded side kite [0, 1] `shouldBe` Right ()
+        -- The flap behind it, and both together.
+        alone folded side kite [6, 7] `shouldBe` Right ()
+        alone folded side kite [0, 1, 6, 7] `shouldBe` Right ()
+
+      it "accepts only every layer at the top corner" $ \folded -> do
+        -- Step 6 of the crane folds the top corner down, about a line all
+        -- eight faces lie under. The front two and the front four are each
+        -- joined to paper behind them along the centreline.
+        let top = (V2 0.5 (0.5 * tan (pi / 8)), V2 (0.5 * tan (pi / 8)) 0.5)
+            corner = V2 0.5 0.5
+        alone folded corner top [0 .. 7] `shouldBe` Right ()
+        alone folded corner top [1, 2] `shouldSatisfy` coupled
+        alone folded corner top [0, 1, 2, 3] `shouldSatisfy` coupled
+
+    describe "the face it names" $ do
+      it "is the one lying across the line, not the first one on the way" $ \() -> do
+        -- Choose the left column and move its lower half. The way round to
+        -- its upper half is below, right, above: below is whole and wholly
+        -- on the moving side, and right is the face that carries the walk
+        -- over the line. Red if the first whole face on the way is named.
+        folded <- columns
+        [left, below, right, above] <- traverse (faceAt folded) [V2 0.5 0.5, V2 1.5 0.5, V2 2.5 0.5, V2 1.5 1.5]
+        alone folded (V2 0.5 0.5) (level 1) [left] `shouldBe` Left (SelectionCoupled (FaceId left) (FaceId right))
+        -- The crease lying on the line parts below from above. Red if a
+        -- crease along the line joined its faces: above would then be on the
+        -- shortest way, and the choice of both columns would be coupled.
+        alone folded (V2 0.5 0.5) (level 1) [left, right] `shouldBe` Right ()
+        [below, above] `shouldSatisfy` all (`notElem` [left, right])
+
+    describe "a flap round a face the line does not cross" $ beforeAll spike $ do
+      -- The level line 3e-9 below the spike's tip passes over 6e-10 of
+      -- spike, less than a hair (1e-9), so the spike is not crossed; and its
+      -- tip is more than a hair beyond the line, so it has paper on both
+      -- sides. West and east are crossed, and the spike joins each of them
+      -- on both sides.
+      let under = level (0.5 - 3e-9)
+      it "is refused by selectLayers, which used to hand back the whole sheet" $ \folded -> do
+        [west, thin] <- traverse (faceAt folded) [V2 0.2 0.2, V2 0.5 0.1]
+        -- Red if selectLayers does not ask whether its flap is coupled: the
+        -- answer was all four faces.
+        flapAt folded (V2 0.2 0.2) under `shouldBe` Left (SelectionCoupled (FaceId west) (FaceId thin))
+
+      it "and is an ordinary flap a little lower, where the spike is crossed" $ \folded -> do
+        -- 1e-6 below the tip the line passes over 2e-7 of spike. Red if the
+        -- refusal above were about the sheet and not the hair.
+        [west, thin, east] <- traverse (faceAt folded) [V2 0.2 0.2, V2 0.5 0.1, V2 0.8 0.2]
+        fmap S.fromList (flapAt folded (V2 0.2 0.2) (level (0.5 - 1e-6))) `shouldBe` Right (S.fromList [west, thin, east])
+
+    it "says which faces, in a sentence" $
+      explain (SelectionCoupled (FaceId 6) (FaceId 2))
+        `shouldBe` "the paper chosen cannot fold along this line by itself: the part of face 6 that would turn is still joined to the part that stays, through face 2, which lies across the line and is not cut along it"
+
   describe "what it refuses" $ beforeAll half $ do
     it "a seed on the fold line" $ \folded ->
       flapAt folded (V2 0.25 0.25) (V2 0.5 0, V2 0 0.5) `shouldBe` Left (SeedOnFoldLine (V2 0.25 0.25))
@@ -232,3 +464,9 @@ spec = do
       case flapAt halfWay (V2 0 0) (V2 0.5 0, V2 0 0.5) of
         Left (SelectionNotFlat (PaperInTheAir dz)) -> dz `shouldSatisfy` (> 0)
         other -> expectationFailure ("expected paper in the air, got " <> show other)
+
+-- | Whether an answer is the refusal of a coupled choice.
+coupled :: Either SelectLayersError () -> Bool
+coupled = \case
+  Left (SelectionCoupled _ _) -> True
+  _ -> False

@@ -1073,8 +1073,18 @@ It differs from the sketch in three ways. `FlapContaining` carries the faces
 its seed picks beside the seed, since a seed at a corner of the sheet lies
 inside no face. The error type is `SelectLayersError`, since
 `Sequence.Error.SelectionError` is the runner's. And the moving side and the
-reader's side are not parameters yet, since no built case reads them. Steps 3
-and 4 of the semantics below, the coupling and covered checks, are not built.
+reader's side are not parameters yet, since no built case reads them.
+
+**Step 3, the coupling check, is built** ([C174](decisions.md#changes-since-draft-v2),
+N9 of the [M4 plan](m4-plan.md)), as
+`uncoupled :: (V2, [FaceId]) -> (V2, V2) -> Set FaceId -> Folded -> Either SelectLayersError ()`.
+It takes the faces chosen as a set, whoever chose them, and the moving side as
+a point of the sheet with the faces it picks, read as `FlapContaining`'s seed
+is. Its refusal is `SelectionCoupled f g`: f is a chosen face reached on its
+far side, and g the face left whole that the walk first crosses the line by.
+`selectLayers` asks the same of the flap it finds, which can be coupled only
+round a face the line passes over without crossing it by `crossing`'s measure.
+Step 4, the covered check, is not built.
 
 **Semantics.** Specified in [02 §6.3](02-language-semantics.md#63-which-layers) from
 [gap-layer-selective-folds](research/gap-layer-selective-folds.md) "(a) A rule
@@ -1094,7 +1104,7 @@ had.
 | Test | Turns red if |
 | --- | --- |
 | `crane.fold`, line (0, 1/4)–(2, 1/4): `FlapContaining (0.02, 0.97)` gives {2, 3, 6, 7}, `FlapContaining (0.97, 0.02)` gives {0, 1, 4, 5} (finding 12, Python; in Haskell since N8, `SelectLayersSpec`) | the rule and `CraneWing`'s hand list diverge |
-| Same line: the coupling check (02 §6.3 step 3) on the restricted set {6, 7}, the set a one-layer selection of that wing gives, is refused as coupled, naming face 2 or 6 (finding 13). Which `Selector` and moving side yield {6, 7} is **UNVERIFIED** | the separation check is dropped |
+| Same line: the coupling check (02 §6.3 step 3) on the restricted set {6, 7}, the set a one-layer selection of that wing gives, is refused as coupled, naming face 2 or 6 (finding 13; in Haskell since N9, `SelectLayersSpec`: `SelectionCoupled 6 2`, and {2, 3} gives `SelectionCoupled 2 6`). Which `Selector` yields {6, 7} is **UNVERIFIED**: the check takes the set as given | the separation check is dropped |
 | `crane.fold`, line (0, y\*)–(2, y\*) at the wing's [root](../docs/glossary.md#origami), y\* = 1 − (√2/4)(1 + 2 sin 22.5°) = 0.3758485593336277: `FlapContaining (0.02, 0.97)` gives {2, 3, 6, 7, 32, 34, 35, 38}, and `FlapContaining (0.97, 0.02)` gives {0, 1, 4, 5, 33, 36, 37, 39} (Python, [02's check P](02-language-semantics.md#check-p); the Haskell reproduction [D8](decisions.md#d8-folding-some-layers) requires, which N8 built with the line taken from `wingRoot`) | the rule selects other faces at the root |
 | `quarter-fold.fold`, line (0.5, 0)–(1, 0.5): `FlapContaining` with a seed near (1, 0) is refused as covered, since faces 1 and 2 cover it from above and face 3 from below (finding 15) | orders are ignored |
 
