@@ -13,7 +13,7 @@
 -- one new arm added to an existing one, and hand-maintained either way. Treat it as a worked statement
 -- of the rule rather than as a guard. The sequence language's three types are
 -- the exception: "Senbazuru.Sequence.ErrorSpec" samples every constructor of
--- theirs.
+-- theirs, and of 'Senbazuru.Sequence.Error.StackingChoiceError'.
 --
 -- The three instances nothing prints yet, 'FlatError',
 -- 'Senbazuru.Render.Steps.StepError' and 'Senbazuru.Origami.Visible.CoverError'.

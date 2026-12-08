@@ -1053,7 +1053,7 @@ holds `StillAmbiguous` and `SeveralStackings` and wraps the library's
 `StackingError`.
 
 As built by N18 of [the M4 plan](m4-plan.md)
-([C178](decisions.md#changes-since-draft-v2)), the wrapper is
+([C180](decisions.md#changes-since-draft-v2)), the wrapper is
 `StackingNotSolved`, and it holds the relations as the author wrote them beside
 the solver's refusal, each with the pair of faces handed to the solver, so the
 message quotes the line to change where the solver names only faces. The count

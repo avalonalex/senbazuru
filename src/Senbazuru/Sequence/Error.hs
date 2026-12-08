@@ -58,8 +58,8 @@
 -- == Choosing a layer order: who refuses what
 --
 -- Paper folded flat lies in layers, and a model usually has several valid
--- /layer orders/, each complete one a /stacking/
--- (@docs\/glossary.md@). An author says which is meant with /relations/,
+-- /layer orders/ (@docs\/glossary.md@), and each complete one is called a
+-- /stacking/. An author says which is meant with /relations/,
 -- @layers A above B@, where A and B are points on the paper. Two pieces of
 -- code can refuse that, and 'StackingChoiceError' keeps them apart (decisions
 -- D11):
@@ -984,11 +984,15 @@ instance Explain StackingChoiceError where
           one@(_ : _) <- writtenFor r,
           other@(_ : _) <- writtenFor r' ->
             quoted one <> " and " <> quoted other <> " say opposite things about " <> faces [f, g]
+      -- Every line whose pair the solver named, once each and in the
+      -- order written, however often the solver names a pair: an author
+      -- who wrote one relation twice is shown two lines, not four.
       RelationsContradict relations between
-        | Just written <- traverse (nonEmpty . writtenFor) relations ->
+        | not (any (null . writtenFor) relations),
+          written <- [relationWritten r | r <- given, relationGiven r `elem` relations] ->
             "the layers can be stacked, but not with "
-              <> (if length (concat written) > 1 then "all of " else "")
-              <> quoted (concat written)
+              <> (if length written > 1 then "all of " else "")
+              <> quoted written
               <> ": the constraint between "
               <> faces between
               <> " is the one that could not be met"
@@ -999,7 +1003,6 @@ instance Explain StackingChoiceError where
         -- Every line the author wrote that reached the solver as this pair.
         -- Two lines can: the same relation written twice.
         writtenFor pair = [relationWritten r | r <- given, relationGiven r == pair]
-        nonEmpty xs = if null xs then Nothing else Just xs
     StillAmbiguous count open ->
       "the relations given leave "
         <> explain count

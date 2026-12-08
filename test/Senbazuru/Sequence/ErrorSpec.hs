@@ -98,6 +98,12 @@ spec = do
       notSolved (RelationsContradict [(FaceId 29, FaceId 8)] [FaceId 15, FaceId 65])
         `shouldBe` "the layers can be stacked, but not with " <> second <> ": the constraint between (internal faces 15 and 65) is the one that could not be met"
 
+    -- Turns red if a line were quoted once for each time the solver names
+    -- its pair: four quotations of two lines.
+    it "quotes a relation written twice as two lines, however often the solver names its pair" $
+      explain (StackingNotSolved (craneRelations <> [GivenRelation "layers (2/5, 1/8) above (3/8, 1/2)" (FaceId 9, FaceId 27)]) (RelationsContradict [(FaceId 9, FaceId 27), (FaceId 9, FaceId 27)] [FaceId 15, FaceId 65]))
+        `shouldBe` "the layers can be stacked, but not with all of " <> first <> " and \"layers (2/5, 1/8) above (3/8, 1/2)\": the constraint between (internal faces 15 and 65) is the one that could not be met"
+
     -- A relation is matched by the pair as it was handed to the solver. Seen
     -- from the white side that is the written pair turned round, and a
     -- message that matched either way round would quote the wrong line when
@@ -140,11 +146,15 @@ spec = do
     -- if either counting refusal, or one of the solver's three, lost its
     -- kind or took another's.
     it "has the kind expect refused names, for the two counting refusals and the solver's three" $
-      [ kind
-        | (_, _, e) <- take 5 stackingSamples,
-          Just (RefusalKind kind) <- [refusalKindOf (stepRefusal (ChoosingStacking e))]
-      ]
-        `shouldBe` ["StillAmbiguous", "SeveralStackings", "RelationOnOneFace", "RelationNotOverlapping", "RelationsContradict"]
+      map
+        (refusalKindOf . stepRefusal . ChoosingStacking)
+        [ StillAmbiguous (Exactly 3) openOnTheCrane,
+          SeveralStackings (Exactly 5) openOnTheCrane,
+          StackingNotSolved craneRelations (RelationOnOneFace (FaceId 9)),
+          StackingNotSolved craneRelations (RelationNotOverlapping (FaceId 9) (FaceId 27)),
+          StackingNotSolved craneRelations (RelationsContradict [(FaceId 9, FaceId 27)] [FaceId 15, FaceId 65])
+        ]
+        `shouldBe` map (Just . RefusalKind) ["StillAmbiguous", "SeveralStackings", "RelationOnOneFace", "RelationNotOverlapping", "RelationsContradict"]
 
   describe "a static refusal" $ do
     it "opens with its step and the step's name, the only place a Haskell author can look" $
