@@ -36,6 +36,7 @@ read the Haddock module headers; for the domain, start with
 | [layer-ordering.md](layer-ordering.md) | Why drawing a folded model is hard and a crease pattern isn't |
 | [taco-taco.md](taco-taco.md) | Every constraint on the layer order is one of four local rules |
 | [several-stackings.md](several-stackings.md) | A model usually has many valid layer orders, and counting them is a product over independent components |
+| [choosing-a-stacking-by-relations.md](choosing-a-stacking-by-relations.md) | One layer order is chosen by saying which face lies above which, and the relations go in before the search, not after |
 | [convex-clipping.md](convex-clipping.md) | Test whether two faces overlap by clipping them, not with predicates |
 | [visible-regions.md](visible-regions.md) | Draw a folded model by subtracting the layers over each face, not by painting faces in order |
 | [layer-numbers.md](layer-numbers.md) | Which sheet of the stack a face is in is the longest chain below it, not a count of what it covers |

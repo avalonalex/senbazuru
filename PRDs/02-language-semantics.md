@@ -1031,8 +1031,9 @@ and resolve to faces fA and fB.
   is raw +z, otherwise (fB, fA). It is not FOLD's `faceOrders` sign, which is read
   against the second face's normal
   ([glossary](../docs/glossary.md#the-fold-format)).
-- **How it is used.** `Origami.Stacking.stackingWhere` seeds its search with the
-  pairs as decided, per component (**SKETCH**, [05](05-prd-library-additions.md)).
+- **How it is used.** `Origami.Stacking.stackingWhere` starts its solve from the
+  pairs as decided ([05](05-prd-library-additions.md) L12, built by N17 of
+  [the M4 plan](m4-plan.md)).
 
 | Outcome | Result | Detected by |
 | --- | --- | --- |
@@ -1086,9 +1087,12 @@ satisfies.
 That is
 [`crane-relations-chosen.ghci`](research/scripts/m4/crane-relations-chosen.ghci),
 run at `06bb436` as [the M4 plan](m4-plan.md#findings-that-change-the-prds)
-runs its scripts. It filters the solver's five states; the M4 acceptance test
-([09](09-testing-and-acceptance.md)) shows the same through `stackingWhere`,
-which is not built. The test asserts the tuck, not an index: the tucked
+runs its scripts. It filters the solver's five states.
+[`crane-relations-through-where.ghci`](research/scripts/m4/crane-relations-through-where.ghci)
+and `StackingSpec` show the same through `stackingWhere` itself, which goes
+further than the filter can: with both relations in before the search,
+propagation settles all 892 pairs and nothing is guessed. The test asserts the
+tuck, not an index: the tucked
 stacking is index 2 today
 ([`CraneWing.hs:163`](../study/fold-material/CraneWing.hs#L163)) only because
 of how the faces happen to be numbered.

@@ -1119,13 +1119,32 @@ had.
 `withLayerOrder`, where "which order" policy lives.
 
 ```haskell
--- SKETCH
+-- BUILT (N17 of the M4 plan), as sketched
 stackingWhere :: Budget -> [(FaceId, FaceId)] -> Frame -> Either StackingError Stackings
 -- new constructors
   | RelationOnOneFace !FaceId
   | RelationNotOverlapping !FaceId !FaceId
   | RelationsContradict ![(FaceId, FaceId)] ![FaceId]
 ```
+
+**As built** ([C176](decisions.md#changes-since-draft-v2)). Four things the
+semantics below leave open, and how the code settles them:
+
+- *Which relations `RelationsContradict` names.* Two relations that say opposite
+  things about one pair are found before any solving, and it names those two
+  and that pair. Otherwise it names every relation given: the solver knows
+  which rule broke and not which relation broke it.
+- *A relation said twice* is the relation said once.
+- *The pairs the relations decide are in `stackingsForced`*, with whatever
+  propagation drew from them, and in no `Choice`. "Forced" then means forced
+  given the relations.
+- *`RelationNotOverlapping` carries the faces as the relation gave them*, first
+  face first, and is also what a face id the frame does not have gives.
+
+**For N19.** `Stackings` holds which face is above which, in the solver's
+sense. Turning the one chosen stacking into `faceOrders` is `ordersFrom`,
+which is not exported and needs the analysis for each face's side; N19 needs a
+way through, and none is added here.
 
 **Why.** A *stacking relation* picks among stackings
 ([glossary-additions](glossary-additions.md#running-a-sequence),
@@ -1159,7 +1178,9 @@ moves, L11.)
   ([`:880-886`](../src/Senbazuru/Origami/Stacking.hs#L880-L886)), run the
   solve without them. If that fails too, `Unstackable` as today; otherwise
   `RelationsContradict`, naming the relations and the faces the first solve
-  named.
+  named. As built, the second solve asks for one order only, which finds the
+  same refusal or none and stops at the first order. If it runs out of budget
+  that is `GaveUpStacking`, as R-05-39 says of the first.
 - **R-05-39.** An exhausted budget is `GaveUpStacking`
   ([`:885`](../src/Senbazuru/Origami/Stacking.hs#L885)), never "ambiguous".
 - **R-05-40.** `stackingWhere b [] == stackingSpace b` for every frame.
@@ -1183,9 +1204,9 @@ moves, L11.)
 | R-05-40 on every `StackingSpec` fixture | pre-decided pairs alter propagation without them |
 | Crane: a relation fixing one open pair leaves fewer than today's 5 states ([`StackingSpec.hs:376`](../test/Senbazuru/Origami/StackingSpec.hs#L376), [`:387-388`](../test/Senbazuru/Origami/StackingSpec.hs#L387-L388)), returned as `Right` | the relations are ignored, or several survivors are refused here |
 | (f, g) with (g, f) gives `RelationsContradict` | reported as `Unstackable` |
-| Relations that survive propagation but leave a component with no state in the search give `RelationsContradict` (fixture **UNVERIFIED**: to be found at M4) | reported as `Unstackable` |
+| Relations that survive propagation but leave a component with no state in the search give `RelationsContradict`. **No fixture was found at M4, and this row has no test.** Looked for by N17 with a scratch build that marked the search's refusal apart from propagation's: on the crane, the kabuto and the 2×2 grid, every pair of relations on open pairs that each leave a stacking and together leave none (5,050 of them), and every such triple on the crane whose pairs each leave one (11,161), was refused by propagation. The code path is the same `case` as propagation's refusal, which the rows above and below cover | reported as `Unstackable` |
 | Non-overlapping faces give `RelationNotOverlapping` | silently kept |
-| D11's crane relations, the pairs (9, 27) and (29, 8), leave exactly one stacking, and it is the tucked one: every tail face, 8 to 15, above faces 27 and 65 and below 29 and 66. (9, 27) alone leaves three, and so does (29, 8) alone. (27, 10), a pair every stacking contradicts, must give `RelationsContradict` and not `Unstackable` (R-05-38). Measured by filtering the solver's five states ([02 §7](02-language-semantics.md#7-stacking-relations)); through `stackingWhere` **UNVERIFIED** until it is built | the relations are ignored or read from the wrong side; the tuck is asserted as "index 2" |
+| D11's crane relations, the pairs (9, 27) and (29, 8), leave exactly one stacking, and it is the tucked one: every tail face, 8 to 15, above faces 27 and 65 and below 29 and 66. (9, 27) alone leaves three, and so does (29, 8) alone. (27, 10), a pair every stacking contradicts, must give `RelationsContradict` and not `Unstackable` (R-05-38). Measured by filtering the solver's five states ([02 §7](02-language-semantics.md#7-stacking-relations)), and through `stackingWhere` by `StackingSpec` and [`crane-relations-through-where.ghci`](research/scripts/m4/crane-relations-through-where.ghci): all four hold. One relation leaves 48 of the crane's 87 open pairs and four guesses; both leave none of either, so with both the answer comes from propagation alone. (27, 10) gives `RelationsContradict [(27, 10)] [15, 65]` | the relations are ignored or read from the wrong side; the tuck is asserted as "index 2" |
 
 **Outputs unchanged.** `solveStacking`, `layerOrderFor` and `stackingSpace`
 pass no pre-decided pairs; `crane-folded` and every stacked golden stay.
