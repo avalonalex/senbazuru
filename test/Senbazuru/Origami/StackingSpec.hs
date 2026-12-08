@@ -112,8 +112,9 @@ keeping relations space =
 related :: [(Int, Int)] -> [(FaceId, FaceId)]
 related = map (bimap FaceId FaceId)
 
--- | The crane's tail tucked between the two layers of its body: every face at
--- the tail's tip, 8 to 15, above body faces 27 and 65 and below 29 and 66.
+-- | The crane's tail tucked between the two layers of its body: each of the
+-- eight faces at the tip of the tail, 8 to 15, above body faces 27 and 65 and
+-- below 29 and 66.
 -- One of the crane's five orders does this, and it is the one D11's relations
 -- are written to choose (PRDs\/decisions.md). Which index the search gives it
 -- is an accident of face ids, so no test here says.
@@ -462,8 +463,9 @@ spec = do
     -- side of it in the folded model. 'stackingWhere' hands back the layer
     -- orders in which every relation holds.
     it "is stackingSpace when no relation is given" $ do
-      -- Value for value, refusals included: the two that cannot be stacked
-      -- and the two the solver declines are in the list on purpose.
+      -- Value for value, refusals included: the three that cannot be stacked
+      -- (big-little-big, the bad twist, the rolled letter fold) and the one
+      -- the solver declines, paper in the air, are in the list on purpose.
       folded <-
         mapM
           foldedFixture
@@ -507,6 +509,11 @@ spec = do
       forM_ [[(9, 27)], [(29, 8)]] $ \relations -> do
         chosen <- either (fail . show) pure (stackingWhere defaultBudget (related relations) fr)
         stateCount chosen `shouldBe` (3, False)
+        -- One relation settles 39 of the 87 pairs the rules leave open, and
+        -- halves the guessing.
+        M.size (stackingsForced chosen) `shouldBe` 844
+        map (length . choicePairs) (stackingsChoices chosen) `shouldBe` [48]
+        map choiceGuesses (stackingsChoices chosen) `shouldBe` [4]
         -- And they are the three a filter of all five keeps, in the same
         -- order, so nothing that was valid has been lost on the way.
         wholeOrders chosen `shouldBe` keeping relations space
@@ -523,6 +530,7 @@ spec = do
         wholeOrders chosen `shouldBe` keeping relations space
         -- All 892 pairs settled by propagation alone: nothing was guessed.
         stackingsChoices chosen `shouldBe` []
+        M.size (stackingsForced chosen) `shouldBe` 892
 
     it "takes a relation said twice as said once" $ do
       fr <- foldedFixture "crane"
@@ -540,8 +548,8 @@ spec = do
     it "says so of two relations that each leave orders and together leave none" $ do
       fr <- foldedFixture "crane"
       space <- either (fail . show) pure (stackingSpace defaultBudget fr)
-      keeping [(27, 9)] space `shouldSatisfy` (not . null)
-      keeping [(8, 29)] space `shouldSatisfy` (not . null)
+      length (keeping [(27, 9)] space) `shouldBe` 2
+      length (keeping [(8, 29)] space) `shouldBe` 2
       stackingWhere defaultBudget (related [(27, 9), (8, 29)]) fr
         `shouldBe` Left (RelationsContradict (related [(27, 9), (8, 29)]) [FaceId 71, FaceId 10])
 
@@ -561,6 +569,9 @@ spec = do
       plain `shouldSatisfy` \case
         StackingRefused (Unstackable _) -> True
         _ -> False
+      -- Not even two relations that contradict each other are to blame: they
+      -- are found before the solver runs, and the model is asked all the same.
+      stackingWhere defaultBudget (related [(0, 1), (1, 0)]) rolled `shouldBe` Left plain
 
     it "refuses a relation between a face and itself" $ do
       fr <- foldedFixture "crane"
@@ -578,9 +589,9 @@ spec = do
       stackingWhere defaultBudget (related [(0, 99)]) halfFolded
         `shouldBe` Left (RelationNotOverlapping (FaceId 0) (FaceId 99))
 
-    it "gives up as stackingSpace does when the budget runs out" $ do
-      -- (9, 27) leaves the crane 48 open pairs and three orders, found in four
-      -- guesses. With none allowed that is not known, and saying the relation
+    it "gives up when the budget runs out" $ do
+      -- (9, 27) leaves the crane three orders, found in four guesses, as the
+      -- test above pins. With none allowed that is not known, and saying the relation
       -- contradicts would be the confident kind of wrong.
       fr <- foldedFixture "crane"
       stackingWhere (Budget 0) (related [(9, 27)]) fr `shouldBe` Left (StackingRefused (GaveUpStacking 0))
@@ -603,9 +614,11 @@ spec = do
       explain (RelationNotOverlapping (FaceId 1) (FaceId 0))
         `shouldBe` "a relation says (internal face 1) lies above (internal face 0), and those two share no paper in the folded model, so neither is above the other"
       explain (RelationsContradict (related [(27, 10)]) [FaceId 15, FaceId 65])
-        `shouldBe` "the layers can be stacked, but not with (internal face 27 above 10): the constraint between (internal faces 15, 65) is the one that could not be met"
+        `shouldBe` "the layers can be stacked, but not with (internal face 27) above (internal face 10): the constraint between (internal faces 15, 65) is the one that could not be met"
       explain (RelationsContradict (related [(27, 9), (8, 29)]) [FaceId 71, FaceId 10])
-        `shouldBe` "the layers can be stacked, but not with all of (internal faces 27 above 9, 8 above 29): the constraint between (internal faces 71, 10) is the one that could not be met"
+        `shouldBe` "the layers can be stacked, but not with all of (internal face 27) above (internal face 9), (internal face 8) above (internal face 29): the constraint between (internal faces 71, 10) is the one that could not be met"
+      explain (RelationsContradict (related [(9, 27), (27, 9)]) [FaceId 27, FaceId 9])
+        `shouldBe` "one relation says (internal face 9) above (internal face 27) and another says the opposite"
 
   describe "the budget" $ do
     it "gives up rather than running on" $ do

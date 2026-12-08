@@ -221,11 +221,15 @@ data StackingError
     RelationNotOverlapping !FaceId !FaceId
   | -- | The model can be stacked, and not in any way that satisfies the
     -- relations given to 'stackingWhere'. Carries the relations at fault, as
-    -- they were given, and the faces of the constraint that could not be met
-    -- with them in force. When two relations say opposite things about one
-    -- pair of faces, those two are the relations and that pair the faces;
-    -- otherwise the relations are all of them, because the solver knows which
-    -- rule broke and not which of the relations it was that broke it.
+    -- they were given, and the faces that show it.
+    --
+    -- When two relations say opposite things about one pair of faces, those
+    -- two are the relations and that pair the faces. Otherwise the relations
+    -- are all of them, because the solver knows what broke and not which of
+    -- the relations broke it, and the faces are the ones 'Unstackable' would
+    -- have carried: those of the one rule that could not hold, or, when it
+    -- took the search to find out, every face of the group of pairs that
+    -- turned out to have no order.
     RelationsContradict ![(FaceId, FaceId)] ![FaceId]
   deriving stock (Eq, Show)
 
@@ -269,17 +273,23 @@ instance Explain StackingError where
         <> tshow g
         <> "), and those two share no paper in the folded model, so neither is"
         <> " above the other"
+    -- Two relations that are each other turned round: no rule of the paper
+    -- comes into it, so the sentence does not speak of one.
+    RelationsContradict [r, (g, f)] _
+      | r == (f, g) ->
+          "one relation says " <> relation r <> " and another says the opposite"
     RelationsContradict relations faces ->
       "the layers can be stacked, but not with "
         <> ( case relations of
-               [r] -> "(internal face " <> relation r
-               rs -> "all of (internal faces " <> T.intercalate ", " (map relation rs)
+               [r] -> relation r
+               rs -> "all of " <> T.intercalate ", " (map relation rs)
            )
-        <> "): the constraint between (internal faces "
+        <> ": the constraint between (internal faces "
         <> T.intercalate ", " (map (\(FaceId f) -> tshow f) faces)
         <> ") is the one that could not be met"
-      where
-        relation (FaceId f, FaceId g) = tshow f <> " above " <> tshow g
+    where
+      relation (FaceId f, FaceId g) =
+        "(internal face " <> tshow f <> ") above (internal face " <> tshow g <> ")"
 
 -- | 'explain' for a 'StackingError', under the name it had before the class.
 --
@@ -442,7 +452,7 @@ layerOrderFor budget fr = do
       Left NoSuchStacking {} -> Right Nothing
       Left NoSuchComponent {} -> Right Nothing
       Left (StackingRefused err) -> Left err
-      -- Unreachable for the same reason, all three: no relation is given.
+      -- Unreachable too, all three: no relation is given.
       Left RelationOnOneFace {} -> Right Nothing
       Left RelationNotOverlapping {} -> Right Nothing
       Left RelationsContradict {} -> Right Nothing
@@ -511,14 +521,15 @@ stackingSpace budget fr = analyse fr >>= solutionSpace budget maxBound M.empty
 -- A model with several valid orders needs a way to say which one is meant, and
 -- an index is a poor one: it means nothing to a reader and changes whenever the
 -- face ids do. A /relation/ is the other way. @(f, g)@ says \"@f@ is above
--- @g@\", in the solver\'s sense: @f@ on the @+z@ side of @g@ in the folded
--- model. __That is not FOLD\'s @faceOrders@ sign__, which is read against the
+-- @g@\", in the solver\'s sense: the folded model lies flat in the plane
+-- @z = 0@, and @f@ is on the @+z@ side of @g@ where they overlap. __That is not FOLD\'s @faceOrders@ sign__, which is read against the
 -- second face\'s normal ('ordersFrom' is where one becomes the other), and it
 -- is not \"above as the reader sees it\" either, which depends on the side the
 -- model is looked at from. A caller with either of those converts first.
 --
--- What comes back is everything that survives, however many: none is a
--- refusal, and one or five is an answer. Whether several is too many is the
+-- What comes back is everything that survives, however many, as far as the
+-- budget reaches ('choiceCapped' says when it did not reach the end): none is
+-- a refusal, and one or five is an answer. Whether several is too many is the
 -- caller\'s policy, not a fact about the paper.
 --
 -- == The relations go in before the search, not after it
@@ -542,7 +553,7 @@ stackingSpace budget fr = analyse fr >>= solutionSpace budget maxBound M.empty
 --
 -- @(f, g)@ is stored under the key @(min f g, max f g)@ with the value
 -- @f < g@. The solver keeps each pair once, lower id first, with 'True' when
--- the lower id is above ('Above'). So \"@f@ above @g@\" is 'True' exactly when
+-- the lower id is above (the map 'stackingsForced' is one of). So \"@f@ above @g@\" is 'True' exactly when
 -- @f@ is the lower id: @(9, 27)@ is stored as 'True' and @(29, 8)@ as 'False',
 -- for no better reason than which number is smaller.
 --
@@ -558,6 +569,11 @@ stackingSpace budget fr = analyse fr >>= solutionSpace budget maxBound M.empty
 -- that ran out is 'GaveUpStacking' from either solve, never a contradiction:
 -- not having found an order is not the same as there being none.
 --
+-- Two relations that say opposite things about one pair need no solver to be
+-- found out, and are found before it runs. The model is still solved once
+-- before they are blamed, for the same reason: on paper that cannot be
+-- stacked at all, the paper\'s refusal is the one to give.
+--
 -- With no relations this is 'stackingSpace', value for value.
 stackingWhere :: Budget -> [(FaceId, FaceId)] -> Frame -> Either StackingError Stackings
 stackingWhere budget relations fr = do
@@ -571,18 +587,21 @@ stackingWhere budget relations fr = do
       -- second relation saying the opposite can be named beside the first, in
       -- the words the caller used.
       enter decided r@(f, g) = case M.lookup (pair f g) decided of
-        Just (v, earlier) | v /= (f < g) -> Left (RelationsContradict [earlier, r] [f, g])
+        Just (v, earlier) | v /= (f < g) -> Left ([earlier, r], [f, g])
         _ -> Right (M.insert (pair f g) (f < g, r) decided)
+      -- The relations are only at fault if the model can be stacked without
+      -- them. One order is enough to know it can, and the search stops at the
+      -- first.
+      atFault blamed faces =
+        solutionSpace budget 1 M.empty analysis
+          *> Left (RelationsContradict blamed faces)
   mapM_ known relations
-  decided <- fmap fst <$> foldlM enter M.empty relations
-  case solutionSpace budget maxBound decided analysis of
-    Left (StackingRefused (Unstackable faces))
-      | not (M.null decided) ->
-          -- One order is enough to know the model has one, and the search
-          -- stops at the first.
-          solutionSpace budget 1 M.empty analysis
-            *> Left (RelationsContradict relations faces)
-    result -> result
+  case foldlM enter M.empty relations of
+    Left (opposite, faces) -> atFault opposite faces
+    Right entered -> case solutionSpace budget maxBound (fst <$> entered) analysis of
+      Left (StackingRefused (Unstackable faces))
+        | not (M.null entered) -> atFault relations faces
+      result -> result
 
 -- | The layer order as @faceOrders@, with the signs FOLD reads them by.
 --

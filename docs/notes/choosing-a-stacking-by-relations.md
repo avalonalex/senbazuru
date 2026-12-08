@@ -12,8 +12,9 @@ number is an accident: the search tries pairs of faces in id order, so
 renumbering the faces renumbers the orders. And it says nothing to a reader. "2"
 does not tell you what the model looks like.
 
-**By relation.** A *relation* is a pair of faces, the first *above* the second,
-meaning nearer +z in the folded model. "Face 9 is above face 27" is a fact about
+**By relation.** A *relation* is a pair of faces, the first *above* the second.
+A model folded flat lies in one plane, z = 0, and "above" means on the +z side
+of the other face where the two overlap. "Face 9 is above face 27" is a fact about
 the paper that stays true however the orders are numbered, and a person can
 check it against a folded crane. `Origami.Stacking.stackingWhere` takes a list
 of relations and hands back every layer order in which all of them hold.
@@ -43,13 +44,13 @@ On the crane that is a long way. These numbers are from
 | 29 above 8 | 844 | 48 | 4 | 3 |
 | both | 892 | 0 | 0 | 1 |
 
-Faces 8 and 9 are two of the eight faces of the tail, and 27 and 29 are faces of
+Faces 8 and 9 are two of the eight faces at the tip of the tail, and 27 and 29 are faces of
 the body on either side of where the tail can be tucked. One relation settles 39 pairs that were
 open. Both settle all 87, so the answer comes from propagation alone and the
 search has nothing to do. A filter would have needed the eight guesses first.
 
-The one order left is the crane with its tail tucked: every tail face, 8 to
-15, above body faces 27 and 65 and below 29 and 66.
+The one order left is the crane with its tail tucked: each of the eight faces at
+the tip of the tail, 8 to 15, above body faces 27 and 65 and below 29 and 66.
 
 ## A relation can be wrong, and that is not the paper's fault
 
@@ -61,12 +62,14 @@ blame the model for the question.
 So when a solve with relations fails that way, the model is solved once more
 without them. If that fails too, the model is at fault and says so as it always
 did. If it succeeds, the relations are: the refusal is `RelationsContradict`,
-with the relations and the faces of the rule that broke.
+with the relations and the faces that show it. Two relations that say opposite
+things about one pair are caught before any solving and named as those two.
 
 It is fair to ask whether propagation always catches a set of relations no
 order satisfies, or whether some sets get past it and are only refused when the
 search comes up empty. The code handles both. On the fixtures here only the
-first was ever seen. On the crane, the kabuto and the 2×2 grid there are 5,050
+first was ever seen, in a trial made once with a scratch program that is not
+in the tree. On the crane, the kabuto and the 2×2 grid there are 5,050
 pairs of relations where each alone leaves some order and the two together
 leave none, and propagation refused every one. The same goes for the 11,161
 triples on the crane where any two leave an order and all three leave none.

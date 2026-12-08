@@ -1132,7 +1132,9 @@ semantics below leave open, and how the code settles them:
 
 - *Which relations `RelationsContradict` names.* Two relations that say opposite
   things about one pair are found before any solving, and it names those two
-  and that pair. Otherwise it names every relation given: the solver knows
+  and that pair. The model is still solved once before they are blamed, as
+  R-05-38 does for any other contradiction, so paper that cannot be stacked
+  keeps its own refusal. Otherwise it names every relation given: the solver knows
   which rule broke and not which relation broke it.
 - *A relation said twice* is the relation said once.
 - *The pairs the relations decide are in `stackingsForced`*, with whatever
@@ -1204,7 +1206,7 @@ moves, L11.)
 | R-05-40 on every `StackingSpec` fixture | pre-decided pairs alter propagation without them |
 | Crane: a relation fixing one open pair leaves fewer than today's 5 states ([`StackingSpec.hs:376`](../test/Senbazuru/Origami/StackingSpec.hs#L376), [`:387-388`](../test/Senbazuru/Origami/StackingSpec.hs#L387-L388)), returned as `Right` | the relations are ignored, or several survivors are refused here |
 | (f, g) with (g, f) gives `RelationsContradict` | reported as `Unstackable` |
-| Relations that survive propagation but leave a component with no state in the search give `RelationsContradict`. **No fixture was found at M4, and this row has no test.** Looked for by N17 with a scratch build that marked the search's refusal apart from propagation's: on the crane, the kabuto and the 2×2 grid, every pair of relations on open pairs that each leave a stacking and together leave none (5,050 of them), and every such triple on the crane whose pairs each leave one (11,161), was refused by propagation. The code path is the same `case` as propagation's refusal, which the rows above and below cover | reported as `Unstackable` |
+| Relations that survive propagation but leave a component with no state in the search give `RelationsContradict`. **No fixture was found at M4, and this row has no test.** Looked for by N17 with a scratch build that marked the search's refusal apart from propagation's (neither the program nor that build is in the tree): on the crane, the kabuto and the 2×2 grid, every pair of relations on open pairs that each leave a stacking and together leave none (5,050 of them), and every such triple on the crane whose pairs each leave one (11,161), was refused by propagation. The code path is the same `case` as propagation's refusal, which the rows above and below cover | reported as `Unstackable` |
 | Non-overlapping faces give `RelationNotOverlapping` | silently kept |
 | D11's crane relations, the pairs (9, 27) and (29, 8), leave exactly one stacking, and it is the tucked one: every tail face, 8 to 15, above faces 27 and 65 and below 29 and 66. (9, 27) alone leaves three, and so does (29, 8) alone. (27, 10), a pair every stacking contradicts, must give `RelationsContradict` and not `Unstackable` (R-05-38). Measured by filtering the solver's five states ([02 §7](02-language-semantics.md#7-stacking-relations)), and through `stackingWhere` by `StackingSpec` and [`crane-relations-through-where.ghci`](research/scripts/m4/crane-relations-through-where.ghci): all four hold. One relation leaves 48 of the crane's 87 open pairs and four guesses; both leave none of either, so with both the answer comes from propagation alone. (27, 10) gives `RelationsContradict [(27, 10)] [15, 65]` | the relations are ignored or read from the wrong side; the tuck is asserted as "index 2" |
 
