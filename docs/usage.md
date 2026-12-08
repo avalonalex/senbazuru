@@ -20,10 +20,15 @@ your `PATH` rather than downloading its own. If you would rather Stack managed
 the compiler, delete that line.
 
 CI runs the full suite with four workers for explicitly independent material
-specs. To use the same settings locally:
+specs, split between two jobs: the tests of ten seconds or more, which sit in
+a group named `slow`, run in a job of their own, so that the job every push
+waits on is quicker. `stack test` and `make check` run both halves at once. To
+use CI's settings locally:
 
 ```bash
 stack test --test-arguments="--jobs=4 --print-slow-items=20 +RTS -N4 -RTS"
+make test-fast   # the same, with --skip /slow/: CI's "build and test" job
+make test-slow   # the same, with --match /slow/: CI's "slow tests" job
 ```
 
 `--jobs` limits simultaneous parallelizable examples; `-N4` lets the Haskell

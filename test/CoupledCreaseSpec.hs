@@ -19,9 +19,12 @@ import Senbazuru.Geometry.VectorSpace
 import Senbazuru.Origami.Contact
 import Senbazuru.Origami.Surface
 import Test.Hspec
+import Test.Slow (slow)
 
+-- Under 'slow', so in CI's slow job: this file holds a test of ten seconds
+-- or more ("Test.Slow").
 spec :: Spec
-spec = describe "both crease panels bending" $ do
+spec = slow $ describe "both crease panels bending" $ do
   it "releases both interiors and shares only the real crease vertices" $
     forM_ [1, 2] $ \n -> do
       f <- right (coupledCrease n BothTouching)

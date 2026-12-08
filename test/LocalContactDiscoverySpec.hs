@@ -18,10 +18,13 @@ import Senbazuru.Origami.Contact
 import Senbazuru.Origami.Surface
 import SurfaceContact qualified as Contact
 import Test.Hspec
+import Test.Slow (slow)
 
+-- Under 'slow', so in CI's slow job: this file holds a test of ten seconds
+-- or more ("Test.Slow").
 spec :: Spec
 -- Each example owns its solver state; any shared fixture is immutable.
-spec = parallel $ describe "local contact discovery in bending paper" $ do
+spec = slow $ parallel $ describe "local contact discovery in bending paper" $ do
   forM_ [8] $ \count ->
     it ("discovers and corrects the curled strip with " ++ show count ++ " spans") $ do
       fixture <- right (curledPanelAt count (356 / fromIntegral count))

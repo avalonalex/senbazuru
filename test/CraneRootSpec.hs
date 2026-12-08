@@ -24,11 +24,14 @@ import Senbazuru.Geometry.V3 (V3 (..))
 import Senbazuru.Origami.Contact
 import Senbazuru.Origami.Surface
 import Test.Hspec
+import Test.Slow (slow)
 import WingBending (finalMesh)
 
+-- Under 'slow', so in CI's slow job: a test here reached ten seconds in four
+-- of five timed runs ("Test.Slow").
 spec :: Spec
 -- Each example owns its solver state; any shared fixture is immutable.
-spec = parallel $ beforeAll load $ describe "the crane wing-to-body transition" $ do
+spec = slow $ parallel $ beforeAll load $ describe "the crane wing-to-body transition" $ do
   it "changes holds and root preferences without changing the sheet or tip grip" $ \source -> do
     held <- right (craneRoot source 3 HeldRoot)
     let baseline = rootSpread held

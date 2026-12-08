@@ -528,6 +528,7 @@ test-suite senbazuru-test
     Test.SequenceExamples
     Test.SequenceGen
     Test.SequenceHelpers
+    Test.Slow
 
   build-tool-depends: hspec-discover:hspec-discover
   build-depends:

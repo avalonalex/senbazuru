@@ -7,10 +7,13 @@ import FoldRelaxation
 import Senbazuru.Geometry.V3 (V3 (..))
 import Senbazuru.Geometry.VectorSpace
 import Test.Hspec
+import Test.Slow (slow)
 
+-- Under 'slow', so in CI's slow job: this file holds a test of ten seconds
+-- or more ("Test.Slow").
 spec :: Spec
 -- Each example owns its solver state; any shared fixture is immutable.
-spec = parallel $ describe "fold-length relaxation" $ do
+spec = slow $ parallel $ describe "fold-length relaxation" $ do
   it "leaves an isometric single fold unchanged without doing an iteration" $ do
     let mesh = sharpMesh 4 Single
     relaxLengths defaultSettings mesh `shouldBe` Right (Relaxation [Checkpoint 0 mesh (maxLengthError mesh)] True Nothing)

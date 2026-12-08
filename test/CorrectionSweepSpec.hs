@@ -21,10 +21,13 @@ import SurfaceContact qualified as Contact
 import Test.Hspec hiding (before)
 import Test.Hspec.QuickCheck (prop)
 import Test.QuickCheck (choose, forAll)
+import Test.Slow (slow)
 
+-- Under 'slow', so in CI's slow job: this file holds a test of ten seconds
+-- or more ("Test.Slow").
 spec :: Spec
 -- Each example owns its solver state; any shared fixture is immutable.
-spec = parallel $ describe "numerical correction sweep" $ do
+spec = slow $ parallel $ describe "numerical correction sweep" $ do
   it "catches the shortcut through a connected square with length-preserving endpoints" $ do
     let (initial, finish) = crossingCorrection
     forM_ [initial, finish] $ \mesh -> do

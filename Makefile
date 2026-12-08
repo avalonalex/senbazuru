@@ -4,7 +4,7 @@
 
 HS_FILES := $(shell find src app test study -name '*.hs')
 
-.PHONY: build repl install test fmt fmt-check lint study-js-check check examples clean
+.PHONY: build repl install test test-fast test-slow fmt fmt-check lint study-js-check check examples clean
 
 build:
 	stack build
@@ -19,8 +19,19 @@ repl:
 install:
 	stack install
 
+# Every example, the slow ones included: what CI's two test jobs run between
+# them.
 test:
 	stack test
+
+# The two halves CI runs as separate jobs, with CI's own arguments. A group
+# named "slow" holds the examples too slow for the job every push waits on
+# (test/Test/Slow.hs); test-fast leaves those out and test-slow runs only them.
+test-fast:
+	stack test --test-arguments="--skip /slow/ --fail-on=empty --jobs=4 --print-slow-items=20 +RTS -N4 -RTS"
+
+test-slow:
+	stack test --test-arguments="--match /slow/ --fail-on=empty --jobs=4 --print-slow-items=20 +RTS -N4 -RTS"
 
 # Rewrite sources in place. Formatting is not up for debate; run this.
 fmt:
@@ -39,7 +50,8 @@ study-js-check:
 	node study/fold-material/check-paper-lighting.mjs
 	node study/fold-material/check-paper-screen.mjs
 
-# What CI should run.
+# What CI runs: its four jobs between them. `test` is one run of every example
+# where CI splits them in two, so nothing CI checks is left out here.
 check: fmt-check lint study-js-check test
 
 # Re-render every example into build/, for eyeballing changes to the renderer.
