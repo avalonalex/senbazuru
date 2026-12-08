@@ -43,8 +43,10 @@ owner**; N10 and N11 have N5 and N8 and wait only on it. In the runner lane N15
 needs Q1 asked, and N13 needs Q3; N16 waits on N10 and N12. N7 and N4 are
 unblocked: N7 needs only N6, and only N26 needs N4. N9 is unblocked by N8. N17
 is unblocked by N0, and tests against the relations N0 wrote. N20 and N21
-are built, so N24 now waits only on N19; **the owner lists `slow tests` in
-`main`'s required checks**, which no pull request can do. One at a time in
+are built, so N24 now waits only on N19, and the owner has listed `slow tests`
+in `main`'s required checks (2026-12-07), so a pull request opened before
+[#718](https://github.com/avalonalex/senbazuru/pull/718) merged has to take
+`main` in before that check can report. One at a time in
 `Origami/ThroughLayers.hs`, where N4 and N9 both edit, and in
 `Sequence/Run.hs`, where N15, N16, N19, N22 and N26 do.
 
@@ -197,8 +199,8 @@ two of these are ready at once, they merge in the order given, as M3's
 - **Four questions for the owner**, [below](#questions-for-the-owner-asked-at-their-own-slice).
   Q2 is the one to ask early: it can be measured once N5 and N8 have merged, and
   N10, N11, N12 and N16 all wait on it.
-- **Branch protection.** N21 added the slow job, and only the owner can list it
-  as a required check on `main`. Its check name is `slow tests`.
+- **Branch protection.** N21 added the slow job, `slow tests`, and the owner
+  listed it as a required check on `main` on 2026-12-07. Done.
 
 ### What waits on M4
 
