@@ -20,9 +20,10 @@
 -- __The second fold is the point.__ It creases both layers of the folded
 -- half, which no run could do before the runner creased folded paper. On the
 -- layer lying top side down the crease is written with the other letter from
--- the one the reader sees folded, so state 2's four creases read M, M, V, M:
--- one valley, as the author wrote, on the layer that stays, and a mountain on
--- the layer step 1 turned over.
+-- the one the reader sees folded. So state 2's four creases read M, M, V, M.
+-- Two of the mountains are step 1's crease, which step 2 cut in two at the
+-- centre. The other two letters are step 2's: the valley the author wrote, on
+-- the layer that stays, and a mountain on the layer step 1 turned over.
 --
 -- __The rules are tested too.__ A rule that never fails holds nothing, so
 -- each has a written state changed by hand that it, and only it where that is
@@ -71,8 +72,8 @@ spec = describe "test 2: the quarter fold from a plain square" . beforeAll build
   -- T4 asks about the fixture vertices no written vertex stands on. Were
   -- there none it would hold of anything, so this says how many it asked
   -- about: the four midpoints and the centre on the bare sheet, three of them
-  -- once the first crease has two, and none at the end. Red if the first
-  -- crease were written without its two ends, or drawn a step early.
+  -- once the first crease has two, and none at the end. Red if a crease
+  -- were drawn a step early: test 1's states, below, leave T4 nothing.
   it "has 5, 3 and 0 fixture vertices that T4 must place" $ \t ->
     [length (unmatched (tHair t) theirs ours) | (theirs, ours) <- zip (tFixture t) (tStates t)] `shouldBe` [5, 3, 0]
 
@@ -108,8 +109,8 @@ spec = describe "test 2: the quarter fold from a plain square" . beforeAll build
   -- the fixture's with its sign changed, and so is each letter there. The
   -- paper lands on the same square of the page either way, which is why T3
   -- holds: it reads coordinates, and the two models differ only in which
-  -- layer is nearer. Red, with the item above, if the rules stopped reading
-  -- angles, or the run stopped reading the sense.
+  -- layer is nearer. Red, with the item on state 2's creases, if the rules
+  -- stopped reading angles, or the run stopped reading the sense.
   it "refuses the same run with its second fold written behind, by T1 and T5" $ \t -> do
     let changed = T.replace "fold in front edge north" "fold behind edge north" (tSource t)
     changed `shouldNotBe` tSource t
@@ -122,7 +123,7 @@ spec = describe "test 2: the quarter fold from a plain square" . beforeAll build
   -- a step early; the counts in the first item do, and T4 has nothing to
   -- place. Red if a rule were tightened to refuse a flat crease drawn early,
   -- which would be worth doing and is then 09 §2.3's to say first.
-  it "passes test 1's written states too, which differ from these only in their counts" $ \t -> do
+  it "passes test 1's written states too, which the rules tell from these only by their counts" $ \t -> do
     theirs <- right (checkSequence quarterFold >>= runSequence defaultRunSettings (tSheets t) . elaborate >>= writeSequence noFileHeader)
     ours <- mapM writtenState (otherFrames theirs)
     zipWith (rules t) (tFixture t) ours `shouldBe` [[], [], []]
@@ -199,6 +200,13 @@ spec = describe "test 2: the quarter fold from a plain square" . beforeAll build
     it "a mountain lettered as a valley (T5)" $ \t -> do
       (theirs, ours) <- stateAt t 1
       rules t theirs ours {sLetters = [if l == Mountain then Valley else l | l <- sLetters ours]} `shouldBe` [T5]
+
+    -- A face of two corners places nothing: its place is not a number,
+    -- which compares false with everything, so a rule asking "further than
+    -- the tolerance" would pass it.
+    it "a face of no area over a vertex it has to place (T4)" $ \t -> do
+      (theirs, ours) <- stateAt t 1
+      rules t theirs ours {sFaces = sFaces ours <> [[1, 2]]} `shouldBe` [T4]
 
     -- A border the run did not write passes T2, which reads written edges,
     -- so T1 has to ask for it: a fixture edge may be inside no written edge
@@ -291,7 +299,7 @@ broken hair theirs ours = sort (t1 <> t2 <> t3 <> t4 <> t5)
       [ (T2, "written edge " <> show j <> " is covered for " <> show covered <> " of " <> show (len whole))
         | (j, whole, _) <- writtenEdges,
           let covered = sum [len piece | (_, piece, _) <- fixtureEdges, inside piece whole],
-          abs (covered - len whole) > hair
+          not (within (abs (covered - len whole)))
       ]
     -- T3: each written vertex is one fixture vertex's paper, where the
     -- fixture has it.
@@ -303,12 +311,13 @@ broken hair theirs ours = sort (t1 <> t2 <> t3 <> t4 <> t5)
       ]
     -- T4: every other fixture vertex is where the written faces holding its
     -- paper put it. A point on a written edge is in the faces either side,
-    -- and each must agree.
+    -- and each must agree. Asked as "not within", here and in T2, so that a
+    -- place that is not a number, which a face of no area gives, fails.
     t4 =
       [ (T4, "fixture vertex " <> show u <> " is placed at " <> show places)
         | (u, n, q) <- unmatched hair theirs ours,
           let places = [place face n | face <- sFaces ours, distanceOutside (map (sMaterial ours !!) face) n <= hair],
-          null places || any (\p -> gap3 p q > hair) places
+          null places || not (all (within . gap3 q) places)
       ]
     -- A face is rigid, so three of its corners place every point of it: the
     -- point is the first corner plus s of the way to the second and t of the
@@ -356,6 +365,8 @@ broken hair theirs ours = sort (t1 <> t2 <> t3 <> t4 <> t5)
       | angle > 0 = Valley
       | otherwise = Flat
     len (a, b) = gap2 a b
+    -- False of a distance that is not a number, which is the point: see T4.
+    within gap = gap <= hair
 
 -- | The fixture's vertices that no written vertex stands on, each with its
 -- material coordinate and the fixture's position for it.
