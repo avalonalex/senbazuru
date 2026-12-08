@@ -224,8 +224,9 @@ spec = describe "writing a run as a sequence file" $ do
       [recordStep record | record <- runRecords run, not (null (recordNewCreases record))] `shouldBe` [1, 2]
 
   -- PRD 09 §2.3's test 2 is test 1 run from sheet square, with the same
-  -- anchor and steps. Its second step creases folded paper, which waits for
-  -- M4; its first runs now. The midline cuts the south and north edges and
+  -- anchor and steps. The whole of it, with its second step, which creases
+  -- folded paper, is "Senbazuru.Sequence.QuarterFoldSquareSpec"; this is its
+  -- first step alone. The midline cuts the south and north edges and
   -- halves the square: 6 vertices and 7 edges, as 09 worked out on
   -- hand-built frames, and 2 faces; 09 now cites this test for all three.
   -- Turns red if a state were written from the paper as its step found it,

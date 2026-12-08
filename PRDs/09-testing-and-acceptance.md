@@ -263,10 +263,12 @@ Under [D6](decisions.md#d6-crease-graphs-grow-between-frames) a crease graph gro
 between frames, so a crease first appears in the frame of the move that makes it, and the
 run writes coarser crease graphs than the fixture's: 4 vertices, 4 edges, 1 face;
 then 6, 7, 2; then 9, 12, 4. The vertex and edge counts come from hand-built frames
-(§11 command 4), which print no faces. States 0 and 1 are runner output, faces
-included: `WriteSpec`'s test "writes test 2's state 1 as 09 §2.3 counts it" runs
-step 1 alone and gets 4, 4, 1 and 6, 7, 2. State 2's counts stay **UNVERIFIED** as
-runner output until M4, since its step creases folded paper. The ids differ from the
+(§11 command 4), which print no faces. All three are runner output, faces
+included. `WriteSpec`'s test "writes test 2's state 1 as 09 §2.3 counts it" runs
+step 1 alone and gets 4, 4, 1 and 6, 7, 2. State 2's step creases folded paper,
+which a run could not do before M4's gate; `QuarterFoldSquareSpec` runs the whole
+source, `test/fixtures/quarter-fold-square.foldseq`, and gets 9, 12, 4 for it, as
+predicted ([C181](decisions.md#changes-since-draft-v2)). The ids differ from the
 fixture's too: the runner's state 1 numbers (½, 1) as vertex 4 and (½, 0) as vertex
 5, where the fixture's vertex 4 is (½, 0) and 5 is (1, ½). Between the run's own
 states the ids carry over, by D6's prefix rule: each state's vertices are the first
@@ -292,6 +294,25 @@ adopts ([C48](decisions.md#changes-since-draft-v2)):
 only the top layer in state 2 fails T1 alone, and adding the diagonal precrease to
 state 1 fails T2 alone.
 
+`QuarterFoldSquareSpec` holds the runner's three states to all five rules, and
+makes each red-when case by changing a written state by hand
+([C181](decisions.md#changes-since-draft-v2)). Three things it found that the
+table does not say:
+
+- **Creasing one layer fails T4 as well as T1.** Command 4 checks T1 and T2 only.
+  With positions too, the fixture's vertex at (0, ½) is placed by a written face
+  that is said to be one flat piece and is folded, so T4 fails with T1.
+- **T1 as written lets a border go missing.** "Inside none and has angle 0" is
+  true of a border the run did not write, and T2 reads written edges only. The
+  spec reads T1's parenthesis, "a crease not yet made", as part of the rule: a
+  fixture edge may be inside no written edge only if it is a crease.
+- **T1 to T5 do not see a crease drawn flat before its step.** Test 1's written
+  states, which have all four creases from state 0 and letter the flat ones `F`,
+  pass all five. T1's first red-when, "a crease drawn before its step", is red
+  only when the crease is drawn with its later angle. The counts above, 4, 4, 1
+  then 6, 7, 2 then 9, 12, 4, are what tell a crease made at its step from one
+  drawn early, and the spec pins them.
+
 **Why not draft v2's clauses.** Draft v2 said "every written edge inside exactly
 one fixture edge's material segment" and "every unmatched fixture vertex lies on
 a written edge's segment". Both are false on correct frames. On state 0 the
@@ -301,7 +322,9 @@ written boundary (0, 0)–(1, 0) spans fixture edges 0 and 1; on state 1,
 v2's edge clause false on states 0 and 1, its vertex clause false on state 0, and
 T1–T2 true on all three.
 
-**When it lands.** Test 2 and its new reviewed golden land in M4, after M3 has
+**When it lands.** Test 2's source and rules landed with N23 of the
+[M4 plan](m4-plan.md) ([C181](decisions.md#changes-since-draft-v2)); its page
+golden is N25, M4's last. As first written: test 2 and its new reviewed golden land in M4, after M3 has
 merged: the later of the two ([D16](decisions.md#d16-testing-and-acceptance),
 [decisions §8](decisions.md#8-milestones),
 [C49](decisions.md#changes-since-draft-v2)). From a bare square, step 2 creases
