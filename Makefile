@@ -28,10 +28,10 @@ test:
 # named "slow" holds the examples too slow for the job every push waits on
 # (test/Test/Slow.hs); test-fast leaves those out and test-slow runs only them.
 test-fast:
-	stack test --test-arguments="--skip /slow/ --jobs=4 --print-slow-items=20 +RTS -N4 -RTS"
+	stack test --test-arguments="--skip /slow/ --fail-on=empty --jobs=4 --print-slow-items=20 +RTS -N4 -RTS"
 
 test-slow:
-	stack test --test-arguments="--match /slow/ --jobs=4 --print-slow-items=20 +RTS -N4 -RTS"
+	stack test --test-arguments="--match /slow/ --fail-on=empty --jobs=4 --print-slow-items=20 +RTS -N4 -RTS"
 
 # Rewrite sources in place. Formatting is not up for debate; run this.
 fmt:

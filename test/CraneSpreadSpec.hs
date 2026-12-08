@@ -27,7 +27,7 @@ import Test.Slow (slow)
 import WingBending (finalMesh)
 
 -- Under 'slow', so in CI's slow job: a test here reached ten seconds in two
--- of five timed runs, and it settles a crane fixture ("Test.Slow").
+-- of five timed runs ("Test.Slow").
 spec :: Spec
 -- Each example owns its solver state; any shared fixture is immutable.
 spec = slow $ parallel $ beforeAll load $ describe "spreading the connected crane wing" $ do

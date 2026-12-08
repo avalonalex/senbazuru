@@ -585,13 +585,13 @@ with an uncommitted `beforeAll` action writing to stderr under a zero-match run.
    before merge. It lands after #547's PR, because `--skip /slow/` still runs
    `runIO` ([C99](decisions.md#changes-since-draft-v2)).
    **As built, at N21 of the [M4 plan](m4-plan.md)**
-   ([C174](decisions.md#changes-since-draft-v2)): on `90991f4` it is ten files,
-   not twenty, because the suite's solves are quicker than they were on
-   `c17d317`. Eight held a test of 10 s or more in each of five runs:
+   ([C175](decisions.md#changes-since-draft-v2)): on `90991f4` it is ten files,
+   not twenty; the suite is quicker than it was on `c17d317`, and why was not
+   traced. Eight held a test of 10 s or more in each of five runs:
    `FoldRelaxationSpec`, `WingBendingSpec`, `LocalContactDiscoverySpec`,
    `CoupledCreaseSpec`, `CorrectionSweepSpec`, `UnequalCreaseSpec`,
    `WingLayersSpec` and `CheckedBirdSpec`. `CraneRootSpec` and
-   `CraneSpreadSpec` did in four runs and in two, and settle crane fixtures.
+   `CraneSpreadSpec` did in four runs and in two, and went on that margin.
    Each file's `spec` is wrapped in `Test.Slow.slow`, the one place the group's
    name is spelled. Three of the four goldens went with them;
    `checked-crane.svg` stays in the default job, since `CraneWingSpec` no

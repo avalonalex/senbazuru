@@ -4,9 +4,11 @@
 --
 -- CI runs the suite as two jobs. The one every push waits on, @build and
 -- test@, passes hspec @--skip \/slow\/@; the other, @slow tests@, passes
--- @--match \/slow\/@ and runs beside it. Both are required before a merge
--- (owner decision 12 of @PRDs\/decisions.md@), so nothing is tested less: the
--- slow tests only stop holding up the quick ones. @stack test@ with no
+-- @--match \/slow\/@ and runs beside it. Owner decision 12 of
+-- @PRDs\/decisions.md@ makes both required before a merge, so nothing is
+-- tested less: the slow tests only stop holding up the quick ones. (Required
+-- means listed by name in @main@'s branch protection, which only the owner
+-- can do.) @stack test@ with no
 -- arguments, and so @make check@, still runs every example.
 --
 -- == Why this is a module, when it is one line

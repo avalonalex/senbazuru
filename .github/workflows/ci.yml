@@ -75,7 +75,7 @@ jobs:
       # goes in one); the slow job below runs the rest, so the two between them
       # run each example once. Only explicitly parallel specs use workers; cap
       # them rather than using every CPU on larger hosts.
-      - run: stack test --test-arguments="--skip /slow/ --jobs=4 --print-slow-items=20 +RTS -N4 -RTS"
+      - run: stack test --test-arguments="--skip /slow/ --fail-on=empty --jobs=4 --print-slow-items=20 +RTS -N4 -RTS"
       - run: node study/fold-material/check-illustration-metrics.mjs
       - run: node study/fold-material/check-paper-lighting.mjs
       - run: node study/fold-material/check-paper-screen.mjs
@@ -115,9 +115,10 @@ jobs:
           restore-keys: ${{ runner.os }}-stack-
 
       - run: stack build --test --no-run-tests
-      # Only the examples under a group named "slow". The same workers as the
-      # job above: the specs marked `parallel` are nearly all here.
-      - run: stack test --test-arguments="--match /slow/ --jobs=4 --print-slow-items=20 +RTS -N4 -RTS"
+      # Only the examples under a group named "slow". --fail-on=empty fails the
+      # job if the pattern ever selects nothing, where hspec would pass with no
+      # example run. The same workers as the job above.
+      - run: stack test --test-arguments="--match /slow/ --fail-on=empty --jobs=4 --print-slow-items=20 +RTS -N4 -RTS"
 
   format:
     name: ormolu
