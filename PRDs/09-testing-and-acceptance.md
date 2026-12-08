@@ -584,10 +584,23 @@ with an uncommitted `beforeAll` action writing to stderr under a zero-match run.
    `bent-strip.svg`, move with them, and the required slow job still checks them
    before merge. It lands after #547's PR, because `--skip /slow/` still runs
    `runIO` ([C99](decisions.md#changes-since-draft-v2)).
+   **As built, at N21 of the [M4 plan](m4-plan.md)**
+   ([C174](decisions.md#changes-since-draft-v2)): on `90991f4` it is ten files,
+   not twenty, because the suite's solves are quicker than they were on
+   `c17d317`. Eight held a test of 10 s or more in each of five runs:
+   `FoldRelaxationSpec`, `WingBendingSpec`, `LocalContactDiscoverySpec`,
+   `CoupledCreaseSpec`, `CorrectionSweepSpec`, `UnequalCreaseSpec`,
+   `WingLayersSpec` and `CheckedBirdSpec`. `CraneRootSpec` and
+   `CraneSpreadSpec` did in four runs and in two, and settle crane fixtures.
+   Each file's `spec` is wrapped in `Test.Slow.slow`, the one place the group's
+   name is spelled. Three of the four goldens went with them;
+   `checked-crane.svg` stays in the default job, since `CraneWingSpec` no
+   longer holds a slow test. No golden file moved on disk. The job is named
+   `slow tests`, and both test jobs have `timeout-minutes: 45`.
 
 | Default job | Slow job |
 | --- | --- |
-| M1 syntax tests and §5; §2; §3; blintz and helmet equivalence; 05's unit tests on the quarter, blintz and bird fixtures; 06's goldens but the four item 5 moves; settles ≤ 392 triangles, never a crane fixture | crane-wing sequence and equivalence; [D11](decisions.md#d11-stacking-choices-are-relations)'s crane relations; bird route equivalence; collapse on the crane; M6's crane solve; line drawing on 4,312 triangles; the slow study spec files (item 5) |
+| M1 syntax tests and §5; §2; §3; blintz and helmet equivalence; 05's unit tests on the quarter, blintz and bird fixtures; 06's goldens but the three item 5 moved; settles ≤ 392 triangles, never a crane fixture | crane-wing sequence and equivalence; [D11](decisions.md#d11-stacking-choices-are-relations)'s crane relations; bird route equivalence; collapse on the crane; M6's crane solve; line drawing on 4,312 triangles; the slow study spec files (item 5) |
 
 **The slow job changes a recorded sentence.** It is a fourth check beside
 today's `test`, `format` and `lint`

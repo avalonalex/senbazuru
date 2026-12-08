@@ -32,9 +32,12 @@ import StudyCase
 import Test.Golden (goldenText)
 import Test.Hspec
 import Test.QuickCheck
+import Test.Slow (slow)
 
+-- Under 'slow', so in CI's slow job: this file holds a test of ten seconds
+-- or more ("Test.Slow").
 spec :: Spec
-spec = beforeAll load $ describe "continuously checked complete bird base" $ do
+spec = slow $ beforeAll load $ describe "continuously checked complete bird base" $ do
   it "checks all 120 pairs and 28 material edges in each of the four stages" $ \Fixture {..} -> do
     map fst (birdChecks bird) `shouldBe` [SquareCollapse, FrontPetal, BackPetal, PressPetals]
     map snd (birdChecks bird) `shouldBe` [PetalCertificate 1 120 32 28, PetalCertificate 1 120 71 28, PetalCertificate 1 120 48 28, PetalCertificate 1 120 92 28]

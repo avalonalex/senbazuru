@@ -83,6 +83,8 @@ stack ghci senbazuru:lib    # REPL with the library loaded
 make fmt                    # ormolu, in place
 make lint                   # hlint
 make check                  # fmt-check + lint + test, i.e. what CI runs
+make test-fast              # the tests CI's `build and test` job runs
+make test-slow              # the tests CI's `slow tests` job runs
 ```
 
 The toolchain is Stack with snapshot `lts-22.44` (GHC 9.6.7), and `stack.yaml`
@@ -299,6 +301,15 @@ Three kinds, used for different things:
 - **Golden tests** (`Senbazuru.Render.SvgSpec`, `GltfSpec`) for whole-document
   output.
 
+**Slow tests run in their own CI job.** A group named `slow`, made only by
+`Test.Slow.slow`, holds the examples too slow for the job every push waits on:
+a spec file with a test of 10 s or more goes under it whole, and so does any
+crane-sized fixture. CI's `build and test` job runs `--skip /slow/` and its
+`slow tests` job `--match /slow/`, so each example runs in exactly one of them;
+`stack test` and `make check` run both halves. A slow fixture has to be built
+in `beforeAll`, never `runIO`, which runs even when every example under it is
+skipped. Header of `Test.Slow`.
+
 To update a golden file after an intentional change: run `stack test`, read the
 diff it prints, and if the new output is right, `mv test/golden/X.actual.svg
 test/golden/X.svg`. **Never accept a golden diff you have not read.** A `.glb`
@@ -414,10 +425,11 @@ editing; preserve changes you did not make. At handoff, report the branch,
 issue or PR, changes made, checks run and their results, and remaining work.
 Record lasting decisions in the repository so the next tool can find them.
 
-`main` is protected. Changes reach it through pull requests, and all three CI
-checks must be green before merge. Do not push to `main` directly. A pull
-request that changes only `PRDs/` skips all three, which counts as green:
-nothing they check reads that directory.
+`main` is protected. Changes reach it through pull requests, and all four CI
+checks must be green before merge: `build and test`, `slow tests`, `ormolu` and
+`hlint`. Do not push to `main` directly. A pull request that changes only
+`PRDs/` skips all four, which counts as green: nothing they check reads that
+directory.
 
 ```bash
 git switch -c feat/fold-arrows     # feat/ fix/ docs/ chore/ test/

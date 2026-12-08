@@ -22,12 +22,15 @@ import Senbazuru.Origami.Contact
 import Senbazuru.Origami.Surface
 import Test.Golden (goldenText)
 import Test.Hspec
+import Test.Slow (slow)
 import UncreasedSurface
 import WingBending
 import WingBendingGallery (wingFigure)
 
+-- Under 'slow', so in CI's slow job: this file holds a test of ten seconds
+-- or more ("Test.Slow").
 spec :: Spec
-spec = describe "controlled wing bending" $ do
+spec = slow $ describe "controlled wing bending" $ do
   it "refuses missing and nonfinite held-point targets" $ do
     piece <- right (wingPiece 8 0)
     forM_ [(-1, V3 0 0 0), (99, V3 0 0 0), (0, V3 (0 / 0) 0 0), (0, V3 0 (1 / 0) 0)] $ \(i, target) ->

@@ -19,12 +19,15 @@ import Senbazuru.Origami.Surface
 import SparseSolve (LinearReport (..))
 import SurfaceContact qualified as Contact
 import Test.Hspec
+import Test.Slow (slow)
 import WingBending (finalMesh)
 import WingLayers
 
+-- Under 'slow', so in CI's slow job: this file holds a test of ten seconds
+-- or more ("Test.Slow").
 spec :: Spec
 -- Each example owns its solver state; any shared fixture is immutable.
-spec = parallel $ describe "two held touching layers" $ do
+spec = slow $ parallel $ describe "two held touching layers" $ do
   forM_ [8, 16] $ \n -> it ("shares only the real root crease at " ++ show n ++ " divisions") $ do
     fixture <- right (wingLayers n 0)
     let mesh = layersMesh fixture

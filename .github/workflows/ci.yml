@@ -11,7 +11,7 @@ jobs:
   # Whether a pull request touches anything outside PRDs/. Nothing the build,
   # the tests, ormolu or hlint read lives there, and a pull request that
   # touches PRDs/ normally touches nothing else (PRDs/README.md), so such a
-  # pull request skips the three jobs below. A push to main always runs them.
+  # pull request skips the four jobs below. A push to main always runs them.
   changes:
     name: changes
     runs-on: ubuntu-latest
@@ -48,6 +48,9 @@ jobs:
     # says nothing, this one runs.
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
+    # A job's timeout is the only limit CI puts on time. GitHub's own is six
+    # hours; this job takes a few minutes with a warm cache.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
 
@@ -68,12 +71,53 @@ jobs:
           restore-keys: ${{ runner.os }}-stack-
 
       - run: stack build --test --no-run-tests
-      # Only explicitly parallel specs use workers. Keep all examples and the cold
-      # project build; cap workers rather than using every CPU on larger hosts.
-      - run: stack test --test-arguments="--jobs=4 --print-slow-items=20 +RTS -N4 -RTS"
+      # Every example outside a group named "slow" (test/Test/Slow.hs says what
+      # goes in one); the slow job below runs the rest, so the two between them
+      # run each example once. Only explicitly parallel specs use workers; cap
+      # them rather than using every CPU on larger hosts.
+      - run: stack test --test-arguments="--skip /slow/ --jobs=4 --print-slow-items=20 +RTS -N4 -RTS"
       - run: node study/fold-material/check-illustration-metrics.mjs
       - run: node study/fold-material/check-paper-lighting.mjs
       - run: node study/fold-material/check-paper-screen.mjs
+
+  # The examples the job above leaves out: the spec files holding a test of ten
+  # seconds or more, and crane-sized fixtures (test/Test/Slow.hs). It runs
+  # beside that job, not after it, so it builds the project again; what it buys
+  # is that the job above no longer waits on these. Its name is what main's
+  # branch protection lists, so renaming it un-requires it.
+  slow:
+    name: slow tests
+    needs: changes
+    # A job skipped here counts as passing its required check, so it is
+    # skipped only when the changes job says "false"; if that job fails or
+    # says nothing, this one runs.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
+    # As for the job above.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      # Provides the GHC that stack.yaml's `system-ghc: true` expects. Keep the
+      # version in step with the snapshot in stack.yaml (lts-22.44 => 9.6.7).
+      - uses: haskell-actions/setup@v2
+        with:
+          ghc-version: '9.6.7'
+          enable-stack: true
+          stack-version: 'latest'
+
+      # Building aeson from source on every run takes minutes; the snapshot only
+      # changes when stack.yaml does, so key the cache on it.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.stack
+          key: ${{ runner.os }}-stack-${{ hashFiles('stack.yaml', 'senbazuru.cabal') }}
+          restore-keys: ${{ runner.os }}-stack-
+
+      - run: stack build --test --no-run-tests
+      # Only the examples under a group named "slow". The same workers as the
+      # job above: the specs marked `parallel` are nearly all here.
+      - run: stack test --test-arguments="--match /slow/ --jobs=4 --print-slow-items=20 +RTS -N4 -RTS"
 
   format:
     name: ormolu

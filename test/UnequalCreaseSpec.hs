@@ -20,11 +20,14 @@ import Senbazuru.Geometry.V3 (V3 (..))
 import Senbazuru.Origami.Contact
 import Senbazuru.Origami.Surface
 import Test.Hspec
+import Test.Slow (slow)
 import UnequalCrease
 
+-- Under 'slow', so in CI's slow job: this file holds a test of ten seconds
+-- or more ("Test.Slow").
 spec :: Spec
 -- Each example owns its solver state; any shared fixture is immutable.
-spec = parallel $ describe "unequal controls beside one closed crease" $ do
+spec = slow $ parallel $ describe "unequal controls beside one closed crease" $ do
   it "holds the crease-adjacent strip and outer edge on both resolutions" $
     forM_ [(n, c) | n <- [1, 2], c <- [MatchedHolds, OpenUpperGrip, UpperCurl, CurlWithoutContact]] $ \(n, c) -> do
       f <- right (unequalCrease n c)
