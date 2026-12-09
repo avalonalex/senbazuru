@@ -852,6 +852,21 @@ it absent. Nothing else differs, and the first acceptance row below is read
 with that exception: the owner chose to keep the refold over writing onto the
 pattern handed in ([owner decision 80](decisions.md#9-owner-decisions)).
 
+**Several requests are built** ([C187](decisions.md#changes-since-draft-v2), N4 of the
+[M4 plan](m4-plan.md)), as a function beside the one above:
+`creaseLinesThrough :: NewCreaseAngle -> NonEmpty Request -> Folded -> Either ThroughError CreasedLines`.
+A `Request` is one line with its faces and its kind, and `CreasedLines`
+holds the pattern and one list of shares per request, which is R-05-28's
+regrouping. `creaseLayersThrough` is this with one request. R-05-30 holds as
+written for a refusal that belongs to one request. A refusal of the whole
+call is bare however many requests there are: `NotTheWorkingFold`, the model
+not lying flat, and `CannotCrease`, which comes from drawing every share at
+once. The sentence is "of the lines creased together, line 2 was refused: "
+and then the refusal's own, in place of the table's "line 2 of this batch".
+The fourth acceptance row is read through `shareEdges`: drawn in turn on the
+sheet, two crossing requests give the same pattern, and only the edges
+reported for the first differ.
+
 **Rejected.** Refusing a selected face the line misses: `creaseThroughLayers`
 would then have to precompute crossed faces, duplicating `shareFor`; L11
 guarantees crossing and its tests check it. One line per call: against the batch

@@ -1250,6 +1250,7 @@ refusalKindOf =
       NotTheWorkingFold {} -> Nothing
       LayerNotInThisFold {} -> Nothing
       NoLayersChosen -> Nothing
+      RequestRefused _ err -> throughKind err
       CreasedNotAtRest {} -> Nothing
       ChildOutsideParents {} -> Nothing
       ParentsUnordered {} -> Nothing

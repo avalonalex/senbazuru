@@ -1,13 +1,13 @@
 -- |
 -- Tests for creasing only chosen layers of a folded model:
--- 'creaseLayersThrough'.
+-- 'creaseLayersThrough', and 'creaseLinesThrough' for several lines at once.
 --
 -- A __share__ is the piece of a drawn line that crosses one face, carried
 -- back onto the unfolded sheet ("Senbazuru.Origami.ThroughLayers",
 -- \"Creasing only the chosen layers\"). The function writes one crease per
 -- share and says where each went.
 --
--- Three things are checked, and each has its own evidence.
+-- Four things are checked, and each has its own evidence.
 --
 -- __That choosing every face is the function that was already there.__
 -- 'creaseThroughLayers' and this are one worker, and the first block runs
@@ -23,21 +23,28 @@
 -- __That the letters survive being written flat.__ Under 'AtRest' a new
 -- crease is written at angle 0, and still as a mountain on a layer lying face
 -- down. That is the line of the module that looks like a typo.
+--
+-- __That several lines are drawn in one go.__ A __request__ is one line with
+-- the faces it may crease and the kind asked for. Two requests on the quarter
+-- fold, whose lines cross on two of its layers, have to come out as one call
+-- to "Senbazuru.Fold.Creasing" over both requests' shares. The sheet alone
+-- cannot show that, and the block says what does: see 'together'.
 module Senbazuru.Origami.CreaseLayersThroughSpec (spec) where
 
 import CraneWing (CraneWing (..), WidestJoin (..), buildCraneWing, buildCraneWingWith, wingRoot)
 import Data.Bifunctor (first)
 import Data.ByteString qualified as BS
 import Data.Foldable (for_)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Set qualified as S
 import Data.Text qualified as T
 import Senbazuru.Explain (explain)
-import Senbazuru.Fold.Creasing (NewCreaseAngle (..))
+import Senbazuru.Fold.Creasing (NewCreaseAngle (..), creaseAllAlongWith)
 import Senbazuru.Fold.Load (decodeFile, renderLoadError)
-import Senbazuru.Fold.Query (CreaseEnd (..))
+import Senbazuru.Fold.Query (CreaseEnd (..), FoldError (CreaseRepeated))
 import Senbazuru.Fold.Types (Assignment (..), EdgeId (..), FaceId (..), Frame (..), VertexId (..), keyFrame)
 import Senbazuru.Geometry (V2 (..))
-import Senbazuru.Origami.Folding (Folded (..), StartError (..), foldFrameWith)
+import Senbazuru.Origami.Folding (Folded (..), StartError (..), foldFrameWith, untouchedFold)
 import Senbazuru.Origami.ThroughLayers
 import Test.Hspec
 
@@ -156,6 +163,38 @@ creaseAt fr (EdgeId e) = case (drop e (edgesVertices fr), drop e (edgesAssignmen
 
 rounded :: Double -> Double
 rounded x = fromIntegral (round (x * 1e9) :: Integer) / 1e9
+
+-- | The quarter fold: a square folded in half and in half again, four
+-- layers lying on the square from (0.5, 0) to (1, 0.5).
+quarter :: IO Folded
+quarter = sheetFrom "examples/quarter-fold.fold" >>= folding
+
+-- | Two requests on the quarter fold, drawn together.
+--
+-- The first is a valley down x = 0.6 through all four layers. The second is
+-- a mountain across the corner, from (0.5, 0) to (1, 0.5), through faces 0
+-- and 2 only. The two lines cross at (0.6, 0.1) of the folded model, so on
+-- faces 0 and 2 each line's share is cut in two by the other's.
+--
+-- __Drawing the two in turn on the sheet gives the very same pattern__,
+-- measured: same vertices, same edges, same numbers. What it gets wrong is
+-- what it says it drew. The first line's edges are named before the second
+-- line cuts them, so its share on face 0 is reported as edge 18 where it is
+-- edges 18 and 19. So the tests below read 'shareEdges', and the pattern
+-- being right is not evidence of one call.
+together :: NonEmpty Request
+together = down :| [across]
+
+down, across :: Request
+down = Request (faces [0, 1, 2, 3]) (V2 0.6 0, V2 0.6 0.5) Valley
+across = Request (faces [0, 2]) (V2 0.5 0, V2 1 0.5) Mountain
+
+-- | A share without the edges it became: its face, its two ends on the
+-- sheet, rounded, and the kind written.
+drawnAs :: Share -> (FaceId, (Double, Double), (Double, Double), Assignment)
+drawnAs share = (shareFace share, at (shareFrom share), at (shareTo share), shareAs share)
+  where
+    at (V2 x y) = (rounded x, rounded y)
 
 right :: Either ThroughError a -> IO a
 right = either (fail . T.unpack . explain) pure
@@ -338,5 +377,96 @@ spec = do
                    )
       explain (LayerNotInThisFold (FaceId 99)) `shouldBe` "face 99 was chosen to be creased and is not a face of this fold"
       explain NoLayersChosen `shouldBe` "no layers were chosen to be creased, so there is nothing to crease"
+
+  describe "several lines drawn together" $ beforeAll quarter $ do
+    let alone request = creaseLayersThrough AtRest (requestFaces request) (requestLine request) (requestAs request)
+        segments creased = [(shareFrom s, shareTo s, shareAs s) | s <- creasedShares creased]
+        edgeNumbers = map (map (map unEdgeId . shareEdges))
+
+    it "is one creaseAllAlongWith call over both requests' shares" $ \folded -> do
+      first' <- right (alone down folded)
+      second <- right (alone across folded)
+      refold <- either (fail . show) pure (untouchedFold folded)
+      (sheet, pieces) <-
+        either (fail . show) pure $
+          creaseAllAlongWith AtRest (segments first' ++ segments second) (foldedPattern refold)
+      drawn <- right (creaseLinesThrough AtRest together folded)
+      linesPattern drawn `shouldBe` sheet
+      -- Red if the requests were drawn in turn: the first four lists would
+      -- be the first call's, one edge each.
+      concatMap (map shareEdges) (linesShares drawn) `shouldBe` pieces
+      map length (linesShares drawn) `shouldBe` [4, 2]
+
+    it "names both pieces of a share the other line cut" $ \folded -> do
+      drawn <- right (creaseLinesThrough AtRest together folded)
+      -- Faces 0 and 2 carry both lines, so each of their shares is two
+      -- edges. Faces 1 and 3 carry only the first, in one piece.
+      edgeNumbers (linesShares drawn) `shouldBe` [[[18, 19], [20], [21, 22], [23]], [[24, 25], [26, 27]]]
+      length (facesVertices (linesPattern drawn)) `shouldBe` 12
+      -- Face 0's share of the first line, end to end, cut where the second
+      -- crosses it at (0.6, 0.1). Red if a share's edges were only some of
+      -- its pieces, or another share's.
+      case linesShares drawn of
+        (share : _) : _ ->
+          map (creaseAt (linesPattern drawn)) (shareEdges share)
+            `shouldBe` [((0.6, 0), (0.6, 0.1), Valley, 0), ((0.6, 0.1), (0.6, 0.5), Valley, 0)]
+        other -> expectationFailure (show other)
+      -- And face 2's share of the second, which is a mountain there.
+      case linesShares drawn of
+        [_, [_, share]] ->
+          map (creaseAt (linesPattern drawn)) (shareEdges share)
+            `shouldBe` [((0.4, 0.9), (0.5, 1), Mountain, 0), ((0, 0.5), (0.4, 0.9), Mountain, 0)]
+        other -> expectationFailure (show other)
+
+    it "keeps each request's own faces and its own kind" $ \folded -> do
+      first' <- right (alone down folded)
+      second <- right (alone across folded)
+      drawn <- right (creaseLinesThrough AtRest together folded)
+      -- Red if one request's faces or kind were used for another, or the
+      -- lists came back in another order.
+      map (map drawnAs) (linesShares drawn) `shouldBe` [map drawnAs (creasedShares first'), map drawnAs (creasedShares second)]
+      map (map (\s -> (unFaceId (shareFace s), shareAs s))) (linesShares drawn)
+        `shouldBe` [ [(0, Valley), (1, Mountain), (2, Valley), (3, Mountain)],
+                     [(0, Mountain), (2, Mountain)]
+                   ]
+
+    it "with one request, is creaseLayersThrough" $ \folded -> do
+      one <- right (alone across folded)
+      drawn <- right (creaseLinesThrough AtRest (across :| []) folded)
+      (linesPattern drawn, linesShares drawn) `shouldBe` (creasedPattern one, [creasedShares one])
+
+    it "says which request was refused, counted from 1" $ \folded -> do
+      let unknown = across {requestFaces = faces [0, 99]}
+          stopping = across {requestLine = (V2 0.5 0, V2 0.8 0.3)}
+          elsewhere = across {requestLine = (V2 5 5, V2 6 6)}
+      creaseLinesThrough AtRest (down :| [unknown]) folded `shouldBe` Left (RequestRefused 2 (LayerNotInThisFold (FaceId 99)))
+      creaseLinesThrough AtRest (down :| [across, elsewhere]) folded `shouldBe` Left (RequestRefused 3 NoPaperUnderTheLine)
+      creaseLinesThrough AtRest (down :| [stopping]) folded
+        `shouldBe` Left (RequestRefused 2 (LineStopsOnTheModel ToEnd (V2 0.8 0.3) (FaceId 0)))
+      -- Two bad requests: the first is the one reported. Red if the last
+      -- were, or if the number counted from 0.
+      creaseLinesThrough AtRest (unknown :| [elsewhere]) folded `shouldBe` Left (RequestRefused 1 (LayerNotInThisFold (FaceId 99)))
+
+    it "leaves a single request's refusal bare" $ \folded -> do
+      let unknown = across {requestFaces = faces [0, 99]}
+      -- Red if one request were wrapped as line 1 of 1.
+      creaseLinesThrough AtRest (unknown :| []) folded `shouldBe` Left (LayerNotInThisFold (FaceId 99))
+      alone unknown folded `shouldBe` Left (LayerNotInThisFold (FaceId 99))
+
+    it "leaves a refusal of the whole call bare" $ \folded -> do
+      let nudge = \case
+            (x : rest) : others -> (x + 1e-6 : rest) : others
+            other -> other
+          moved = folded {foldedFrame = (foldedFrame folded) {verticesCoords = nudge (verticesCoords (foldedFrame folded))}}
+      creaseLinesThrough AtRest together moved `shouldBe` Left (NotTheWorkingFold StartMismatch)
+      -- The same line asked for twice is two requests that can each be
+      -- drawn, and cannot be drawn together. That is found when all the
+      -- shares are drawn at once, so it names no request.
+      creaseLinesThrough AtRest (down :| [down {requestAs = Mountain}]) folded
+        `shouldBe` Left (CannotCrease (CreaseRepeated (V2 0.6 0) (V2 0.6 0.5)))
+
+    it "in words" $ \_ ->
+      explain (RequestRefused 2 NoLayersChosen)
+        `shouldBe` "of the lines creased together, line 2 was refused: no layers were chosen to be creased, so there is nothing to crease"
   where
     place (V2 x y) = (rounded x, rounded y)

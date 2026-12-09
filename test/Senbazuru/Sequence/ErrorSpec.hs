@@ -322,6 +322,14 @@ spec = do
       [label | (label, named, err) <- everyRefusal, refusalKindOf err /= kindOf named] `shouldBe` []
       [label | (label, _, err) <- everyRefusal, Just kind <- [refusalKindOf err], kind `notElem` refusalKinds] `shouldBe` []
 
+    -- One of several lines creased together, refused: the kind is the kind
+    -- of the refusal inside, since which line it was is not a kind. Turns
+    -- red if wrapping a refusal lost the kind an author could expect.
+    it "gives a refusal of one line among several the kind of the refusal inside" $ do
+      let stops = LineStopsOnTheModel FromEnd (V2 0 0) (FaceId 0)
+      refusalKindOf (stepRefusal (ThroughLayersRefused (RequestRefused 2 stops))) `shouldBe` Just (RefusalKind "LineStopsOnTheModel")
+      refusalKindOf (stepRefusal (ThroughLayersRefused (RequestRefused 2 NoLayersChosen))) `shouldBe` Nothing
+
 -- | The kind a refusal of this constructor has: its name, unless it is one
 -- the design lets no author expect.
 kindOf :: String -> Maybe RefusalKind
@@ -403,6 +411,7 @@ noKind =
     "NotTheWorkingFold",
     "LayerNotInThisFold",
     "NoLayersChosen",
+    "RequestRefused",
     "CreasedNotAtRest",
     "ChildOutsideParents",
     "ParentsUnordered"
@@ -546,6 +555,7 @@ throughSamples =
     NotTheWorkingFold StartMismatch,
     LayerNotInThisFold (FaceId 0),
     NoLayersChosen,
+    RequestRefused 2 NoLayersChosen,
     CreasedNotAtRest (EdgeId 0),
     ChildOutsideParents (FaceId 0),
     ParentsUnordered (FaceId 0) (FaceId 1)
