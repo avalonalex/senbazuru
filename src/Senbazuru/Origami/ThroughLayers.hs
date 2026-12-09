@@ -216,12 +216,15 @@
 -- none.
 --
 -- The walk is also refused where it steps onto a face that was left whole
--- and lies across the line, with a corner beyond it. That face would have
--- to turn with the paper it is joined to and stay with the rest of itself,
--- and it has no crease to do it by. It need not lead round to a chosen
--- face: fold a square in half, choose the top layer alone, and move the
--- side the fold is on. The top layer's two halves are parted cleanly, and
--- its moving half is still joined through the fold to the layer underneath.
+-- and lies across the line, with a corner on each side of it. It need not
+-- lead round to a chosen face: fold a square in half, choose the top layer
+-- alone, and move the side the fold is on. The top layer's two halves are
+-- parted cleanly, and its moving half is still joined through the fold to
+-- the layer underneath, which has no crease. This refusal is a rule about
+-- what a fold is, where the first is about what paper can do. The layer
+-- underneath could turn whole with the half it hangs from, but that would
+-- move paper beyond the line, and a fold along a line moves the paper on
+-- one side of it only.
 --
 -- 'selectLayers' asks the same of the flap it finds. A flap found by cutting
 -- every layer can hold both halves of a face only round a face the line
@@ -1260,8 +1263,9 @@ nearestOf n ((start, end), cover) = do
 -- from it would start the walk on the wrong side.
 --
 -- Also refused, as coupled: a walk that steps onto a face left whole with a
--- corner beyond the line, whether or not it leads on to a chosen face. The
--- header has the example.
+-- corner on each side of the line, whether or not it leads on to a chosen
+-- face. The header has the example, and says why it is a rule and not a
+-- fact about paper.
 --
 -- What it does not refuse: a choice the line crosses no face of, all on the
 -- moving side and joined to nothing that lies across the line. Such a fold
@@ -1399,9 +1403,17 @@ reachFrom under cut starts = go (M.fromList [(x, Nothing) | x <- starts]) starts
 -- | The refusal for a walk that reached paper that stays, if it did.
 --
 -- First, the far half of a cut face: the lowest such face, and the face the
--- way there first crosses the line by. Failing that, a face left whole with
--- a corner beyond the line: the lowest such face, named second, and first
--- the chosen face the way to it started from.
+-- way there first crosses the line by. Failing that, a face left whole that
+-- lies __across__ the line, with a corner on each side of it. Named first
+-- is the face the way there started from, which is a chosen face for
+-- 'uncoupled' and the seed's face for a flap, and second the first face
+-- lying across the line that the way steps onto.
+--
+-- The second is a rule about what a fold is and not about what paper can
+-- do. Such a face could turn whole with the paper it is joined to. But then
+-- paper beyond the line moves, and a fold along a line moves the paper on
+-- one side of it only. A face wholly beyond the line, reached over a crease
+-- lying along it, is not this: that is a fold about a crease already there.
 --
 -- The walk starts on the moving side, and a half joins only places on its
 -- own side. So the way to a far half goes through a face left whole, and the
@@ -1414,25 +1426,26 @@ coupling under cut reached = case [f | f <- IS.toList cut, M.member (f, far) rea
     let bridges = [g | (g, 0) <- fromTheStart (f, far), IS.member g beyond]
      in Just (SelectionCoupled (FaceId f) (FaceId (case bridges of g : _ -> g; [] -> f)))
   -- No cut face was reached on its far side. The walk may still have stepped
-  -- onto a face left whole that lies across the line: paper that would have
-  -- to turn with what it is joined to and stay with the rest of itself.
-  [] -> case [g | (g, 0) <- M.keys reached, IS.member g beyond] of
+  -- onto a face left whole that lies across the line, which would carry
+  -- paper beyond the line round with it. The place the way started from is
+  -- not counted: it is paper that was chosen.
+  [] -> case [(f, g) | (end, 0) <- M.keys reached, IS.member end across, (f, _) : onward <- [fromTheStart (end, 0)], g : _ <- [[h | (h, 0) <- onward, IS.member h across]]] of
     [] -> Nothing
-    g : _ -> case fromTheStart (g, 0) of
-      (f, _) : _ -> Just (SelectionCoupled (FaceId f) (FaceId g))
-      [] -> Nothing
+    (f, g) : _ -> Just (SelectionCoupled (FaceId f) (FaceId g))
   where
     way x = x : maybe [] way (M.findWithDefault Nothing x reached)
     fromTheStart = reverse . way
     far = negate (lineMoving under)
     sheet = lineSheet under
-    beyond =
+    cornersOn side =
       IS.fromList
         [ g
           | face <- sheetFaces sheet,
             let FaceId g = faceId face,
-            any (\v -> lineSide under (vertexAt sheet v) == far) (faceVertexIds face)
+            any (\v -> lineSide under (vertexAt sheet v) == side) (faceVertexIds face)
         ]
+    beyond = cornersOn far
+    across = IS.intersection beyond (cornersOn (lineMoving under))
 
 -- | A fold line as a stretch with both ends clear of the folded model: the
 -- stretch 'selectLayers' cuts along, for a caller that goes on to crease

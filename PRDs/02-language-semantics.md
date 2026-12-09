@@ -864,7 +864,9 @@ implement it are [05](05-prd-library-additions.md)'s.
 3. **Cut only the selected faces, and walk from the moving side.** Reaching the
    other half of a selected face means the selection is coupled. It is refused,
    naming the joining face. So is reaching a face left whole that lies across
-   the line, with a corner beyond it: it would have to turn and stay at once
+   the line, with a corner on each side: it could turn whole, but that moves
+   paper beyond the line, and a fold moves one side only. This is the
+   library's reading and awaits the owner
    ([C182](decisions.md#changes-since-draft-v2)).
 4. **Check what covers the flap.** Refuse as `FlapCovered` if a stationary face is
    nearer than a selected face on the side the flap turns towards. This runs before

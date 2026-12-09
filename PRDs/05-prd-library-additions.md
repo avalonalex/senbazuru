@@ -1117,8 +1117,10 @@ lets turn. Where even every layer under the line is coupled it is
 faces for that count.
 
 **The coupling check refuses one more shape** (the same PR): a walk that
-steps onto a face left whole with a corner beyond the line, whether or not
-it leads on to the far half of a chosen face. C174 recorded that shape as
+steps onto a face left whole with a corner on each side of the line, whether
+or not it leads on to the far half of a chosen face. That face could turn
+whole with what it hangs from; the refusal is the rule that a fold moves
+paper on one side of its line only, and it awaits the owner. C174 recorded that shape as
 missed and not found on any fixture. `top flap` finds it on the square
 folded in half: with the fold's side moving, one layer is joined through the
 fold to the layer under it, and without this the answer was one layer.

@@ -612,7 +612,7 @@ spec = do
       it "takes both where the fold's side moves" $ \folded -> do
         -- (0.6, 0.3) is on the side the fold is on. There the top layer is
         -- joined through the fold to the layer under it, which lies across
-        -- the line: one layer cannot turn and leave the other. Red if the
+        -- the line and would carry paper beyond it round too. Red if the
         -- moving side were not read, or if a walk that steps onto a whole
         -- face lying across the line were let pass.
         fewest True (V2 0.6 0.3) beside folded `shouldBe` Right [0, 1]
