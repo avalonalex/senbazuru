@@ -486,6 +486,7 @@ test-suite senbazuru-test
     Senbazuru.Import.SegmentsSpec
     Senbazuru.Origami.BasePatternSpec
     Senbazuru.Origami.CarryOrdersSpec
+    Senbazuru.Origami.CraneCarryOrdersSpec
     Senbazuru.Origami.FlatFoldSpec
     Senbazuru.Origami.FoldingSpec
     Senbazuru.Origami.FlapSpec

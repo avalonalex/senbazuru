@@ -1031,7 +1031,11 @@ on material points, as L5 does.
 **Built so far** ([C168](decisions.md#changes-since-draft-v2), N6 of the
 [M4 plan](m4-plan.md)): `carryOrders` with the sketch's signature and its
 three refusals, and the second and third acceptance rows, on the quarter fold.
-The first row, the crane, is N7. Five things the sketch does not say:
+The first row, the crane, is built by N7 ([C188](decisions.md#changes-since-draft-v2)) as
+`CraneCarryOrdersSpec`: all five stackings are carried and told apart by
+where the tail lies, and because the creased crane comes out turned over,
+the relations are read against the body faces' paper and not as above and
+below. Five things the sketch does not say:
 
 - Both folds are checked with `untouchedFold` (L7) and refused as
   `NotTheWorkingFold`, which C166 added. The parent's orders are the one thing
