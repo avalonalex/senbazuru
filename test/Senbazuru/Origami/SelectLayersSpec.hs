@@ -185,6 +185,11 @@ stacked folded = do
 nearest :: Bool -> Int -> (V2, V2) -> Folded -> Either SelectLayersError [Int]
 nearest fromAbove n line folded = map unFaceId . S.toList <$> selectLayers (NearestLayers fromAbove n) line folded
 
+-- | The fewest of the nearest layers that turn about a line by themselves,
+-- as face numbers, the moving side named by a point of the sheet.
+fewest :: Bool -> V2 -> (V2, V2) -> Folded -> Either SelectLayersError [Int]
+fewest fromAbove side line folded = map unFaceId . S.toList <$> selectLayers (FewestLayers fromAbove side (facesAt folded side)) line folded
+
 -- | Whether faces chosen by number can fold along a line by themselves, the
 -- moving side named by a point of the sheet.
 alone :: Folded -> V2 -> (V2, V2) -> [Int] -> Either SelectLayersError ()
@@ -456,7 +461,7 @@ spec = do
 
     it "says which faces, in a sentence" $
       explain (SelectionCoupled (FaceId 6) (FaceId 2))
-        `shouldBe` "the paper chosen cannot fold along this line by itself: the part of face 6 that would turn is still joined to the part that stays, through face 2, which lies across the line and is not cut along it"
+        `shouldBe` "the paper chosen cannot fold along this line by itself: the part of face 6 that would turn is still joined to paper that stays, through face 2, which lies across the line and is not cut along it"
 
   describe "the nearest layers under a line" $ do
     -- The quarter fold is a square folded in half twice: four faces lying on
@@ -592,6 +597,85 @@ spec = do
         `shouldBe` "layers cannot be counted along this line: it runs along the crease between faces 0 and 3, and a layer is counted only where the line passes through the inside of a face. Name the paper that moves by a point on it instead"
       explain (DepthChangesAlong (FaceId 2) (V2 0.25 0.5) (V2 0.75 0.5))
         `shouldBe` "face 2 is among the layers asked for where the line passes (0.250000, 0.500000) and is not at (0.750000, 0.500000), so counting layers does not say whether it folds"
+
+  describe "the fewest layers that turn by themselves" $ do
+    describe "on the square folded in half" $ beforeAll (half >>= stacked) $ do
+      -- The line cuts the corner at (0, 0) off both layers, and the fold is
+      -- beyond it. Which side moves is the whole question.
+      let beside = (V2 0.5 0, V2 0 0.5)
+      it "takes one layer where the corner moves" $ \folded -> do
+        -- Each layer's corner is joined to nothing but the rest of its own
+        -- face. Red if the count started at two, or took every layer.
+        fewest True (V2 0 0) beside folded `shouldBe` Right [1]
+        fewest False (V2 0 0) beside folded `shouldBe` Right [0]
+
+      it "takes both where the fold's side moves" $ \folded -> do
+        -- (0.6, 0.3) is on the side the fold is on. There the top layer is
+        -- joined through the fold to the layer under it, which lies across
+        -- the line and would carry paper beyond it round too. Red if the
+        -- moving side were not read, or if a walk that steps onto a whole
+        -- face lying across the line were let pass.
+        fewest True (V2 0.6 0.3) beside folded `shouldBe` Right [0, 1]
+        fewest False (V2 0.6 0.3) beside folded `shouldBe` Right [0, 1]
+        -- The same said of the choice itself: one layer is coupled on that
+        -- side, through the other, and is not on the corner's side.
+        alone folded (V2 0.6 0.3) beside [1] `shouldBe` Left (SelectionCoupled (FaceId 1) (FaceId 0))
+        alone folded (V2 0 0) beside [1] `shouldBe` Right ()
+
+      it "refuses a line along the fold, as a count does" $ \folded ->
+        fewest True (V2 0 0) (V2 1 0, V2 0 1) folded `shouldBe` Left (LineAlongACrease (FaceId 0) (FaceId 1))
+
+      it "refuses a moving side named by a point that picks no face" $ \folded ->
+        selectLayers (FewestLayers True (V2 0 0) []) beside folded `shouldBe` Left SeedPicksNoFace
+
+      it "takes nothing where the line misses the paper" $ \folded ->
+        fewest True (V2 0 0) (level 5) folded `shouldBe` Right []
+
+    describe "on the square base" $ beforeAll (squareBase >>= stacked) $ do
+      let kite = (V2 0 0, V2 0.5 (0.5 * tan (pi / 8)))
+      it "takes the top flap's two sheets" $ \folded -> do
+        -- Red if one sheet were let pass, which is coupled, or if the count
+        -- went on to four.
+        fewest True (V2 0.5 0) kite folded `shouldBe` Right [0, 1]
+        fewest False (V2 0.5 0) kite folded `shouldBe` Right [6, 7]
+
+      it "takes all four layers from the other side of the line" $ \folded ->
+        -- Beyond the line the flap is joined to the rest of the base.
+        fewest True (V2 0.5 1) kite folded `shouldBe` Right [0, 1, 6, 7]
+
+    describe "on the quarter fold" $ beforeAll (sheetFrom "examples/quarter-fold.fold" >>= folding >>= stacked) $ do
+      let diagonal = (V2 0.5 0, V2 1 0.5)
+      it "takes the one loose corner, or everything" $ \folded -> do
+        fewest True (V2 1 0) diagonal folded `shouldBe` Right [2]
+        fewest False (V2 1 0) diagonal folded `shouldBe` Right [3]
+        fewest True (V2 0.3 0.3) diagonal folded `shouldBe` Right [0, 1, 2, 3]
+
+    describe "on the folded crane" $ beforeAll (crane >>= \(folded, root) -> (,root) <$> stacked folded) $ do
+      it "takes every layer under the line, not one wing" $ \(folded, _) -> do
+        -- The count is taken on every stack the line passes over, so four
+        -- layers is the wing with half the tail's eight, and that half is
+        -- coupled to the other. Not red for any one change: it is here to
+        -- say what the rule does on the model the rule was wanted for.
+        fmap length (fewest True (V2 0.02 0.97) (level 0.25) folded) `shouldBe` Right 16
+        fmap length (fewest False (V2 0.02 0.97) (level 0.25) folded) `shouldBe` Right 16
+
+      it "passes over the counts that take part of a face" $ \(folded, root) ->
+        -- At the wing's root one, two and three layers each take a face at
+        -- one place and not at another. Red if that refusal ended the
+        -- search and was not a reason to try the next count.
+        fmap length (fewest True (V2 0.02 0.97) (level root) folded) `shouldBe` Right 40
+
+    describe "round a face the line does not cross" $ beforeAll spike $ do
+      it "finds no count that turns" $ \folded -> do
+        -- The spike of the coupling check above: one layer everywhere, and
+        -- that layer is joined across the line through the spike, which the
+        -- line passes over less than a hair of and so does not cut.
+        [west, thin] <- traverse (faceAt folded) [V2 0.2 0.2, V2 0.5 0.1]
+        fewest True (V2 0.2 0.2) (level (0.5 - 3e-9)) folded `shouldBe` Left (NoUncoupledFlap 1 (FaceId west) (FaceId thin))
+
+    it "says so in a sentence" $
+      explain (NoUncoupledFlap 4 (FaceId 6) (FaceId 2))
+        `shouldBe` "no number of layers folds along this line by itself: even all 4 under it leave the part of face 6 that would turn joined to paper that stays, through face 2, which lies across the line and is not cut along it"
 
   describe "what it refuses" $ beforeAll half $ do
     it "a seed on the fold line" $ \folded ->
