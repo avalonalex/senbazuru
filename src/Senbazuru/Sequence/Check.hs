@@ -226,10 +226,10 @@ figureNamed name = do
 -- A pre-crease turns paper and returns it, and its unfold is skipped when
 -- run (PRDs\/02-language-semantics.md, §6.4); it is not refused here.
 --
--- A @together@ or a @repeat@ counts as turning paper whatever it holds, as
--- it does for @hinge of@. Neither runs yet (milestones M4 and M5); when they
--- do, a @together@ of turn-overs alone, or a @repeat@ of a step that turns
--- no paper, will want looking into here.
+-- A @together@ counts as turning paper whatever it holds, as it does for
+-- @hinge of@. It does not run yet (milestone M5); when it does, a
+-- @together@ of turn-overs alone will want looking into here. A @repeat@
+-- counts for what the steps it repeats turned ('turnsIn').
 turnedNamed :: Name -> Check ()
 turnedNamed name = do
   (_, facts) <- figureNamed name
@@ -264,7 +264,7 @@ checkStep number (Located sp step) =
               -- paper as it found it and draws nothing.
               factFigure = any (`notElem` [Shorthand, Expectation]) roles,
               factMacros = sum (map (macrosIn . locValue) moves),
-              factTurns = length (filter (== TurnsPaper) roles),
+              factTurns = sum (map (turnsIn scope . locValue) moves),
               factInModel = any (moveInModel scope . locValue) moves,
               factCountsLayers = any (countsLayers scope . locValue) moves
             }
@@ -305,6 +305,17 @@ roleOf = \case
   Mark {} -> OtherMove
   Checkpoint {} -> OtherMove
   NotModelled {} -> OtherMove
+
+-- | How many of a step's moves turn paper, for @unfold@ and @hinge of@. A
+-- @repeat@ turns paper as often as the steps it repeats did: a repeat of a
+-- step that only turns the model over turns none, so an @unfold@ of it would
+-- do nothing, silently, and is refused as 'TurnsNoPaper'.
+turnsIn :: Scope -> Move -> Int
+turnsIn scope = \case
+  Repeat from to _ -> sum (map factTurns (repeated scope from to))
+  move
+    | roleOf move == TurnsPaper -> 1
+    | otherwise -> 0
 
 -- | A @together@ counts for what it holds. An @expect refused@ counts for
 -- nothing: its macro-move never runs, so there is nothing to continue.

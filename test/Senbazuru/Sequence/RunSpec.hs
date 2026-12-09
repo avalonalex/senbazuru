@@ -159,7 +159,7 @@ running = describe "running a sequence" $ do
         other -> expectationFailure ("expected edge south refused as lying across the fold, got " <> show other)
 
     it "a move it does not make yet, by name" $
-      refusal (runOn (sequenceOf (header "t" (sheetFile "examples/blintz-base.fold") (Just centre)) (step "s" "s" (fold behind (LineOnto (edge West) (edge East) Nothing)) >>= \s -> step_ "again" (repeatSteps s Nothing Nothing)))) `shouldBe` Just (MoveNotRunYet "\"repeat\"")
+      refusal (runOn (sequenceOf (header "t" (sheetFile "examples/blintz-base.fold") (Just centre)) (step "s" "s" (fold behind (LineOnto (edge West) (edge East) Nothing)) >> step_ "posed" (pose [(MidpointOfEdge South, MidpointOfEdge North, 90)])))) `shouldBe` Just (MoveNotRunYet "\"pose\"")
   where
     coords (V3 x y z) = [x, y, z]
     coords2 (V2 x y) = [x, y]

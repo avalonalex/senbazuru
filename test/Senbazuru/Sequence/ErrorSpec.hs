@@ -83,6 +83,19 @@ spec = do
       let err = StaticRefused (InStep 2 (Just "c1")) NoSpan (DuplicateName "c1")
       (sourceLocation err, excerpt "anything" err) `shouldBe` (Nothing, Nothing)
 
+    -- Each names the step repeated, by number and name, and the stretch of
+    -- the sheet that does not map, in sheet lengths as an author types them.
+    it "says what a repeat does not map, and of which step" $ do
+      let said = explain . RepeatNotSymmetric 2 (Just "wing")
+      said (SheetSideLeaves (V2 0 0, V2 1 0) (V2 0.5 0, V2 0.5 1))
+        `shouldBe` "this is not step 2 (wing) over again: its mirror or turn does not map the sheet to itself: the sheet's side from (0, 0) to (1, 0) is carried onto the stretch from (0.5, 0) to (0.5, 1), which is no side of the sheet"
+      said (CreaseNotCarried (V2 1 0.5, V2 0.5 0) (V2 0.5 1, V2 1 0.5))
+        `shouldBe` "this is not step 2 (wing) over again: that step folded the crease from (1, 0.5) to (0.5, 0), and the repeat folded no crease on the stretch it is carried onto, from (0.5, 1) to (1, 0.5), with the same letter and the same change of angle"
+      said (CreaseNotAnImage (V2 1 0.5, V2 0.5 0))
+        `shouldBe` "this is not step 2 (wing) over again: the repeat folded the crease from (1, 0.5) to (0.5, 0), and that step folded no crease that is carried onto it with the same letter and the same change of angle"
+      explain (RepeatNotSymmetric 3 Nothing (MirrorLineIsAPoint (V2 0.5 0.5)))
+        `shouldBe` "this is not step 3 over again: the two points of its mirror line are both (0.5, 0.5), which names no line to mirror across"
+
     it "names the one thing that stops a repeat, not every thing that could" $
       explain (RepeatUnmappable "folds" CountsLayers)
         `shouldBe` "\"folds\" cannot be repeated mirrored or turned: it says top N layers, and a count of layers means different paper elsewhere"
@@ -351,6 +364,7 @@ moveSamples =
     JoinBroken "",
     UnfoldChangedSince (EdgeId 0),
     MoveLeavesFigure (V2 (1 / 6) (1 / 3)),
+    RepeatNotSymmetric 2 (Just "wing") (CreaseNotCarried (V2 1 0.5, V2 0.5 0) (V2 0.5 1, V2 1 0.5)),
     MoveAfterPresentation "turn over left-right",
     MoveNotRunYet "\"turn over\"",
     NotModelledStop "an inside reverse fold",

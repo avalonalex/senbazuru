@@ -87,6 +87,7 @@ module Senbazuru.Sequence.Error
     -- * A move that cannot be made
     MoveFailure (..),
     SelectionError (..),
+    RepeatAsymmetry (..),
 
     -- * The kinds a sequence may expect
     refusalKinds,
@@ -784,6 +785,12 @@ data MoveFailure
     -- lengths. A 'V2' and not a material point, since that type lives in
     -- "Senbazuru.Sequence.Record", which imports this module.
     MoveLeavesFigure V2
+  | -- | A @repeat@ that is not the named steps over again
+    -- (PRDs\/02-language-semantics.md, §9): its mirror or turn does not map
+    -- the sheet to itself, or the copy of a move did not fold the creases
+    -- the mirror or turn carries the original's to. The step repeated, by
+    -- its number and its name if it has one, and what does not map.
+    RepeatNotSymmetric Int (Maybe Name) RepeatAsymmetry
   | -- | A move after a turn-over or a rotate in the same step (owner decision
     -- 78): a step may end with one, and go on after none, since its figure
     -- shows the model before the turn and every arrow on it is drawn as the
@@ -804,6 +811,38 @@ data MoveFailure
     -- the kind expected, then the kind raised.
     RefusedDifferently RefusalKind RefusalKind
   deriving stock (Eq, Show)
+
+-- | What a @repeat@ does not map. Every point is on the sheet, in sheet
+-- lengths, and a crease is the stretch between two of them.
+--
+-- A crease a move /folded/ is one it turned about or drew, compared by where
+-- it lies on the sheet, its letter after the move and its change of angle
+-- ("Senbazuru.Sequence.Repeat" has the argument).
+data RepeatAsymmetry
+  = -- | The two points of @mirrored across [P, Q]@ are one point, which
+    -- names no line: the point.
+    MirrorLineIsAPoint V2
+  | -- | The mirror or turn does not map the sheet to itself: a straight side
+    -- of the sheet's outline, and the stretch it is carried to, which is no
+    -- side.
+    SheetSideLeaves (V2, V2) (V2, V2)
+  | -- | The repeated step folded a crease, and the repeat did not fold its
+    -- image alike: the crease, and the stretch it is carried to.
+    CreaseNotCarried (V2, V2) (V2, V2)
+  | -- | The repeat folded a crease that is the image of none the repeated
+    -- step folded alike: the crease.
+    CreaseNotAnImage (V2, V2)
+  deriving stock (Eq, Show)
+
+instance Explain RepeatAsymmetry where
+  explain = \case
+    MirrorLineIsAPoint p -> "the two points of its mirror line are both " <> at p <> ", which names no line to mirror across"
+    SheetSideLeaves side image -> "its mirror or turn does not map the sheet to itself: the sheet's side " <> stretch side <> " is carried onto the stretch " <> stretch image <> ", which is no side of the sheet"
+    CreaseNotCarried crease image -> "that step folded the crease " <> stretch crease <> ", and the repeat folded no crease on the stretch it is carried onto, " <> stretch image <> ", with the same letter and the same change of angle"
+    CreaseNotAnImage crease -> "the repeat folded the crease " <> stretch crease <> ", and that step folded no crease that is carried onto it with the same letter and the same change of angle"
+    where
+      at (V2 x y) = "(" <> decimal x <> ", " <> decimal y <> ")"
+      stretch (a, b) = "from " <> at a <> " to " <> at b
 
 -- | Why the paper a fold moves cannot be chosen.
 data SelectionError
@@ -843,6 +882,7 @@ instance Explain MoveFailure where
     JoinBroken what -> "folding the paper afresh from what the move accepted moved it: " <> what
     NotModelledStop what -> "\"" <> what <> "\" is not modelled, so the run stops here and keeps the moves before it"
     UnfoldChangedSince (EdgeId e) -> "(internal edge " <> tshow e <> ") has been folded again since, so turning it back would undo that fold too"
+    RepeatNotSymmetric n name what -> "this is not step " <> tshow n <> maybe "" (\(Name written) -> " (" <> written <> ")") name <> " over again: " <> explain what
     MoveLeavesFigure (V2 x y) -> "this move turns the paper at (" <> num x <> ", " <> num y <> ") on the sheet, which an earlier move of the same step left somewhere else, so the step's figure does not show it where the move starts from; start a new step for this move"
     MoveAfterPresentation turned -> "this move comes after " <> quote turned <> " in the same step, and a step may end with one turn over or rotate but go on after none; start a new step for this move"
     MoveNotRunYet what -> what <> " cannot be run yet"
@@ -950,6 +990,7 @@ refusalKindOf =
       JoinBroken {} -> Just "JoinBroken"
       UnfoldChangedSince {} -> Just "UnfoldChangedSince"
       MoveLeavesFigure {} -> Just "MoveLeavesFigure"
+      RepeatNotSymmetric {} -> Just "RepeatNotSymmetric"
       -- How the steps are written, not the paper: no expect refused can
       -- name it, so one wrapped round such a move passes it on.
       MoveAfterPresentation {} -> Nothing

@@ -21,7 +21,8 @@
 -- eighths of a turn, which turns the model on the page, the same side up;
 -- @anchor P@, which holds other paper still from then on and moves none;
 -- @mark A = P@, which pins the point of paper P names on the sheet and moves
--- none; and @expect refused@. Every other move is refused as not run yet,
+-- none; @repeat@, the named steps over again, mirrored or turned if it says
+-- so; and @expect refused@. Every other move is refused as not run yet,
 -- naming itself, rather than skipped.
 --
 -- An @expect refused K { move }@ runs its move against the current state and
@@ -83,14 +84,33 @@
 -- and @[P, Q]@; the layer words @all layers@, @top N layers@ and
 -- @top flap@, so that a fold through folded paper always moves the flap
 -- containing its seed; a @mark@'s @in face containing@, which only a
--- point measured where the paper is now needs; and every move but @fold@,
--- @pre-crease@, @unfold@, @turn over@, @rotate@, @anchor@ and @mark@.
+-- point measured where the paper is now needs; a @repeat@ of a step that
+-- holds a @mark@, and a mirrored or turned one of a step that holds a
+-- @repeat@ ('repeatSteps'); and every move but @fold@, @pre-crease@,
+-- @unfold@, @turn over@, @rotate@, @anchor@, @mark@ and @repeat@.
 --
 -- A re-anchoring onto a face that does not lie flat is refused as
 -- @ReanchorNotFlat@ (PRDs\/02-language-semantics.md, §2.3), since then no
 -- side of the model faces the reader. A fold never meets it, because paper
 -- is named only on a flat state; an unfold can, once a later fold has stood
 -- up the paper beside the hinge it turns back.
+--
+-- == A repeat is its steps, told again
+--
+-- @repeat c1 turned 1\/4 about centre@ is not a move of its own kind. The
+-- run takes the moves of step @c1@, carries each under the quarter turn
+-- ("Senbazuru.Sequence.Repeat" says how a name is carried), and makes them
+-- with the code that makes any move, so a copy is refused by what would
+-- refuse it written out. Two things are asked beyond that, and each is
+-- refused as @RepeatNotSymmetric@: the mirror or turn has to carry the
+-- sheet's outline onto itself, and each step's copy has to have folded the
+-- image of the creases the step folded. The second looks redundant once the
+-- names are carried, and is not: @unfold c1@ and @hinge of c1@ name a step,
+-- which no turn of the sheet moves.
+--
+-- The copies are moves of the repeat's own step: their records sit there, a
+-- later @unfold@ of that step turns back all of them, and they are held to
+-- its one figure, below.
 --
 -- == One figure a step
 --
@@ -214,10 +234,10 @@ import Control.Monad (foldM, unless, when)
 import Data.Bifunctor (first)
 import Data.Either (isRight)
 import Data.IntMap.Strict qualified as IM
-import Data.List (maximumBy, minimumBy, nub, partition, sort, sortOn)
+import Data.List (maximumBy, nub, sort, sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as M
-import Data.Maybe (fromMaybe, isJust, listToMaybe, mapMaybe)
+import Data.Maybe (fromMaybe, isJust, listToMaybe)
 import Data.Ord (comparing)
 import Data.Set qualified as S
 import Data.Text (Text)
@@ -240,12 +260,13 @@ import Senbazuru.Origami.Stacking (Budget, defaultBudget)
 import Senbazuru.Origami.Surface (Sample (..), Surface, surfaceFrame, surfaceFromFolded, surfaceSamples)
 import Senbazuru.Origami.ThroughLayers (Creased (..), Selector (..), Share (..), ThroughError (NoPaperUnderTheLine), carryOrders, creaseLayersThrough, foldLineAcross, selectLayers)
 import Senbazuru.Sequence.Elaborate (Core (..), CoreMove (..), Elaborated (..), ElaboratedStep (..), Origin (..))
-import Senbazuru.Sequence.Error (FoldedBy (..), MoveFailure (..), Place (..), ResolveProblem (..), SelectionError (..), SequenceError (..), SheetProblem (..), refusalKindOf)
+import Senbazuru.Sequence.Error (FoldedBy (..), MoveFailure (..), Place (..), RepeatAsymmetry (..), ResolveProblem (..), SelectionError (..), SequenceError (..), SheetProblem (..), refusalKindOf)
 import Senbazuru.Sequence.Pretty (prettyLine, prettyMove, prettyPoint)
 import Senbazuru.Sequence.Record hiding (PageAxis (..), Sense (..), Turning (..))
+import Senbazuru.Sequence.Repeat (carriedMove, carryOf, joinedAlong, notRepeated, sheetLeaves, writtenAs)
 import Senbazuru.Sequence.Resolve
 import Senbazuru.Sequence.SheetLengths (inSheetLengths)
-import Senbazuru.Sequence.Syntax (Amount (..), Header (..), Layers (..), Line (..), Located (..), Name, PageAxis (..), Point, Sense (..), SheetSource (..), Side (..), Start (..), Turning (..))
+import Senbazuru.Sequence.Syntax (Amount (..), Header (..), Isometry, Layers (..), Line (..), Located (..), Name, PageAxis (..), Point, Sense (..), SheetSource (..), Side (..), Start (..), Turning (..))
 
 -- | The paper between two moves of a run: the working pattern and the anchor.
 -- Opaque; the header says what each is and why.
@@ -420,13 +441,15 @@ runSequence :: RunSettings -> Map FilePath FoldFile -> Elaborated -> Either Sequ
 runSequence settings sheets elaborated = do
   let header = elaboratedHeader elaborated
   (start, startSurface) <- startOf sheets header
-  let go progress = \case
+  let numbered = zip [1 ..] (elaboratedSteps elaborated)
+      told = Told (IM.fromList numbered) (M.fromList [(name, n) | (n, step) <- numbered, Just name <- [elaboratedName step]]) []
+      go progress = \case
         [] -> Right (progress, Nothing)
         step : rest ->
-          runStep settings progress step >>= \case
+          runStep settings told progress step >>= \case
             Going next -> go next rest
             Stopped at stop -> Right (at, Just stop)
-  (Progress _ made _ expected _ outcomes, stop) <- go (Progress start [] M.empty [] startSurface []) (zip [1 ..] (elaboratedSteps elaborated))
+  (Progress _ made _ expected _ outcomes, stop) <- go (Progress start [] M.empty [] startSurface []) numbered
   pure
     Run
       { runTitle = hTitle header,
@@ -444,6 +467,18 @@ runSequence settings sheets elaborated = do
 -- and got (latest first), the surface the paper is at, and each finished
 -- step's outcome (latest first).
 data Progress = Progress !FoldState ![MoveRecord] !(Map Name [MoveRecord]) ![ExpectedRefusal] !(Surface V2) ![StepOutcome]
+
+-- | What a @repeat@ reaches back to: every step of the sequence by its
+-- number, as the run performs it; each named step's number; and the records
+-- of the steps finished so far, earliest first. The first two are the
+-- sequence's and never change. A step's moves are kept beside its records
+-- because a record says what a move did and not what it was told, and a
+-- repeat has to tell the moves again.
+data Told = Told
+  { toldSteps :: !(IM.IntMap ElaboratedStep),
+    toldNumbers :: !(Map Name Int),
+    toldRecords :: [MoveRecord]
+  }
 
 -- | The state the header describes: its sheet, laid flat, anchored at its
 -- @anchor@ point or by default, with its side up; and that state as a
@@ -494,12 +529,14 @@ data Outcome = Going Progress | Stopped Progress RunStop
 -- A @not modelled@ move comes back from 'runMove' as the refusal it will be
 -- printed as, and is the one refusal that ends a run without failing it: an
 -- @expect refused@ around it passes it on, since it names no paper.
-runStep :: RunSettings -> Progress -> (Int, ElaboratedStep) -> Either SequenceError Outcome
-runStep settings (Progress state done named expected surface outcomes) (n, step) = go state [] [] (zip [1 ..] (elaboratedMoves step))
+runStep :: RunSettings -> Told -> Progress -> (Int, ElaboratedStep) -> Either SequenceError Outcome
+runStep settings script (Progress state done named expected surface outcomes) (n, step) = go state [] [] (zip [1 ..] (elaboratedMoves step))
   where
+    -- Read only by a repeat, so the list is turned round only for one.
+    told = script {toldRecords = reverse done}
     go st made got = \case
       [] -> Right (Going (progress st made got (outcome st made : outcomes)))
-      (i, CoreMove origin core) : rest -> case runMove settings (Here n (elaboratedName step) (elaboratedCaption step) i origin) named (Figure state surface (presentedIn made)) st (after made) core of
+      (i, CoreMove origin core) : rest -> case runMove settings (Here n (elaboratedName step) (elaboratedCaption step) i origin) named told (Figure state surface (presentedIn made) (i > 1)) st (after made) core of
         Left (StepRefused _ _ at (NotModelledStop what)) -> Right (Stopped (progress st made got outcomes) (RunStop n (elaboratedName step) (elaboratedCaption step) at what))
         Left err -> Left err
         Right (Made st' records refused) -> go st' (made ++ records) (got ++ refused) rest
@@ -544,11 +581,11 @@ data Here = Here
 --
 -- The first move of a step starts from the figure itself, so it is not
 -- checked against it.
-runMove :: RunSettings -> Here -> Map Name [MoveRecord] -> Figure -> FoldState -> Surface V2 -> Core -> Either SequenceError Made
-runMove settings place named figure state surface core = do
+runMove :: RunSettings -> Here -> Map Name [MoveRecord] -> Told -> Figure -> FoldState -> Surface V2 -> Core -> Either SequenceError Made
+runMove settings place named told figure state surface core = do
   maybe (Right ()) (Left . refusedAt place . MoveAfterPresentation) (figurePresented figure)
-  made@(Made _ records _) <- makeMove settings place named figure state surface core
-  when (placeMove place > 1) $
+  made@(Made _ records _) <- makeMove settings place named told figure state surface core
+  when (figureMovedOn figure) $
     case [p | r <- records, Just p <- [leavesFigure figure state surface r]] of
       Right p : _ -> Left (refusedAt place (MoveLeavesFigure p))
       Left what : _ -> Left (refusedAt place (JoinBroken what))
@@ -557,15 +594,18 @@ runMove settings place named figure state surface core = do
 
 -- | The paper a step's moves are drawn on: the state the step starts from
 -- and its surface, and the turn-over or rotate the step has made so far, as
--- written, if it has made one.
+-- written, if it has made one; and whether the step has made a move before
+-- this one, which is every move after its first and every move of a
+-- @repeat@ after the repeat's first.
 data Figure = Figure
   { figureState :: !FoldState,
     figureSurface :: !(Surface V2),
-    figurePresented :: !(Maybe Text)
+    figurePresented :: !(Maybe Text),
+    figureMovedOn :: !Bool
   }
 
-makeMove :: RunSettings -> Here -> Map Name [MoveRecord] -> Figure -> FoldState -> Surface V2 -> Core -> Either SequenceError Made
-makeMove settings place named figure state surface = \case
+makeMove :: RunSettings -> Here -> Map Name [MoveRecord] -> Told -> Figure -> FoldState -> Surface V2 -> Core -> Either SequenceError Made
+makeMove settings place named told figure state surface = \case
   CoreFold sense amount line layers seed -> moved <$> foldMove settings place named state Turn sense amount line layers seed
   -- A pre-crease is the fold, checked over its whole path, laid flat again:
   -- one move and one record, its crease left without a direction.
@@ -577,7 +617,7 @@ makeMove settings place named figure state surface = \case
   -- as itself.
   CoreExpectRefused kind inner -> case inner of
     Nothing -> Left (refusedAt place (RefusalNotRaised kind))
-    Just (CoreMove origin core) -> case runMove settings place {placeOrigin = origin} named figure state surface core of
+    Just (CoreMove origin core) -> case runMove settings place {placeOrigin = origin} named told figure state surface core of
       Right _ -> Left (refusedAt place (RefusalNotRaised kind))
       Left err -> case refusalKindOf err of
         Just raised
@@ -623,6 +663,7 @@ makeMove settings place named figure state surface = \case
   -- A rotate turns the model on the page, the same side up, so the reader's
   -- side stays, by eighths of a turn (owner decision 10).
   CoreRotate eighths turning -> present (Rotated eighths turning) (eighthTurnsAbout ((case turning of Anticlockwise -> 1; Clockwise -> -1) * eighths))
+  CoreRepeat from to isometry -> repeatSteps settings place named told figure state surface from to isometry
   other -> Left (refusedAt place (MoveNotRunYet (moveWords other)))
   where
     moved (st, records) = Made st records []
@@ -632,6 +673,63 @@ makeMove settings place named figure state surface = \case
       let shown = thePresentation state
           shown' = about [applyRigid (displayOf state) p | p <- surfacePositions surface] `Rigid.after` shown
       Right (Made state {thePresentation = shown'} [presented (placeStep place) (placeMove place) (placeName place) (placeCaption place) (placeOrigin place) turn (theAnchor state) surface (shown, shown') (thePlacement state)] [])
+
+-- | @repeat@: the named steps over again, mirrored or turned if it says so
+-- ("Senbazuru.Sequence.Repeat" has the map, how a move is carried by it, and
+-- the check; the header here says what a run does with them).
+--
+-- Every copy is a move of the repeat's own step: its records sit at the
+-- repeat's step and move, as an unfold's of several moves do, and it is
+-- held to the step's figure as any move is, since the copies' arrows are
+-- drawn on it. A refusal of a copy is the repeat's, at the repeat's line.
+repeatSteps :: RunSettings -> Here -> Map Name [MoveRecord] -> Told -> Figure -> FoldState -> Surface V2 -> Name -> Maybe Name -> Maybe Isometry -> Either SequenceError Made
+repeatSteps settings place named told figure state surface from to isometry = do
+  let material = materialPoints (theWorking state)
+      room = toleranceOf (IM.elems material)
+      notYet = Left . refusedAt place . MoveNotRunYet
+      -- The checker has found each name a finished step's, so neither
+      -- refusal below is reached through it.
+      numbered name = maybe (notYet "a \"repeat\" of a step the sequence does not name") Right (M.lookup name (toldNumbers told))
+      asymmetric s = Left . refusedAt place . RepeatNotSymmetric s (elaboratedName =<< IM.lookup s (toldSteps told))
+  firstStep <- numbered from
+  lastStep <- maybe (Right firstStep) numbered to
+  box <- maybe (Left (refusedAt place (JoinBroken "the sheet has no extent"))) Right (boxFromPoints (IM.elems material))
+  carry <- case isometry of
+    Nothing -> Right Nothing
+    Just written -> case carryOf box written of
+      Left (Just p) -> asymmetric firstStep (MirrorLineIsAPoint (inSheetLengths box p))
+      Left Nothing -> notYet "a \"repeat\" mirrored or turned about a point that is not a corner, the centre, (u, v) or the midpoint of an edge,"
+      Right found -> case sheetLeaves room found (theWorking state) of
+        Just ((a, b), (a', b')) -> asymmetric firstStep (SheetSideLeaves (inSheetLengths box a, inSheetLengths box b) (inSheetLengths box a', inSheetLengths box b'))
+        Nothing -> Right (Just found)
+  let -- One move of step s over again, then held to what the original did.
+      again s (st, surf, made, got, names) (j, CoreMove origin core) = do
+        copy <- case (carry, core) of
+          (_, CoreMark {}) -> notYet "a \"repeat\" of a step that holds a \"mark\", whose copy would give its name a second time,"
+          (Nothing, _) -> Right core
+          (Just found, _) -> first (refusedAt place . MoveNotRunYet . ("a \"repeat\", mirrored or turned, of " <>)) (carriedMove found core)
+        let written = fromMaybe (originWritten origin) (if isJust carry then writtenAs copy else Nothing)
+            here = place {placeOrigin = (placeOrigin place) {originWritten = written}}
+            -- An expect refused hands its inner move's own origin to what
+            -- it runs, and that span is the original's line: the copy's
+            -- is the repeat's.
+            atRepeat = case copy of
+              CoreExpectRefused kind (Just (CoreMove inner expected)) -> CoreExpectRefused kind (Just (CoreMove inner {originSpan = originSpan (placeOrigin place)} expected))
+              other -> other
+            shownTurned = listToMaybe [prettyMove (originWritten (recordOrigin r)) | r <- made, Presentation _ <- [recordKind r]]
+            drawnOn = figure {figurePresented = shownTurned, figureMovedOn = figureMovedOn figure || (s, j) /= (firstStep, 1)}
+        Made st' records refused <- runMove settings here names told drawnOn st surf atRepeat
+        let originals = [r | r <- toldRecords told, recordStep r == s, recordMoveIndex r == j]
+        maybe (Right ()) (asymmetric s) (notRepeated box room carry originals records)
+        Right (st', maybe surf recordAfter (listToMaybe (reverse records)), made ++ records, got ++ refused, names)
+      -- A step over again. Inside the repeat its name then means the copy:
+      -- a later step of the range that says @unfold NAME@ or @hinge of
+      -- NAME@ is carried to the copy, not back to the original.
+      step (st, surf, made, got, names) (s, original) = do
+        (st', surf', made', got', _) <- foldM (again s) (st, surf, made, got, names) (zip [1 ..] (elaboratedMoves original))
+        Right (st', surf', made', got', maybe names (\name -> M.insert name (drop (length made) made') names) (elaboratedName original))
+  (final, _, made, got, _) <- foldM step (state, surface, [], [], named) [(s, original) | s <- [firstStep .. lastStep], Just original <- [IM.lookup s (toldSteps told)]]
+  Right (Made final made got)
 
 -- | A fold, as the header lays out.
 foldMove :: RunSettings -> Here -> Map Name [MoveRecord] -> FoldState -> MoveKind -> Sense -> Amount -> Line -> Layers -> Maybe Point -> Either SequenceError (FoldState, [MoveRecord])
@@ -915,30 +1013,7 @@ creaseThrough place line state folded foldAt letter chosen = do
 -- faces joined by a crease lying flat are one piece of paper, whose shares
 -- run straight on.
 creasesOf :: Double -> [Share] -> [(MaterialSegment, [EdgeId], Assignment)]
-creasesOf room = mapMaybe crease . foldr place []
-  where
-    place share groups = case partition (any (continues share)) groups of
-      (meeting, apart) -> (share : concat meeting) : apart
-    continues a b =
-      shareAs a == shareAs b
-        && or [norm (p ^-^ q) <= room | p <- [shareFrom a, shareTo a], q <- [shareFrom b, shareTo b]]
-        && all (\p -> distanceToLine (shareFrom a, shareTo a) p <= room) [shareFrom b, shareTo b]
-    distanceToLine (p, q) x = abs (cross2 (q ^-^ p) (x ^-^ p)) / norm (q ^-^ p)
-    -- A group's shares lie along one line, so they are put in order along
-    -- the first one's direction, and the crease runs from the first end to
-    -- the last.
-    crease group = case group of
-      first' : _ ->
-        let along x = dot (x ^-^ shareFrom first') (shareTo first' ^-^ shareFrom first')
-            ordered = sortOn (along . shareFrom) (map forwards group)
-            forwards share = if along (shareTo share) < along (shareFrom share) then share {shareFrom = shareTo share, shareTo = shareFrom share, shareEdges = reverse (shareEdges share)} else share
-            ends = concat [[shareFrom share, shareTo share] | share <- ordered]
-         in Just
-              ( MaterialSegment (MaterialPoint (minimumBy (comparing along) ends)) (MaterialPoint (maximumBy (comparing along) ends)),
-                concatMap shareEdges ordered,
-                shareAs first'
-              )
-      [] -> Nothing
+creasesOf room shares = [(MaterialSegment (MaterialPoint a) (MaterialPoint b), es, letter) | (a, b, letter, es) <- joinedAlong room [(shareFrom share, shareTo share, shareAs share, shareEdges share) | share <- shares]]
 
 -- | Move the anchor to one of the faces given, which folding then holds
 -- still, chosen as 'sheetState' chooses the default anchor ('anchorIn',

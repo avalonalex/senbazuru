@@ -1287,9 +1287,29 @@ refused with folding's own `TornAt` or `AngleNotAchieved`
   the isometry's image of the original's, with the same assignments, **and** each
   hinge segment's material image must turn by the same net angle change. Otherwise
   it is refused as `RepeatNotSymmetric`.
+  - **As built** (N22 of the [M4 plan](m4-plan.md),
+    [C179](decisions.md#changes-since-draft-v2)): the two comparisons are one. The
+    creases a move *folded*, those it turned about and those it drew, are compared
+    as stretches on the sheet, each with its letter after the move and its change
+    of angle. Comparing only the creases a move *drew* refuses every plain `repeat`
+    of a fold that drew its crease, since the second time the crease is there and
+    the copy draws none ([decisions §10](decisions.md#10-corrections), item 46).
+  - The refusal names the step repeated and what does not map: a side of the
+    sheet's outline, or a crease, in sheet lengths.
+  - A carried name is no proof, which is why there is a check at all: a step name
+    in `unfold NAME` or `hinge of NAME` is not a place, so the map does not move it.
 - **The page.** It is one figure carrying a repeat range. Expanded moves get derived
   names and are each checked. There is no `repeat … behind`, because turning and
   mirroring together would flip every layer twice.
+  - **As built** (C179): no rule for a derived name was written, and the plainest
+    was taken. Inside a repeat, the name of a step the repeat has already copied
+    means the copy; a step outside the range means itself; after the repeat the
+    copies are reached together by the name of the step that holds it. No copy has
+    a name a source can write. Every copy is a move of the repeat's step, so it is
+    held to that step's one figure ([§6.5](#65-figures-holding-several-moves), owner decision
+    78), which refuses `repeat A..B` where B turns paper A moved. Both are for the
+    owner to confirm. The repeat range on a run's page follows
+    [#643](https://github.com/avalonalex/senbazuru/issues/643).
 
 **Example** [py]. On the blintz, `repeat c1 turned 1/4 about centre` uses
 (x, y) ↦ (1 − y, x). That takes corner south-east to corner north-east, and edge 8's
@@ -1626,7 +1646,7 @@ lives in `Sequence.Error` with its `Explain` instance, which is also where
 | `JoinBroken` | `MoveFailure` | invariant 6 | which quantity differed, and by how much |
 | `MoveLeavesFigure` | `MoveFailure` ([C154](decisions.md#changes-since-draft-v2)) | §6.5 | the move; a point of the paper, inside a face the move turns, on the sheet in sheet lengths, as `ReanchorNotFlat` holds its point ([C96](decisions.md#changes-since-draft-v2)), since `MaterialPoint` lives in `Sequence.Record`, which imports `Sequence.Error`; "start a new step" |
 | `MoveAfterPresentation` | `MoveFailure`, with no kind for `expect refused` to name ([C154](decisions.md#changes-since-draft-v2)) | §6.5, owner decision 78: a move after a turn-over or rotate in the same step | the move; the turn-over or rotate as written; "start a new step" |
-| `RepeatNotSymmetric`, `CheckpointOutlineDiffers` | `MoveFailure` | §9 | the first differing crease, hinge turn or outline point |
+| `RepeatNotSymmetric`, `CheckpointOutlineDiffers` | `MoveFailure` | §9 | the first differing crease, hinge turn or outline point. `RepeatNotSymmetric` as built ([C179](decisions.md#changes-since-draft-v2)): the step repeated, by number and name, and one of a mirror line that is a point, a side of the sheet's outline with the stretch it is carried onto, a crease the step folded with the stretch it is carried onto, or a crease the copy folded that is no image; points on the sheet in sheet lengths, as `MoveLeavesFigure` holds its point |
 | `UnfoldChangedSince` | `MoveFailure` | §6.4: a later move changed a crease the unfold would turn back | the crease's material segment |
 | `NotModelled` | `MoveFailure`, reaching the CLI through `runRefusal` from a run that returned `Right` | §9 | the quoted text |
 | `RefusalNotRaised`, `RefusedDifferently` | `MoveFailure` | §9; no kind, so not expectable ([owner decision 50](decisions.md#9-owner-decisions)) | the kinds |
