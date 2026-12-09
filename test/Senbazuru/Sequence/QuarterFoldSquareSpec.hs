@@ -121,8 +121,10 @@ spec = describe "test 2: the quarter fold from a plain square" . beforeAll build
   -- the fixture's own crease pattern with the flat creases lettered F. So
   -- T1 to T5 alone do not tell a crease made at its step from one drawn flat
   -- a step early; the counts in the first item do, and T4 has nothing to
-  -- place. Red if a rule were tightened to refuse a flat crease drawn early,
-  -- which would be worth doing and is then 09 §2.3's to say first.
+  -- place. That is by decision (owner decision 95, PRDs\/decisions.md): the
+  -- counts are the check, and there is no sixth rule, since "no written
+  -- crease is flat" is false of a correct run with a pre-crease or an unfold.
+  -- Red if a rule were tightened to refuse a flat crease drawn early.
   it "passes test 1's written states too, which the rules tell from these only by their counts" $ \t -> do
     theirs <- right (checkSequence quarterFold >>= runSequence defaultRunSettings (tSheets t) . elaborate >>= writeSequence noFileHeader)
     ours <- mapM writtenState (otherFrames theirs)
