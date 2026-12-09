@@ -165,8 +165,35 @@
 -- creasing skips a face that was counted or the count misses one that would
 -- be crossed.
 --
--- Choosing the fewest layers that turn by themselves, and refusing a choice
--- lying under paper that stays, are not built yet.
+-- == The fewest layers that turn by themselves
+--
+-- The third way to choose is an author's \"top flap\": no count, only the
+-- side of the line that moves. 'FewestLayers' tries one layer, then two, and
+-- takes the first count that 'NearestLayers' accepts and 'uncoupled' lets
+-- turn, the check the next section describes. On the square base, folded
+-- about the line a kite fold makes, one sheet of the top flap is joined to
+-- the other and two is the answer.
+--
+-- Two things about it that are easy to get wrong:
+--
+-- __The side that moves changes the answer.__ Fold a square in half and
+-- draw a line across one corner, clear of the fold. If the corner is to
+-- move, one layer turns by itself. If the other side is to move, the side
+-- the fold is on, the top layer is joined through the fold to the layer
+-- under it, and the answer is both.
+--
+-- __It is every stack again.__ The counts it tries are 'NearestLayers'
+-- counts, taken on every stack the line passes over. On the folded crane a
+-- line under one wing gives every layer under the line, sixteen faces, and
+-- not the wing's four: four layers is the wing with half the tail, and that
+-- half of the tail is joined to its other half. A flap among several the
+-- line passes under is named by a seed.
+--
+-- Where even every layer under the line cannot turn, the refusal is
+-- 'NoUncoupledFlap'. That takes paper the line passes over without cutting,
+-- which the next section comes to.
+--
+-- Refusing a choice lying under paper that stays is not built yet.
 --
 -- == A choice that cannot fold by itself
 --
@@ -187,6 +214,14 @@
 -- part are one piece of paper. On the crane's wing, of the sixteen ways to
 -- choose among its four faces at folded y = 1\/4, two pass: all four, and
 -- none.
+--
+-- The walk is also refused where it steps onto a face that was left whole
+-- and lies across the line, with a corner beyond it. That face would have
+-- to turn with the paper it is joined to and stay with the rest of itself,
+-- and it has no crease to do it by. It need not lead round to a chosen
+-- face: fold a square in half, choose the top layer alone, and move the
+-- side the fold is on. The top layer's two halves are parted cleanly, and
+-- its moving half is still joined through the fold to the layer underneath.
 --
 -- 'selectLayers' asks the same of the flap it finds. A flap found by cutting
 -- every layer can hold both halves of a face only round a face the line
@@ -937,7 +972,7 @@ fromFlat = \case
 
 -- | How an author says which paper a fold moves.
 --
--- Two ways so far; the module header says which are to come.
+-- Three ways so far; the module header says what is to come.
 data Selector
   = -- | The flap containing a __seed__: a point on the paper that is to move,
     -- given where it is on the unfolded sheet, with the faces of
@@ -959,6 +994,12 @@ data Selector
     -- side of it. Which side then moves is the caller's to say, to
     -- 'uncoupled'.
     NearestLayers !Bool !Int
+  | -- | The fewest of the nearest layers that can turn about the line by
+    -- themselves: @FewestLayers fromAbove seed picked@, the reader's side as
+    -- 'NearestLayers' takes it, and the side of the line that moves as a
+    -- point of the sheet with the faces it picks, as 'FlapContaining'
+    -- carries its seed. The point only names a side.
+    FewestLayers !Bool !V2 ![FaceId]
   deriving stock (Eq, Show)
 
 -- | Everything that stops 'selectLayers' choosing the paper a fold moves.
@@ -994,8 +1035,8 @@ data SelectLayersError
     ChosenFaceStays !FaceId
   | -- | The faces chosen are __coupled__: cut along the fold line, the paper
     -- that would turn is still joined to paper that stays. Carries a chosen
-    -- face whose two halves are still one piece, and the face that joins
-    -- them: one the line passes over and does not cut.
+    -- face, and a face its moving part is joined to that the line passes
+    -- over and does not cut.
     SelectionCoupled !FaceId !FaceId
   | -- | Fewer than one layer was asked for. Carries the number.
     LayerCountBelowOne !Int
@@ -1012,6 +1053,10 @@ data SelectLayersError
     -- Carries the face, a point of the line where it is among them, and a
     -- point where it is not, both in the folded model's coordinates.
     DepthChangesAlong !FaceId !V2 !V2
+  | -- | No count of the nearest layers can turn about the line by itself,
+    -- not even every layer under it. Carries how many layers that is, and
+    -- the two faces 'SelectionCoupled' names for that last count.
+    NoUncoupledFlap !Int !FaceId !FaceId
   deriving stock (Eq, Show)
 
 instance Explain SelectLayersError where
@@ -1052,7 +1097,7 @@ instance Explain SelectLayersError where
       "the paper chosen cannot fold along this line by itself: the part of"
         <> " face "
         <> tshow f
-        <> " that would turn is still joined to the part that stays, through"
+        <> " that would turn is still joined to paper that stays, through"
         <> " face "
         <> tshow g
         <> ", which lies across the line and is not cut along it"
@@ -1081,6 +1126,14 @@ instance Explain SelectLayersError where
         <> ", "
         <> num y'
         <> "), so counting layers does not say whether it folds"
+    NoUncoupledFlap n (FaceId f) (FaceId g) ->
+      "no number of layers folds along this line by itself: even all "
+        <> tshow n
+        <> " under it leave the part of face "
+        <> tshow f
+        <> " that would turn joined to paper that stays, through face "
+        <> tshow g
+        <> ", which lies across the line and is not cut along it"
 
 -- | The faces a fold along a line moves.
 --
@@ -1099,6 +1152,9 @@ instance Explain SelectLayersError where
 -- passes through them. The layer order is read from 'foldedFrame''s
 -- @faceOrders@, as 'carryOrders' reads it, so a fold that wears none is
 -- refused as 'LayersNotCounted' wherever two faces overlap under the line.
+-- 'FewestLayers' answers the same kind of thing, the faces to crease, for
+-- the smallest count that 'uncoupled' lets turn with the side given moving.
+--
 -- A count greater than the layers there are takes them all. Where the line
 -- passes through the inside of no face, off the paper or along its edge, the
 -- answer is no faces and not a refusal.
@@ -1110,8 +1166,34 @@ selectLayers (FlapContaining seed picked) ends folded = do
   let reached = reachFrom under (lineCrossed under) [standingOn (lineCrossed under) f (lineMoving under) | FaceId f <- picked]
   maybe (Right ()) Left (coupling under (lineCrossed under) reached)
   pure (S.fromList [FaceId f | (f, _) <- M.keys reached])
-selectLayers (NearestLayers fromAbove n) (from, to) folded = do
+selectLayers (NearestLayers fromAbove n) ends folded = do
   when (n < 1) (Left (LayerCountBelowOne n))
+  layersUnder fromAbove ends folded >>= nearestOf n
+selectLayers (FewestLayers fromAbove seed picked) ends folded = do
+  counted <- layersUnder fromAbove ends folded
+  let deepest = maximum (0 : map (length . stretchFaces) (snd counted))
+      -- The fewest first. A count that takes a face at one place and not at
+      -- another is no choice at all, and one that is coupled is a choice
+      -- that cannot turn; either way the next count is tried. The last
+      -- count takes every layer under the line, so it has no next. Where
+      -- the line passes under no paper the first count is the last, and
+      -- takes nothing.
+      try n = case nearestOf n counted of
+        Left DepthChangesAlong {} | n < deepest -> try (n + 1)
+        Left err -> Left err
+        Right chosen -> case uncoupled (seed, picked) ends chosen folded of
+          Right () -> Right chosen
+          Left SelectionCoupled {} | n < deepest -> try (n + 1)
+          Left (SelectionCoupled f g) -> Left (NoUncoupledFlap n f g)
+          Left err -> Left err
+  try 1
+
+-- | The layers under a fold line, for counting: the stretch of the line that
+-- was read, clear of the model at both ends, and the faces under each part
+-- of it, nearest the reader first ('orderedCover'). Refused where a crease
+-- lies along the line.
+layersUnder :: Bool -> (V2, V2) -> Folded -> Either SelectLayersError ((V2, V2), [CoverStretch])
+layersUnder fromAbove (from, to) folded = do
   let model = foldedFrame folded
   sheet <- first SelectionNotFlat (flatSheet model)
   let hair = sheetHair sheet
@@ -1128,6 +1210,13 @@ selectLayers (NearestLayers fromAbove n) (from, to) folded = do
     [] -> Right ()
   let (start, end) = acrossTheModel sheet (from, to)
   cover <- first LayersNotCounted (orderedCover fromAbove model (faceOrders model) (start, end))
+  pure ((start, end), cover)
+
+-- | The faces among the nearest so many layers wherever the line passes
+-- through them, or the first face that is among them at one place and not
+-- at another.
+nearestOf :: Int -> ((V2, V2), [CoverStretch]) -> Either SelectLayersError (S.Set FaceId)
+nearestOf n ((start, end), cover) = do
   -- Each face with every stretch it lies under: whether it is among the
   -- nearest n there, and the middle of the stretch.
   let seen =
@@ -1170,11 +1259,15 @@ selectLayers (NearestLayers fromAbove n) (from, to) folded = do
 -- the line, where nothing turns, so it was chosen by mistake, and walking
 -- from it would start the walk on the wrong side.
 --
+-- Also refused, as coupled: a walk that steps onto a face left whole with a
+-- corner beyond the line, whether or not it leads on to a chosen face. The
+-- header has the example.
+--
 -- What it does not refuse: a choice the line crosses no face of, all on the
--- moving side. Such a fold turns about creases already there and cuts
--- nothing, so there are no two halves to find joined. An empty choice passes
--- for the same reason; 'creaseLayersThrough' refuses that one, as
--- 'NoLayersChosen'.
+-- moving side and joined to nothing that lies across the line. Such a fold
+-- turns about creases already there and cuts nothing, so there are no two
+-- halves to find joined. An empty choice passes for the same reason;
+-- 'creaseLayersThrough' refuses that one, as 'NoLayersChosen'.
 uncoupled :: (V2, [FaceId]) -> (V2, V2) -> S.Set FaceId -> Folded -> Either SelectLayersError ()
 uncoupled side ends chosen folded = do
   under <- underTheLine side ends folded
@@ -1303,9 +1396,12 @@ reachFrom under cut starts = go (M.fromList [(x, Nothing) | x <- starts]) starts
         let found = M.fromList [(y, Just x) | x <- reverse frontier, y <- M.findWithDefault [] x beside, not (M.member y seen)]
          in go (M.union seen found) (M.keys found)
 
--- | The refusal for a walk that reached the far half of a cut face, if it
--- did: the lowest such face, and the face the way there first crosses the
--- line by.
+-- | The refusal for a walk that reached paper that stays, if it did.
+--
+-- First, the far half of a cut face: the lowest such face, and the face the
+-- way there first crosses the line by. Failing that, a face left whole with
+-- a corner beyond the line: the lowest such face, named second, and first
+-- the chosen face the way to it started from.
 --
 -- The walk starts on the moving side, and a half joins only places on its
 -- own side. So the way to a far half goes through a face left whole, and the
@@ -1314,13 +1410,20 @@ reachFrom under cut starts = go (M.fromList [(x, Nothing) | x <- starts]) starts
 -- rule says cannot happen.
 coupling :: UnderTheLine -> IS.IntSet -> M.Map Place (Maybe Place) -> Maybe SelectLayersError
 coupling under cut reached = case [f | f <- IS.toList cut, M.member (f, far) reached] of
-  [] -> Nothing
   f : _ ->
-    let way x = x : maybe [] way (M.findWithDefault Nothing x reached)
-        fromTheStart = reverse (way (f, far))
-        bridges = [g | (g, 0) <- fromTheStart, IS.member g beyond]
+    let bridges = [g | (g, 0) <- fromTheStart (f, far), IS.member g beyond]
      in Just (SelectionCoupled (FaceId f) (FaceId (case bridges of g : _ -> g; [] -> f)))
+  -- No cut face was reached on its far side. The walk may still have stepped
+  -- onto a face left whole that lies across the line: paper that would have
+  -- to turn with what it is joined to and stay with the rest of itself.
+  [] -> case [g | (g, 0) <- M.keys reached, IS.member g beyond] of
+    [] -> Nothing
+    g : _ -> case fromTheStart (g, 0) of
+      (f, _) : _ -> Just (SelectionCoupled (FaceId f) (FaceId g))
+      [] -> Nothing
   where
+    way x = x : maybe [] way (M.findWithDefault Nothing x reached)
+    fromTheStart = reverse . way
     far = negate (lineMoving under)
     sheet = lineSheet under
     beyond =

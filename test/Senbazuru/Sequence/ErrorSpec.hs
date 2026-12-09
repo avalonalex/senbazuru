@@ -390,6 +390,7 @@ noKind =
     "LineAlongACrease",
     "LayersNotCounted",
     "DepthChangesAlong",
+    "NoUncoupledFlap",
     "CannotFold",
     "PaperStillInTheAir",
     "FaceNotConvex",
@@ -524,7 +525,8 @@ selectLayersSamples =
     LayerCountBelowOne 0,
     LineAlongACrease (FaceId 0) (FaceId 1),
     LayersNotCounted (UnorderedCover (FaceId 0) (FaceId 1) (V2 0 0)),
-    DepthChangesAlong (FaceId 0) (V2 0 0) (V2 1 0)
+    DepthChangesAlong (FaceId 0) (V2 0 0) (V2 1 0),
+    NoUncoupledFlap 4 (FaceId 0) (FaceId 1)
   ]
 
 -- | Every refusal of creasing through layers and of carrying their order.

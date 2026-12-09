@@ -863,7 +863,9 @@ implement it are [05](05-prd-library-additions.md)'s.
      ([gap-layer-selective-folds](research/gap-layer-selective-folds.md) finding 9).
 3. **Cut only the selected faces, and walk from the moving side.** Reaching the
    other half of a selected face means the selection is coupled. It is refused,
-   naming the joining face.
+   naming the joining face. So is reaching a face left whole that lies across
+   the line, with a corner beyond it: it would have to turn and stay at once
+   ([C182](decisions.md#changes-since-draft-v2)).
 4. **Check what covers the flap.** Refuse as `FlapCovered` if a stationary face is
    nearer than a selected face on the side the flap turns towards. This runs before
    `Flap`'s sweep, so a fold asked for in the wrong direction stops here and never
