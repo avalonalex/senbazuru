@@ -256,7 +256,9 @@
 --
 -- __It reads under the line and nowhere else.__ Paper that stays and lies
 -- over the flap further out, without reaching the line, is not seen here.
--- A fold that sweeps the flap round is what meets it.
+-- A fold that sweeps the flap round is what meets it. And paper with an
+-- edge along the line is not under it at all, so a flap that hinges on a
+-- crease already there is never refused as covered, whatever lies on it.
 --
 -- == Creasing only the chosen layers
 --
@@ -1276,19 +1278,39 @@ coverUnder fromAbove (from, to) folded = do
 -- through it.
 --
 -- The refusal names the first such place along the line: the chosen face
--- nearest that side with something over it, the nearest face over it, and
--- the middle of the stretch.
+-- nearest that side with something over it, the face not chosen that is
+-- nearest that side, which need not be the one touching it, and the middle
+-- of the stretch.
 --
--- Three things it does not do. It reads only under the line, so paper that
--- stays and lies over the flap further out, without reaching the line, is
--- not seen; a fold sweeping the flap round is what meets that. It does not
--- ask which side of the line moves, since under the line every face is
--- either cut, and chosen, or left whole, and staying. And a line along a
--- crease is not refused here as it is for a count: the paper hinging there
--- has no inside under the line and is not read, and whatever else the line
--- runs through still is.
+-- It needs the fold's layer order, and refuses as 'LayersNotCounted' where
+-- two faces under the line have none, whatever was chosen. A chosen face
+-- the fold does not have is 'ChosenFaceNotInFold', as for 'uncoupled'. An
+-- empty choice passes.
+--
+-- Three things it does not do:
+--
+-- __It reads only under the line.__ Paper that stays and lies over the flap
+-- further out, without reaching the line, is not seen; a fold sweeping the
+-- flap round is what meets that.
+--
+-- __It does not ask which side of the line moves.__ Under the line every
+-- face is either cut, and chosen, or left whole, and staying. That is true
+-- of a choice 'uncoupled' has passed, so ask that first.
+--
+-- __It sees nothing of a fold about a crease already there.__ Paper with an
+-- edge along the line has no inside under it and is in no stretch, so a
+-- flap hinging on an existing crease is never refused here, even with
+-- paper lying on it right at the hinge. A count refuses such a line
+-- ('LineAlongACrease') because it could not see what it counts; this does
+-- not, because a seed's flap there is a fold to allow, and it still reads
+-- whatever else the line runs through the inside of.
 uncovered :: Bool -> (V2, V2) -> S.Set FaceId -> Folded -> Either SelectLayersError ()
 uncovered towardsAbove ends chosen folded = do
+  sheet <- first SelectionNotFlat (flatSheet (foldedFrame folded))
+  let present = S.fromList (map panelId (sheetPanels sheet))
+  case S.toList (chosen S.\\ present) of
+    f : _ -> Left (ChosenFaceNotInFold f)
+    [] -> Right ()
   ((start, end), cover) <- coverUnder towardsAbove ends folded
   let middle s = start ^+^ (((stretchFrom s + stretchTo s) / 2) *^ (end ^-^ start))
       covered =

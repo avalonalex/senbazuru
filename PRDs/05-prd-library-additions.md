@@ -1134,7 +1134,9 @@ towards +z. It is not part of `selectLayers`, which takes no direction. It
 reads `orderedCover` from the side turned towards and refuses, as
 `FlapCovered f g p`, the first stretch where a face that was not chosen
 comes before a chosen one: the chosen face, the face over it, and the middle
-of the stretch in folded coordinates. It reads under the line only.
+of the stretch in folded coordinates. It reads under the line only, and
+never refuses a flap that hinges on a crease already there, whose paper has
+an edge on the line and is in no stretch.
 
 **Semantics.** Specified in [02 §6.3](02-language-semantics.md#63-which-layers) from
 [gap-layer-selective-folds](research/gap-layer-selective-folds.md) "(a) A rule

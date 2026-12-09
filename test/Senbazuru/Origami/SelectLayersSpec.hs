@@ -737,14 +737,23 @@ spec = do
         -- only one looked at, or the nearest face were named as the cover.
         first rounded (uncovered True diagonal (S.fromList [FaceId 2, FaceId 0]) folded) `shouldBe` covering 0 1
 
-      it "reads a line along a crease, where a count is refused" $ \folded -> do
+      it "does not refuse a line along a crease, as a count does" $ \folded -> do
         -- x = 1/2 is a fold of the quarter fold. The paper hinging there
-        -- has no inside under the line, so nothing is found over anything.
+        -- has no inside under the line, and here nothing else is under it,
+        -- so this shows only that the count's refusal is not this one's.
         uncovered True (V2 0.5 0, V2 0.5 1) (S.fromList [FaceId 2]) folded `shouldBe` Right ()
         [() | Left LineAlongACrease {} <- [nearest True 1 (V2 0.5 0, V2 0.5 1) folded]] `shouldBe` [()]
 
+      it "refuses a face the fold does not have" $ \folded ->
+        uncovered True diagonal (S.fromList [FaceId 99]) folded `shouldBe` Left (ChosenFaceNotInFold (FaceId 99))
+
       it "refuses a line of no length" $ \folded ->
         uncovered True (V2 0.5 0, V2 0.5 0) (S.fromList [FaceId 2]) folded `shouldBe` Left FoldLineWithoutLength
+
+    it "cannot say without a layer order, whatever was chosen" $ do
+      -- The file records no order, and this fold was not given one.
+      folded <- sheetFrom "examples/quarter-fold.fold" >>= folding
+      [() | Left (LayersNotCounted UnorderedCover {}) <- [uncovered True (V2 0.5 0, V2 1 0.5) S.empty folded]] `shouldBe` [()]
 
     describe "on the square base" $ beforeAll (squareBase >>= stacked) $ do
       let kite = (V2 0 0, V2 0.5 (0.5 * tan (pi / 8)))
