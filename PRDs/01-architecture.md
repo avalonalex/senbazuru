@@ -395,8 +395,9 @@ and "the golden does not move" ("Done when").
 >   unchanged fixture.
 > - **Authoring.** The same moves from `sheet square` write coarser crease graphs,
 >   so frames are compared by material identity, which piece of paper each vertex
->   and edge is, by five rules per state. T1: each fixture edge lies inside exactly
->   one written edge with the same angle, or inside none at angle 0. T2: the
+>   and edge is, by five rules per state, with each state's counts of vertices,
+>   edges and faces pinned beside them. T1: each fixture edge lies inside exactly
+>   one written edge with the same angle, or is a crease at angle 0 inside none. T2: the
 >   fixture edges inside a written edge cover it. T3: each written vertex sits at a
 >   fixture vertex's material coordinates, positions within 1e-12 × `modelSpan`.
 >   T4: every other fixture vertex is placed at its fixture position, within the

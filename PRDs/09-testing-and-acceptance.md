@@ -284,7 +284,8 @@ adopts ([C48](decisions.md#changes-since-draft-v2)):
 
 | # | Rule | Red when |
 | --- | --- | --- |
-| T1 | Each fixture edge's material segment lies inside exactly one written edge with the same angle, or inside none and has angle 0 (a crease not yet made) | a crease drawn before its step; a wrong angle; step 2 creasing only the top layer |
+| Counts | The three states have 4, 4, 1 then 6, 7, 2 then 9, 12, 4 vertices, edges and faces | a crease drawn flat before its step, which T1 to T5 all pass |
+| T1 | Each fixture edge's material segment lies inside exactly one written edge with the same angle; or it is a crease with angle 0, one not yet made, and lies inside none. A border always lies inside one | a wrong angle, which a crease drawn before its step with its later angle has; step 2 creasing only the top layer; a border left out |
 | T2 | The fixture edges inside each written edge cover it: their lengths sum to its length | a written crease where the fixture has none, such as a precrease along the diagonal (0, 0)–(½, ½) |
 | T3 | Each written vertex sits at a fixture vertex's material coordinate, positions within 1e-12 × `modelSpan` | a vertex off the fixture's grid; a layer misplaced |
 | T4 | Each other fixture vertex is placed at its fixture position, same tolerance, by the written face or edge containing its material point ([05 L5](05-prd-library-additions.md#l5-motionsacross-creasestocome-and-a-non-convex-point-test)'s material-to-position map) | an uncreased region placed as if creased |
@@ -296,22 +297,27 @@ state 1 fails T2 alone.
 
 `QuarterFoldSquareSpec` holds the runner's three states to all five rules, and
 makes each red-when case by changing a written state by hand
-([C181](decisions.md#changes-since-draft-v2)). Three things it found that the
-table does not say:
+([C181](decisions.md#changes-since-draft-v2)). It found three things the table
+did not say. The first is still only here. The other two are in the table since
+[owner decision 95](decisions.md#9-owner-decisions)
+([C183](decisions.md#changes-since-draft-v2)): the Counts row, and T1's sentence
+about a border.
 
 - **Creasing one layer fails T4 as well as T1.** Command 4 checks T1 and T2 only.
   With positions too, the fixture's vertex at (0, ½) is placed by a written face
   that is said to be one flat piece and is folded, so T4 fails with T1.
-- **T1 as written lets a border go missing.** "Inside none and has angle 0" is
-  true of a border the run did not write, and T2 reads written edges only. The
-  spec reads T1's parenthesis, "a crease not yet made", as part of the rule: a
-  fixture edge may be inside no written edge only if it is a crease.
+- **T1 as first written let a border go missing.** It read "inside none and has
+  angle 0", which is true of a border the run did not write, and T2 reads
+  written edges only. So a fixture edge may be inside no written edge only if it
+  is a crease, which the spec asked from the start and the table now says.
 - **T1 to T5 do not see a crease drawn flat before its step.** Test 1's written
   states, which have all four creases from state 0 and letter the flat ones `F`,
-  pass all five. T1's first red-when, "a crease drawn before its step", is red
-  only when the crease is drawn with its later angle. The counts above, 4, 4, 1
-  then 6, 7, 2 then 9, 12, 4, are what tell a crease made at its step from one
-  drawn early, and the spec pins them.
+  pass all five. T1 is red for an early crease only when it is drawn with its
+  later angle. The counts are what tell a crease made at its step from one drawn
+  flat and early, since an early crease is at least one more edge, so they are a
+  row of the table and not a sixth rule. A rule such as "no written crease is
+  flat" would refuse it too, but is false of a correct run in general: a
+  pre-crease, or a fold unfolded again, leaves a flat crease.
 
 **Why not draft v2's clauses.** Draft v2 said "every written edge inside exactly
 one fixture edge's material segment" and "every unmatched fixture vertex lies on
