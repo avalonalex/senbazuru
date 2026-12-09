@@ -47,6 +47,7 @@ import Senbazuru.Origami.Flap (FlapError (..))
 import Senbazuru.Origami.Flat (FlatError (..))
 import Senbazuru.Origami.Folding (FoldingError (..), StartError (..))
 import Senbazuru.Origami.HingeSweep (SweepError (..))
+import Senbazuru.Origami.Stacking (StackingError (..))
 import Senbazuru.Origami.Surface (SurfaceError (..))
 import Senbazuru.Origami.ThroughLayers (SelectLayersError (..), ThroughError (..))
 import Senbazuru.Sequence.Error
@@ -69,6 +70,91 @@ spec = do
     -- a command's name or a flag would mean nothing.
     it "names no command and no flag" $
       [who | (who, msg) <- everyMessage, any (`T.isInfixOf` msg) ["senbazuru", "--", " run "]] `shouldBe` []
+
+  describe "a layer order that cannot be chosen" $ do
+    let first = "\"layers (2/5, 1/8) above (3/8, 5/9)\""
+        second = "\"layers (4/9, 3/8) above (1/8, 2/5)\""
+        notSolved = explain . StackingNotSolved craneRelations
+        shownThree = "layers (1/16, 1/8) above (3/16, 1/8) (internal faces 1 and 8), layers (1/16, 1/4) above (3/16, 1/4) (internal faces 1 and 12) or layers (1/16, 3/8) above (3/16, 3/8) (internal faces 1 and 14)"
+
+    -- Each of the next four turns red if the message stopped quoting the
+    -- author's line, or quoted a line other than the one whose faces the
+    -- solver named.
+    it "quotes the relation whose two points lie in one face" $
+      explain (StackingNotSolved (GivenRelation "layers (2/5, 1/8) above (2/5, 1/9)" (FaceId 9, FaceId 9) : craneRelations) (RelationOnOneFace (FaceId 9)))
+        `shouldBe` "\"layers (2/5, 1/8) above (2/5, 1/9)\" has both its points in one piece of paper, (internal face 9), and a relation is between two pieces that overlap"
+
+    it "quotes the relation between faces that do not overlap, and no other" $
+      notSolved (RelationNotOverlapping (FaceId 29) (FaceId 8))
+        `shouldBe` second <> " is between two pieces of paper, (internal faces 29 and 8), that share none in the folded model, so neither is above the other"
+
+    it "quotes both of two relations that say opposite things" $
+      explain (StackingNotSolved (craneRelations <> [GivenRelation "layers (3/8, 5/9) above (2/5, 1/8)" (FaceId 27, FaceId 9)]) (RelationsContradict [(FaceId 9, FaceId 27), (FaceId 27, FaceId 9)] [FaceId 9, FaceId 27]))
+        `shouldBe` first <> " and \"layers (3/8, 5/9) above (2/5, 1/8)\" say opposite things about (internal faces 9 and 27)"
+
+    it "quotes every relation no stacking satisfies, and says all of only for several" $ do
+      notSolved (RelationsContradict [(FaceId 9, FaceId 27), (FaceId 29, FaceId 8)] [FaceId 15, FaceId 65])
+        `shouldBe` "the layers can be stacked, but not with all of " <> first <> " and " <> second <> ": the constraint between (internal faces 15 and 65) is the one that could not be met"
+      notSolved (RelationsContradict [(FaceId 29, FaceId 8)] [FaceId 15, FaceId 65])
+        `shouldBe` "the layers can be stacked, but not with " <> second <> ": the constraint between (internal faces 15 and 65) is the one that could not be met"
+
+    -- Turns red if a line were quoted once for each time the solver names
+    -- its pair: four quotations of two lines.
+    it "quotes a relation written twice as two lines, however often the solver names its pair" $
+      explain (StackingNotSolved (craneRelations <> [GivenRelation "layers (2/5, 1/8) above (3/8, 1/2)" (FaceId 9, FaceId 27)]) (RelationsContradict [(FaceId 9, FaceId 27), (FaceId 9, FaceId 27)] [FaceId 15, FaceId 65]))
+        `shouldBe` "the layers can be stacked, but not with all of " <> first <> " and \"layers (2/5, 1/8) above (3/8, 1/2)\": the constraint between (internal faces 15 and 65) is the one that could not be met"
+
+    -- A relation is matched by the pair as it was handed to the solver. Seen
+    -- from the white side that is the written pair turned round, and a
+    -- message that matched either way round would quote the wrong line when
+    -- an author wrote a relation and its opposite. Turns red if a refusal
+    -- naming a pair nothing handed over were given a quoted line anyway, or
+    -- if a refusal of no relation lost the solver's words.
+    it "falls back on the solver's own words for a pair no relation handed it, and for a refusal of no relation" $ do
+      let unmatched =
+            [ RelationOnOneFace (FaceId 27),
+              RelationNotOverlapping (FaceId 27) (FaceId 9),
+              RelationsContradict [(FaceId 27, FaceId 9), (FaceId 9, FaceId 27)] [FaceId 9, FaceId 27],
+              RelationsContradict [(FaceId 9, FaceId 27), (FaceId 27, FaceId 10)] [FaceId 15, FaceId 65],
+              NotFlat 0.5,
+              StackingRefused (GaveUpStacking 12)
+            ]
+      [err | err <- unmatched, notSolved err /= explain err] `shouldBe` []
+
+    -- Turns red if more than three pairs were listed, if the count of the
+    -- rest were of all five, or if "at least" were dropped from a count the
+    -- search did not finish.
+    it "counts the stackings left, shows three open pairs and counts the rest" $ do
+      explain (StillAmbiguous (Exactly 3) openOnTheCrane)
+        `shouldBe` "the relations given leave 3 layer orders, and they have to leave one; another relation would narrow them, such as "
+          <> shownThree
+          <> ", each of which holds in some of them and the other way round in the rest, or one between any of 2 more pairs of faces"
+      explain (SeveralStackings (AtLeast 5) openOnTheCrane)
+        `shouldBe` "the paper has at least 5 layer orders and nothing says which is meant; a relation would narrow them, such as "
+          <> shownThree
+          <> ", each of which holds in some of them and the other way round in the rest, or one between any of 2 more pairs of faces"
+
+    it "speaks of one open pair as one, of three with none left over, and of none not at all" $ do
+      explain (StillAmbiguous (Exactly 2) (take 1 openOnTheCrane))
+        `shouldBe` "the relations given leave 2 layer orders, and they have to leave one; another relation would narrow them, such as layers (1/16, 1/8) above (3/16, 1/8) (internal faces 1 and 8), which holds in some of them and the other way round in the rest"
+      explain (SeveralStackings (Exactly 5) (take 3 openOnTheCrane))
+        `shouldBe` "the paper has 5 layer orders and nothing says which is meant; a relation would narrow them, such as " <> shownThree <> ", each of which holds in some of them and the other way round in the rest"
+      explain (StillAmbiguous (Exactly 2) []) `shouldBe` "the relations given leave 2 layer orders, and they have to leave one"
+
+    -- The done-when of the stacking lane: @expect refused K@ is met when
+    -- 'refusalKindOf' gives K, which is all the runner compares. Turns red
+    -- if either counting refusal, or one of the solver's three, lost its
+    -- kind or took another's.
+    it "has the kind expect refused names, for the two counting refusals and the solver's three" $
+      map
+        (refusalKindOf . stepRefusal . ChoosingStacking)
+        [ StillAmbiguous (Exactly 3) openOnTheCrane,
+          SeveralStackings (Exactly 5) openOnTheCrane,
+          StackingNotSolved craneRelations (RelationOnOneFace (FaceId 9)),
+          StackingNotSolved craneRelations (RelationNotOverlapping (FaceId 9) (FaceId 27)),
+          StackingNotSolved craneRelations (RelationsContradict [(FaceId 9, FaceId 27)] [FaceId 15, FaceId 65])
+        ]
+        `shouldBe` map (Just . RefusalKind) ["StillAmbiguous", "SeveralStackings", "RelationOnOneFace", "RelationNotOverlapping", "RelationsContradict"]
 
   describe "a static refusal" $ do
     it "opens with its step and the step's name, the only place a Haskell author can look" $
@@ -283,6 +369,13 @@ noKind =
     -- The library's refusals of choosing layers, creasing through them and
     -- carrying their order, all but LineStopsOnTheModel: the runner's own
     -- fault, or a face that is not convex, which is a gap in the library.
+    -- Choosing a layer order: the paper is not flat or not sound, or the
+    -- runner asked for a stacking by a number that is not there.
+    "StackingRefused",
+    "NotFlat",
+    "NonConvexFace",
+    "NoSuchStacking",
+    "NoSuchComponent",
     "SelectionNotFlat",
     "FoldLineWithoutLength",
     "SeedPicksNoFace",
@@ -326,6 +419,7 @@ everyRefusal =
     <> [("FlapFolding " <> named e, named e, stepRefusal (FlapRefused (FlapFolding e))) | e <- foldingSamples]
     <> [(named e, named e, stepRefusal (SelectLayersRefused e)) | e <- selectLayersSamples]
     <> [(named e, named e, stepRefusal (ThroughLayersRefused e)) | e <- throughSamples]
+    <> [(label, kind, stepRefusal (ChoosingStacking e)) | (label, kind, e) <- stackingSamples]
   where
     named :: (Show a) => a -> String
     named = takeWhile isAlphaNum . show
@@ -355,7 +449,7 @@ resolveSamples =
 selectionSamples :: [SelectionError]
 selectionSamples = [SeedMissing [], SeedOnTheLine (V2 0 0), SeedSplit (V2 0 0), SegmentStraddles (V2 0 0) (V2 1 0), NothingSelected, ExistingHingeFlat (EdgeId 0)]
 
--- | Every 'MoveFailure' but the five that wrap another type's refusal,
+-- | Every 'MoveFailure' but the six that wrap another type's refusal,
 -- which are sampled by that type.
 moveSamples :: [MoveFailure]
 moveSamples =
@@ -370,6 +464,44 @@ moveSamples =
     NotModelledStop "an inside reverse fold",
     RefusalNotRaised (RefusalKind "NoSolution"),
     RefusedDifferently (RefusalKind "NoSolution") (RefusalKind "SeedMissing")
+  ]
+
+-- | Every refusal of choosing a layer order: a label, the constructor whose
+-- name its kind must be, and the refusal. The solver's refusals arrive
+-- wrapped, and take their own names; a search that gave up is a 'FoldError'
+-- wrapped twice, and takes its own too.
+stackingSamples :: [(String, String, StackingChoiceError)]
+stackingSamples =
+  [ ("StillAmbiguous", "StillAmbiguous", StillAmbiguous (Exactly 3) openOnTheCrane),
+    ("SeveralStackings", "SeveralStackings", SeveralStackings (AtLeast 5) openOnTheCrane),
+    ("RelationOnOneFace", "RelationOnOneFace", StackingNotSolved craneRelations (RelationOnOneFace (FaceId 9))),
+    ("RelationNotOverlapping", "RelationNotOverlapping", StackingNotSolved craneRelations (RelationNotOverlapping (FaceId 9) (FaceId 27))),
+    ("RelationsContradict", "RelationsContradict", StackingNotSolved craneRelations (RelationsContradict [(FaceId 9, FaceId 27), (FaceId 29, FaceId 8)] [FaceId 15, FaceId 65])),
+    ("GaveUpStacking", "GaveUpStacking", StackingNotSolved [] (StackingRefused (GaveUpStacking 0))),
+    ("StackingRefused", "StackingRefused", StackingNotSolved [] (StackingRefused NoVertices)),
+    ("NotFlat", "NotFlat", StackingNotSolved [] (NotFlat 0.5)),
+    ("NonConvexFace", "NonConvexFace", StackingNotSolved [] (NonConvexFace (FaceId 0))),
+    ("NoSuchStacking", "NoSuchStacking", StackingNotSolved [] (NoSuchStacking 0 5 5)),
+    ("NoSuchComponent", "NoSuchComponent", StackingNotSolved [] (NoSuchComponent 1 1))
+  ]
+
+-- | The crane's two relations (decisions D11), as written and as the faces
+-- they name.
+craneRelations :: [GivenRelation]
+craneRelations =
+  [ GivenRelation "layers (2/5, 1/8) above (3/8, 5/9)" (FaceId 9, FaceId 27),
+    GivenRelation "layers (4/9, 3/8) above (1/8, 2/5)" (FaceId 29, FaceId 8)
+  ]
+
+-- | Five open pairs. The faces are the crane's; the points are made up, each
+-- different, so a message that swapped two would show it.
+openOnTheCrane :: [OpenPair]
+openOnTheCrane =
+  [ OpenPair (FaceId 1, FaceId 8) ("(1/16, 1/8)", "(3/16, 1/8)"),
+    OpenPair (FaceId 1, FaceId 12) ("(1/16, 1/4)", "(3/16, 1/4)"),
+    OpenPair (FaceId 1, FaceId 14) ("(1/16, 3/8)", "(3/16, 3/8)"),
+    OpenPair (FaceId 2, FaceId 9) ("(1/16, 1/2)", "(3/16, 1/2)"),
+    OpenPair (FaceId 2, FaceId 13) ("(1/16, 5/8)", "(3/16, 5/8)")
   ]
 
 -- | Every refusal of choosing the layers a fold moves.
@@ -508,6 +640,7 @@ everyMessage :: [(String, Text)]
 everyMessage =
   [("StaticProblem " <> sampledStatic p, explain p) | p <- staticSamples]
     <> [("Hint " <> sampledHint h, explain h) | h <- hintSamples]
+    <> [("StackingChoiceError " <> label, explain e) | (label, _, e) <- stackingSamples]
 
 staticSamples :: [StaticProblem]
 staticSamples =

@@ -54,6 +54,29 @@
 -- here, in 'refusalKinds', from the design's catalogue of refusals. Many of
 -- them name a refusal whose code is not written yet; each gains its producer
 -- at the milestone that folds that kind of move.
+--
+-- == Choosing a layer order: who refuses what
+--
+-- Paper folded flat lies in layers, and a model usually has several valid
+-- /layer orders/ (@docs\/glossary.md@), and each complete one is called a
+-- /stacking/. An author says which is meant with /relations/,
+-- @layers A above B@, where A and B are points on the paper. Two pieces of
+-- code can refuse that, and 'StackingChoiceError' keeps them apart (decisions
+-- D11):
+--
+-- * The solver, 'Senbazuru.Origami.Stacking.stackingWhere', refuses what face
+--   ids alone show: a relation between a face and itself, between faces that
+--   share no paper, or relations no stacking satisfies. It speaks of faces by
+--   their ids, which an author never wrote.
+-- * The runner refuses by /counting/: the solver hands back every stacking
+--   the relations leave, and that two or more is too many is the runner's
+--   rule, not a fact about the paper.
+--
+-- __'StackingNotSolved' carries the solver's refusal and, beside it, the
+-- relations as the author wrote them.__ That looks like the same thing
+-- twice. It is what lets the message quote the line to change: the solver
+-- says faces 9 and 27, and only the runner knows those came from
+-- @layers (2\/5, 1\/8) above (3\/8, 5\/9)@.
 module Senbazuru.Sequence.Error
   ( -- * The error
     SequenceError (..),
@@ -89,6 +112,12 @@ module Senbazuru.Sequence.Error
     SelectionError (..),
     RepeatAsymmetry (..),
 
+    -- * A layer order that cannot be chosen
+    StackingChoiceError (..),
+    GivenRelation (..),
+    OpenPair (..),
+    HowMany (..),
+
     -- * The kinds a sequence may expect
     refusalKinds,
     refusalKindOf,
@@ -107,11 +136,12 @@ import Data.Text qualified as T
 import Numeric (showHex)
 import Senbazuru.Explain (Explain (..), decimal, num, tshow)
 import Senbazuru.Fold.Load (LoadError)
-import Senbazuru.Fold.Query (FoldError)
-import Senbazuru.Fold.Types (EdgeId (..))
+import Senbazuru.Fold.Query (FoldError (GaveUpStacking))
+import Senbazuru.Fold.Types (EdgeId (..), FaceId (..))
 import Senbazuru.Geometry (V2 (..))
 import Senbazuru.Origami.Flap (FlapError (..))
 import Senbazuru.Origami.Folding (FoldingError (..))
+import Senbazuru.Origami.Stacking (StackingError (..))
 import Senbazuru.Origami.Surface (SurfaceError)
 import Senbazuru.Origami.ThroughLayers (SelectLayersError, ThroughError (..))
 import Senbazuru.Sequence.Syntax (Compass (..), Corner (..), Name (..), RefusalKind (..), Span (..), exactNumber)
@@ -771,6 +801,9 @@ data MoveFailure
     -- has a constructor of that name already, and a module importing both
     -- could then write neither.
     ThroughLayersRefused ThroughError
+  | -- | The paper lies flat and its layer order cannot be chosen: the solver
+    -- refused the relations given, or they leave more than one.
+    ChoosingStacking StackingChoiceError
   | -- | Folding the paper afresh from what the move accepted put it somewhere
     -- else: what differs.
     JoinBroken Text
@@ -870,9 +903,148 @@ data SelectionError
     ExistingHingeFlat EdgeId
   deriving stock (Eq, Show)
 
+-- | Why no one layer order could be chosen for paper folded flat. The header
+-- of this module says who refuses what.
+data StackingChoiceError
+  = -- | The solver refused: the relations as the author wrote them, in the
+    -- order written, and its refusal. With no relations the list is empty,
+    -- and the refusal is of the paper alone: it does not lie flat, or the
+    -- search gave up.
+    StackingNotSolved [GivenRelation] StackingError
+  | -- | The relations given are satisfied by more than one stacking: how
+    -- many, and the pairs of faces still open.
+    StillAmbiguous HowMany [OpenPair]
+  | -- | No relation was given and the paper has more than one stacking: how
+    -- many, and the pairs of faces still open.
+    SeveralStackings HowMany [OpenPair]
+  deriving stock (Eq, Show)
+
+-- | One relation, twice over: as the author wrote it, such as
+-- @layers (2\/5, 1\/8) above (3\/8, 5\/9)@, and as the pair of faces handed
+-- to the solver, first face on the +z side of the second.
+--
+-- __The pair may be the other way round from the words__: seen from the
+-- white side, "A above B" reaches the solver as (face of B, face of A)
+-- (@PRDs\/02-language-semantics.md@, §7). It is kept as handed over, because
+-- that is how the solver's refusal names it, and a refusal is matched to the
+-- author's line by comparing the two.
+data GivenRelation = GivenRelation
+  { relationWritten :: Text,
+    relationGiven :: (FaceId, FaceId)
+  }
+  deriving stock (Eq, Show)
+
+-- | Two faces that overlap and lie one way round in some of the stackings
+-- left and the other way round in the rest, so a relation between them would
+-- narrow the choice: the faces, and a point inside each on the sheet, written
+-- as an author would write it in @layers A above B@. Which face comes first
+-- says nothing about which is above.
+--
+-- __Not every pair of a 'Senbazuru.Origami.Stacking.Choice' need be one.__
+-- Its @choicePairs@ are the pairs propagation left undecided, and the search
+-- can then find a pair lying the same way in every stacking. Told that such
+-- a pair holds "the other way round in the rest", an author who writes it
+-- that way round is refused. So whoever builds this list keeps the pairs
+-- whose answer differs among the stackings found. On the crane that is all
+-- 87 of them, and all 48 that either of its two relations leaves.
+data OpenPair = OpenPair
+  { openFaces :: (FaceId, FaceId),
+    openPoints :: (Text, Text)
+  }
+  deriving stock (Eq, Show)
+
+-- | A count of stackings. The solver searches within a budget of guesses,
+-- and when that runs out part-way it has found some and cannot say there are
+-- no more, so the honest count is "at least".
+data HowMany = Exactly Integer | AtLeast Integer
+  deriving stock (Eq, Show)
+
+instance Explain HowMany where
+  explain = \case
+    Exactly n -> tshow n
+    AtLeast n -> "at least " <> tshow n
+
+instance Explain OpenPair where
+  explain (OpenPair (FaceId f, FaceId g) (a, b)) =
+    "layers " <> a <> " above " <> b <> " (internal faces " <> tshow f <> " and " <> tshow g <> ")"
+
+instance Explain StackingChoiceError where
+  explain = \case
+    StackingNotSolved given err -> case err of
+      RelationOnOneFace f
+        | written@(_ : _) <- writtenFor (f, f) ->
+            quoted written <> " has both its points in one piece of paper, " <> face f <> ", and a relation is between two pieces that overlap"
+      RelationNotOverlapping f g
+        | written@(_ : _) <- writtenFor (f, g) ->
+            quoted written <> " is between two pieces of paper, " <> faces [f, g] <> ", that share none in the folded model, so neither is above the other"
+      -- Two relations that are each other turned round: no rule of the
+      -- paper comes into it, so the sentence does not speak of one.
+      RelationsContradict [r@(f, g), r'] _
+        | r' == (g, f),
+          one@(_ : _) <- writtenFor r,
+          other@(_ : _) <- writtenFor r' ->
+            quoted one <> " and " <> quoted other <> " say opposite things about " <> faces [f, g]
+      -- Every line whose pair the solver named, once each and in the
+      -- order written, however often the solver names a pair: an author
+      -- who wrote one relation twice is shown two lines, not four.
+      RelationsContradict relations between
+        | not (any (null . writtenFor) relations),
+          written <- [relationWritten r | r <- given, relationGiven r `elem` relations] ->
+            "the layers can be stacked, but not with "
+              <> (if length written > 1 then "all of " else "")
+              <> quoted written
+              <> ": the constraint between "
+              <> faces between
+              <> " is the one that could not be met"
+      -- Not a refusal of a relation, or one whose relation the runner did
+      -- not hand over: the solver's own words.
+      _ -> explain err
+      where
+        -- Every line the author wrote that reached the solver as this pair.
+        -- Two lines can: the same relation written twice.
+        writtenFor pair = [relationWritten r | r <- given, relationGiven r == pair]
+    StillAmbiguous count open ->
+      "the relations given leave "
+        <> explain count
+        <> " layer orders, and they have to leave one"
+        <> suggest "another relation" open
+    SeveralStackings count open ->
+      "the paper has "
+        <> explain count
+        <> " layer orders and nothing says which is meant"
+        <> suggest "a relation" open
+    where
+      face (FaceId f) = "(internal face " <> tshow f <> ")"
+      faces fs = "(internal faces " <> andOf [tshow f | FaceId f <- fs] <> ")"
+      quoted = andOf . map quote
+      -- Only the first three open pairs are shown, with how many more there
+      -- are: the crane has 87, every one of them lying both ways among its
+      -- five stackings.
+      suggest _ [] = ""
+      suggest what open =
+        "; "
+          <> what
+          <> " would narrow them, such as "
+          <> oneOf (map explain shown)
+          <> (if length shown == 1 then ", which" else ", each of which")
+          <> " holds in some of them and the other way round in the rest"
+          <> (if more > 0 then ", or one between any of " <> tshow more <> " more pairs of faces" else "")
+        where
+          shown = take 3 open
+          more = length open - length shown
+
+-- | @a@, @a and b@, @a, b and c@
+andOf :: [Text] -> Text
+andOf = \case
+  [] -> ""
+  [only] -> only
+  [first, second] -> first <> " and " <> second
+  first : rest -> first <> ", " <> andOf rest
+
 instance Explain MoveFailure where
   explain = \case
     Selecting err -> explain err
+    ChoosingStacking err -> explain err
     FlapRefused err -> explain err
     FoldingRefused err -> explain err
     CreasingRefused err -> "creasing the paper along the fold line was refused: " <> explain err
@@ -975,6 +1147,7 @@ refusalKindOf =
         SegmentStraddles {} -> "SegmentStraddles"
         NothingSelected -> "NothingSelected"
         ExistingHingeFlat {} -> "ExistingHingeFlat"
+      ChoosingStacking err -> stackingKind err
       FlapRefused err -> flapKind err
       FoldingRefused err -> foldingKind err
       -- The runner's own fault, not the paper's: nothing an author could
@@ -1080,6 +1253,27 @@ refusalKindOf =
       CreasedNotAtRest {} -> Nothing
       ChildOutsideParents {} -> Nothing
       ParentsUnordered {} -> Nothing
+    -- Choosing a layer order. The counting refusals are the runner's, and
+    -- the solver's three of a relation are the author's to expect, as is a
+    -- search that gave up, which a larger budget may answer. The rest say
+    -- the paper is not flat or not sound, or that the runner asked for a
+    -- stacking by a number that is not there: not refusals of what the
+    -- author wrote about the layers. A 'FoldError' has a great many
+    -- constructors and one of them a kind, so that arm alone ends in a
+    -- catch-all.
+    stackingKind = \case
+      StillAmbiguous {} -> Just "StillAmbiguous"
+      SeveralStackings {} -> Just "SeveralStackings"
+      StackingNotSolved _ err -> case err of
+        RelationOnOneFace {} -> Just "RelationOnOneFace"
+        RelationNotOverlapping {} -> Just "RelationNotOverlapping"
+        RelationsContradict {} -> Just "RelationsContradict"
+        StackingRefused GaveUpStacking {} -> Just "GaveUpStacking"
+        StackingRefused {} -> Nothing
+        NotFlat {} -> Nothing
+        NonConvexFace {} -> Nothing
+        NoSuchStacking {} -> Nothing
+        NoSuchComponent {} -> Nothing
     foldingKind = \case
       FrameGeometry {} -> Nothing
       AlreadyFolded {} -> Nothing
