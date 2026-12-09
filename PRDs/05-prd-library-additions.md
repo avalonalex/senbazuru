@@ -1087,6 +1087,24 @@ A chosen face lying wholly beyond the line is `ChosenFaceStays`.
 round a face the line passes over without crossing it by `crossing`'s measure.
 Step 4, the covered check, is not built.
 
+**`top N` is built** ([C178](decisions.md#changes-since-draft-v2), N10 of the
+[M4 plan](m4-plan.md)), as a second constructor,
+`NearestLayers :: Bool -> Int -> Selector`: the reader's side as L9's
+`fromAbove`, then the count. It is not named `TopLayers`, the sketch's name,
+because `Sequence.Syntax.Layers` already has a constructor of that name and
+the runner imports both. It carries the reader's side, so `selectLayers`
+keeps its signature, and no moving side, which the count does not read. Its
+answer is the faces to crease, the faces under the line that are among the
+nearest N wherever the line passes through them, read from L9's
+`orderedCover` on `foldedFrame`'s `faceOrders`; it is not the flap, so the
+caller hands it to `uncoupled` with a moving side. Four refusals:
+`LayerCountBelowOne`; `LineAlongACrease f g`, [owner decision
+93](decisions.md#9-owner-decisions)'s, where an edge shared by two faces lies
+along the line; `LayersNotCounted`, wrapping L9's `CoverError`, which is
+where 02's `UnorderedOverlap` arrives; and `DepthChangesAlong f p q`, the
+face with a point of the line where it is among the nearest N and one where
+it is not.
+
 **Semantics.** Specified in [02 §6.3](02-language-semantics.md#63-which-layers) from
 [gap-layer-selective-folds](research/gap-layer-selective-folds.md) "(a) A rule
 from line + selector to a face set": cut the crossed faces, take the *seed*'s
@@ -1107,6 +1125,7 @@ had.
 | `crane.fold`, line (0, 1/4)–(2, 1/4): `FlapContaining (0.02, 0.97)` gives {2, 3, 6, 7}, `FlapContaining (0.97, 0.02)` gives {0, 1, 4, 5} (finding 12, Python; in Haskell since N8, `SelectLayersSpec`) | the rule and `CraneWing`'s hand list diverge |
 | Same line: the coupling check (02 §6.3 step 3) on the restricted set {6, 7}, the set a one-layer selection of that wing gives, is refused as coupled, naming face 2 or 6 (finding 13; in Haskell since N9, `SelectLayersSpec`: `SelectionCoupled 6 2`, and {2, 3} gives `SelectionCoupled 2 6`). Which `Selector` yields {6, 7} is **UNVERIFIED**: the check takes the set as given | the separation check is dropped |
 | `crane.fold`, line (0, y\*)–(2, y\*) at the wing's [root](../docs/glossary.md#origami), y\* = 1 − (√2/4)(1 + 2 sin 22.5°) = 0.3758485593336277: `FlapContaining (0.02, 0.97)` gives {2, 3, 6, 7, 32, 34, 35, 38}, and `FlapContaining (0.97, 0.02)` gives {0, 1, 4, 5, 33, 36, 37, 39} (Python, [02's check P](02-language-semantics.md#check-p); the Haskell reproduction [D8](decisions.md#d8-folding-some-layers) requires, which N8 built with the line taken from `wingRoot`) | the rule selects other faces at the root |
+| `quarter-fold.fold`, line (0.5, 0)–(1, 0.5), wearing the solver's first layer order: the nearest 1 is {2} from +z and {3} from −z; `square-base.fold`, the kite line: the nearest 2 is {0, 1} from +z; `crane.fold` at the wing's root: 4 and 8 are the only counts of 1 to 8 accepted, from either side (in Haskell since N10, `SelectLayersSpec`) | the count runs one over, ignores the reader's side, or takes a face that is among the nearest on one stretch only |
 | `quarter-fold.fold`, line (0.5, 0)–(1, 0.5): `FlapContaining` with a seed near (1, 0) is refused as covered, since faces 1 and 2 cover it from above and face 3 from below (finding 15) | orders are ignored |
 
 **Milestone.** M4.

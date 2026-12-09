@@ -119,9 +119,54 @@
 -- So nothing here asks where the two points are, where 'creaseThroughLayers'
 -- has to refuse an end that stops inside a face.
 --
--- This is the first of several ways to choose. Counting layers from the top,
--- and refusing a choice lying under paper that stays, are not built yet;
--- 'Selector' has one constructor until they are.
+-- == Counting layers from the reader's side
+--
+-- The second way to choose is by count: \"the top two layers\". Under any one
+-- point of the line the model is a stack of faces, and the __layer order__
+-- (@docs\/glossary.md@) says which is nearer the reader. 'NearestLayers'
+-- takes the nearest so many, read from 'orderedCover', which lists the faces
+-- under each stretch of a line, nearest first.
+--
+-- Three things about it that are easy to get wrong:
+--
+-- __It answers a different question from the seed.__ The seed's answer is
+-- the paper that moves: a piece, with faces on the moving side that the line
+-- never touches. The count's answer is only the faces to crease, all of them
+-- under the line, and it is taken along the whole line, on every stack the
+-- line passes over. On the folded crane a level line under one wing also
+-- passes under the other wing and the tail, and \"the top four layers\" is
+-- four from each. Nothing is said about which side moves, so the caller
+-- still has to ask 'uncoupled' whether the choice can turn.
+--
+-- __A face has to be counted the same all the way along.__ A face can lie
+-- nearest the reader under one stretch of the line and fifth under the
+-- next, where other paper lies over part of it. \"The top two\" then takes it
+-- at one place and leaves it at another, and a face is creased from edge to
+-- edge or not at all. That is refused as 'DepthChangesAlong', naming the
+-- face and a point of each kind. At the root of the crane's wing, where
+-- eight layers lie under the line, four and eight are the only counts up to
+-- eight that take whole faces.
+--
+-- __A line along a crease already there is refused__, as 'LineAlongACrease'.
+-- A face is under the line only where the line passes through its inside,
+-- and the faces either side of a crease have an edge on the line and no
+-- inside under it. So along a crease the count would see none of the paper
+-- that hinges there, and would take whatever else the line happens to pass
+-- through, or nothing. An author folding about a crease names the paper by a
+-- seed instead (@PRDs\/decisions.md@, owner decision 93). The edge of the
+-- paper lying along the line is not refused: paper on one side only does
+-- not hinge.
+--
+-- One more thing, for whoever goes on to crease what was counted. Whether a
+-- face is under the line is 'orderedCover''s reading here, the middle of a
+-- stretch strictly inside the face, and not 'crossing', which the seed's
+-- rule and the creasing share. The two agree on every model tried. They
+-- could differ for a face the line sees a few hairs' width of, and then the
+-- creasing skips a face that was counted or the count misses one that would
+-- be crossed.
+--
+-- Choosing the fewest layers that turn by themselves, and refusing a choice
+-- lying under paper that stays, are not built yet.
 --
 -- == A choice that cannot fold by itself
 --
@@ -323,6 +368,7 @@ import Senbazuru.Fold.Types
     FaceOrder (..),
     Frame (..),
     Stacking (..),
+    VertexId,
   )
 import Senbazuru.Geometry (V2 (..), dot, norm, (^+^), (^-^))
 import Senbazuru.Geometry.Polygon
@@ -349,6 +395,7 @@ import Senbazuru.Origami.Folding
     reorient,
     untouchedFold,
   )
+import Senbazuru.Origami.Visible (CoverError, CoverStretch (..), orderedCover)
 
 -- | Everything that stops a line drawn on a folded model becoming creases.
 data ThroughError
@@ -890,7 +937,7 @@ fromFlat = \case
 
 -- | How an author says which paper a fold moves.
 --
--- One way so far; the module header says which are to come.
+-- Two ways so far; the module header says which are to come.
 data Selector
   = -- | The flap containing a __seed__: a point on the paper that is to move,
     -- given where it is on the unfolded sheet, with the faces of
@@ -903,6 +950,15 @@ data Selector
     -- face must hold the point, edge included, to within the tolerance the
     -- sheet's own faces are traced by ('toleranceOf').
     FlapContaining !V2 ![FaceId]
+  | -- | The nearest so many layers under the line, counted from the reader's
+    -- side: @NearestLayers fromAbove n@, where @fromAbove@ is 'True' for a reader
+    -- looking down the z axis at the model as folded, as 'orderedCover' takes
+    -- it, and @n@ is how many layers.
+    --
+    -- No seed, because the count is taken along the whole line and names no
+    -- side of it. Which side then moves is the caller's to say, to
+    -- 'uncoupled'.
+    NearestLayers !Bool !Int
   deriving stock (Eq, Show)
 
 -- | Everything that stops 'selectLayers' choosing the paper a fold moves.
@@ -941,6 +997,21 @@ data SelectLayersError
     -- face whose two halves are still one piece, and the face that joins
     -- them: one the line passes over and does not cut.
     SelectionCoupled !FaceId !FaceId
+  | -- | Fewer than one layer was asked for. Carries the number.
+    LayerCountBelowOne !Int
+  | -- | The line runs along a crease already in the paper, so the layers
+    -- under it cannot be counted: the paper that would turn about that crease
+    -- has an edge on the line and no inside under it. Carries the two faces
+    -- that meet along the line, the lower number first; where several
+    -- creases lie along it, those of the first one found.
+    LineAlongACrease !FaceId !FaceId
+  | -- | The layers under the line could not be put in order, nearest first.
+    LayersNotCounted !CoverError
+  | -- | A face is among the nearest layers asked for under one stretch of the
+    -- line and not under another, so the count does not say whether it folds.
+    -- Carries the face, a point of the line where it is among them, and a
+    -- point where it is not, both in the folded model's coordinates.
+    DepthChangesAlong !FaceId !V2 !V2
   deriving stock (Eq, Show)
 
 instance Explain SelectLayersError where
@@ -985,6 +1056,31 @@ instance Explain SelectLayersError where
         <> " face "
         <> tshow g
         <> ", which lies across the line and is not cut along it"
+    LayerCountBelowOne n ->
+      "the top " <> tshow n <> " layers were asked for, and a fold moves at least one"
+    LineAlongACrease (FaceId f) (FaceId g) ->
+      "layers cannot be counted along this line: it runs along the crease"
+        <> " between faces "
+        <> tshow f
+        <> " and "
+        <> tshow g
+        <> ", and a layer is counted only where the line passes through the"
+        <> " inside of a face. Name the paper that moves by a point on it"
+        <> " instead"
+    LayersNotCounted err ->
+      "the layers under the fold line could not be counted, because " <> explain err
+    DepthChangesAlong (FaceId f) (V2 x y) (V2 x' y') ->
+      "face "
+        <> tshow f
+        <> " is among the layers asked for where the line passes ("
+        <> num x
+        <> ", "
+        <> num y
+        <> ") and is not at ("
+        <> num x'
+        <> ", "
+        <> num y'
+        <> "), so counting layers does not say whether it folds"
 
 -- | The faces a fold along a line moves.
 --
@@ -997,6 +1093,15 @@ instance Explain SelectLayersError where
 -- is; the header says why that is a face and not a half. Nothing here is
 -- creased. One poor fold is refused: a flap that holds both halves of a face
 -- the line crosses is 'SelectionCoupled', as 'uncoupled' would say of it.
+--
+-- For 'NearestLayers' the answer is the faces to crease and no more: the
+-- faces under the line that are among the nearest so many wherever the line
+-- passes through them. The layer order is read from 'foldedFrame''s
+-- @faceOrders@, as 'carryOrders' reads it, so a fold that wears none is
+-- refused as 'LayersNotCounted' wherever two faces overlap under the line.
+-- A count greater than the layers there are takes them all. Where the line
+-- passes through the inside of no face, off the paper or along its edge, the
+-- answer is no faces and not a refusal.
 selectLayers :: Selector -> (V2, V2) -> Folded -> Either SelectLayersError (S.Set FaceId)
 selectLayers (FlapContaining seed picked) ends folded = do
   under <- underTheLine (seed, picked) ends folded
@@ -1005,6 +1110,36 @@ selectLayers (FlapContaining seed picked) ends folded = do
   let reached = reachFrom under (lineCrossed under) [standingOn (lineCrossed under) f (lineMoving under) | FaceId f <- picked]
   maybe (Right ()) Left (coupling under (lineCrossed under) reached)
   pure (S.fromList [FaceId f | (f, _) <- M.keys reached])
+selectLayers (NearestLayers fromAbove n) (from, to) folded = do
+  when (n < 1) (Left (LayerCountBelowOne n))
+  let model = foldedFrame folded
+  sheet <- first SelectionNotFlat (flatSheet model)
+  let hair = sheetHair sheet
+  when (norm (to ^-^ from) <= hair) (Left FoldLineWithoutLength)
+  let side = sideOf hair (from, to)
+      alongTheLine =
+        [ (FaceId (min f g), FaceId (max f g))
+          | ((a, b), [f, g]) <- M.toList (edgeOwners sheet),
+            side (vertexAt sheet a) == 0,
+            side (vertexAt sheet b) == 0
+        ]
+  case alongTheLine of
+    (f, g) : _ -> Left (LineAlongACrease f g)
+    [] -> Right ()
+  let (start, end) = acrossTheModel sheet (from, to)
+  cover <- first LayersNotCounted (orderedCover fromAbove model (faceOrders model) (start, end))
+  -- Each face with every stretch it lies under: whether it is among the
+  -- nearest n there, and the middle of the stretch.
+  let seen =
+        M.fromListWith
+          (flip (++))
+          [ (f, [(place < n, start ^+^ (((stretchFrom s + stretchTo s) / 2) *^ (end ^-^ start)))])
+            | s <- cover,
+              (place, f) <- zip [0 :: Int ..] (stretchFaces s)
+          ]
+  case [(f, p, q) | (f, places) <- M.toList seen, (True, p) : _ <- [filter fst places], (False, q) : _ <- [filter (not . fst) places]] of
+    (f, p, q) : _ -> Left (DepthChangesAlong f p q)
+    [] -> Right (S.fromList [f | (f, places) <- M.toList seen, all fst places])
 
 -- | Refuse a choice of faces that a fold along the line cannot turn by
 -- themselves: one that is __coupled__, still joined to paper that stays.
@@ -1097,14 +1232,7 @@ underTheLine (seed, picked) (from, to) folded = do
   at <- case places of
     [] -> Left SeedPicksNoFace
     place : _ -> Right place
-  -- Divided by the line's length so that the number compared with the hair
-  -- is a distance.
-  let side x
-        | abs offset <= hair = 0 :: Int
-        | offset > 0 = 1
-        | otherwise = -1
-        where
-          offset = cross2 (to ^-^ from) (x ^-^ from) / norm (to ^-^ from)
+  let side = sideOf hair (from, to)
   when (side at == 0) (Left (SeedOnFoldLine at))
   let line = acrossTheModel sheet (from, to)
   pure
@@ -1114,6 +1242,31 @@ underTheLine (seed, picked) (from, to) folded = do
         lineMoving = side at,
         lineCrossed = IS.fromList [f | p <- sheetPanels sheet, isJust (crossing sheet line p), let FaceId f = panelId p]
       }
+
+-- | Which side of the line through two points a point is on: 1 to the left
+-- of the way from the first to the second, -1 to the right, and 0 within a
+-- hair of the line.
+sideOf :: Double -> (V2, V2) -> V2 -> Int
+sideOf hair (from, to) x
+  | abs offset <= hair = 0
+  | offset > 0 = 1
+  | otherwise = -1
+  where
+    -- Divided by the line's length so that the number compared with the hair
+    -- is a distance.
+    offset = cross2 (to ^-^ from) (x ^-^ from) / norm (to ^-^ from)
+
+-- | The faces each edge of the folded model belongs to, the edge named by its
+-- two vertices, the lower number first.
+edgeOwners :: Sheet -> M.Map (VertexId, VertexId) [Int]
+edgeOwners sheet =
+  M.fromListWith
+    (++)
+    [ (if a < b then (a, b) else (b, a), [f])
+      | face <- sheetFaces sheet,
+        let FaceId f = faceId face,
+        (a, b) <- edges (faceVertexIds face)
+    ]
 
 -- | Where on a face to stand for a side of the line, given the faces that
 -- are cut. A face left whole is one place whichever side is asked for.
@@ -1131,14 +1284,7 @@ reachFrom :: UnderTheLine -> IS.IntSet -> [Place] -> M.Map Place (Maybe Place)
 reachFrom under cut starts = go (M.fromList [(x, Nothing) | x <- starts]) starts
   where
     sheet = lineSheet under
-    owners =
-      M.fromListWith
-        (++)
-        [ (if a < b then (a, b) else (b, a), [f])
-          | face <- sheetFaces sheet,
-            let FaceId f = faceId face,
-            (a, b) <- edges (faceVertexIds face)
-        ]
+    owners = edgeOwners sheet
     -- Two faces sharing an edge are joined on each side the edge has an end
     -- on. An edge with both ends on the line is a crease lying along the
     -- fold: it has an end on neither side, so it joins nothing, and that is

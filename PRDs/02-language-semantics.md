@@ -867,7 +867,10 @@ implement it are [05](05-prd-library-additions.md)'s.
 4. **Check what covers the flap.** Refuse as `FlapCovered` if a stationary face is
    nearer than a selected face on the side the flap turns towards. This runs before
    `Flap`'s sweep, so a fold asked for in the wrong direction stops here and never
-   reaches `Flap`'s own refusals, such as `FlapEndpointOrder`.
+   reaches `Flap`'s own refusals, such as `FlapEndpointOrder`. One consequence
+   is meant ([owner decision 94](decisions.md#9-owner-decisions)): `top N layers`
+   are counted from the reader and `behind` turns away from the reader, so
+   `top N … behind` is refused unless N takes every layer under the line.
 5. **Leave unselected layers alone.** They get no crease
    ([gap-layer-selective-folds](research/gap-layer-selective-folds.md) "(b)
    Unselected layers: no crease").
@@ -1636,6 +1639,7 @@ lives in `Sequence.Error` with its `Explain` instance, which is also where
 | `SeedMissing` | `SelectionError` | a non-alignment line with no `moving P` | a seed for each flap the fold can move, each one the fold runs from as printed, written as an author would write it: a sheet corner or `centre` that names the flap, one in its largest piece of paper lying together first, else a point with each coordinate an exact fraction or else six places, lowest and then leftmost; on paper of one layer, both sides ([C112](decisions.md#changes-since-draft-v2), [owner decisions 53 and 55](decisions.md#9-owner-decisions)) |
 | `SeedOnTheLine`, `SegmentStraddles`, `SeedSplit` | `SelectionError` | §4.4; §4.3 | the seed or segment; the components |
 | `UnorderedOverlap`, `DepthChangesAlong` | `SelectionError` | overlap on the line with no accepted order; a depth that changes along the line | internal faces; a point |
+| `LineAlongACrease` | `SelectionError` | `top N layers` or `top flap` on a line an existing crease lies along, where no layer can be counted ([owner decision 93](decisions.md#9-owner-decisions)); the author writes `moving P` | the two faces meeting along the line |
 | `SelectionCoupled`, `NoUncoupledFlap` | `SelectionError` | the restricted cut stays joined; `top flap` coupled at every N | the joining face, as a material point |
 | `FlapCovered` | `SelectionError` | a stationary face nearer on the turning side | moving and covering faces; a point |
 | `LineStopsInSelectedFace`, `NothingSelected`, `ExistingHingeFlat`, `LayersInTheAir` | `SelectionError` | an end strictly inside a selected face; nothing selected; an F hinge; layer words with paper in the air | the end as given; the crease's material segment |
