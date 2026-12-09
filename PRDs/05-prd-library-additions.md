@@ -1126,6 +1126,18 @@ missed and not found on any fixture. `top flap` finds it on the square
 folded in half: with the fold's side moving, one layer is joined through the
 fold to the layer under it, and without this the answer was one layer.
 
+**The covered check is built** ([C185](decisions.md#changes-since-draft-v2),
+N11 of the [M4 plan](m4-plan.md)), as a function of its own beside
+`uncoupled`: `uncovered :: Bool -> (V2, V2) -> Set FaceId -> Folded ->
+Either SelectLayersError ()`, the `Bool` saying whether the paper turns
+towards +z. It is not part of `selectLayers`, which takes no direction. It
+reads `orderedCover` from the side turned towards and refuses, as
+`FlapCovered f g p`, the first stretch where a face that was not chosen
+comes before a chosen one: the chosen face, the face over it, and the middle
+of the stretch in folded coordinates. It reads under the line only, and
+never refuses a flap that hinges on a crease already there, whose paper has
+an edge on the line and is in no stretch.
+
 **Semantics.** Specified in [02 §6.3](02-language-semantics.md#63-which-layers) from
 [gap-layer-selective-folds](research/gap-layer-selective-folds.md) "(a) A rule
 from line + selector to a face set": cut the crossed faces, take the *seed*'s
@@ -1148,7 +1160,7 @@ had.
 | `crane.fold`, line (0, y\*)–(2, y\*) at the wing's [root](../docs/glossary.md#origami), y\* = 1 − (√2/4)(1 + 2 sin 22.5°) = 0.3758485593336277: `FlapContaining (0.02, 0.97)` gives {2, 3, 6, 7, 32, 34, 35, 38}, and `FlapContaining (0.97, 0.02)` gives {0, 1, 4, 5, 33, 36, 37, 39} (Python, [02's check P](02-language-semantics.md#check-p); the Haskell reproduction [D8](decisions.md#d8-folding-some-layers) requires, which N8 built with the line taken from `wingRoot`) | the rule selects other faces at the root |
 | `quarter-fold.fold`, line (0.5, 0)–(1, 0.5), wearing the solver's first layer order: the nearest 1 is {2} from +z and {3} from −z; `square-base.fold`, the kite line: the nearest 2 is {0, 1} from +z; `crane.fold` at the wing's root: 4 and 8 are the only counts of 1 to 8 accepted, from either side (in Haskell since N10, `SelectLayersSpec`) | the count runs one over, ignores the reader's side, or takes a face that is among the nearest on one stretch only |
 | `square-base.fold`, the kite line, side (1/2, 0): the fewest layers are {0, 1} from +z and {6, 7} from −z; the square folded in half, a line across the corner: one layer where the corner moves, both where the fold's side moves (in Haskell since N12, `SelectLayersSpec`) | a coupled count is accepted, the moving side is not read, or a whole face lying across the line is walked over |
-| `quarter-fold.fold`, line (0.5, 0)–(1, 0.5): `FlapContaining` with a seed near (1, 0) is refused as covered, since faces 1 and 2 cover it from above and face 3 from below (finding 15) | orders are ignored |
+| `quarter-fold.fold`, line (0.5, 0)–(1, 0.5): `FlapContaining` with a seed near (1, 0) is refused as covered, since faces 1 and 2 cover it from above and face 3 from below (finding 15; in Haskell since N11, `SelectLayersSpec`: the flap is {0}, `FlapCovered 0 2` towards +z and `FlapCovered 0 3` towards −z, and the seed near (0, 1), flap {2}, turns towards +z) | orders are ignored |
 
 **Milestone.** M4.
 

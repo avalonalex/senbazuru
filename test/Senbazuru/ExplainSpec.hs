@@ -97,6 +97,7 @@ everyType =
     ("SelectLayersError, a face not there", explain (ChosenFaceNotInFold (FaceId 9))),
     ("SelectLayersError, a face that stays", explain (ChosenFaceStays (FaceId 2))),
     ("SelectLayersError, a line along a crease", explain (LineAlongACrease (FaceId 0) (FaceId 3))),
+    ("SelectLayersError, a flap under paper that stays", explain (FlapCovered (FaceId 0) (FaceId 2) (V2 0.75 0.25))),
     ("SelectLayersError, no flap that turns", explain (NoUncoupledFlap 4 (FaceId 6) (FaceId 2))),
     ("SelectLayersError, a depth that changes", explain (DepthChangesAlong (FaceId 2) (V2 0.25 0.5) (V2 0.75 0.5))),
     ("SelectLayersError, layers with no order", explain (LayersNotCounted (UnorderedCover (FaceId 0) (FaceId 1) (V2 0.5 0.5)))),
