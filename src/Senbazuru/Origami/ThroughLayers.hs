@@ -259,6 +259,7 @@
 -- A fold that sweeps the flap round is what meets it. And paper with an
 -- edge along the line is not under it at all, so a flap that hinges on a
 -- crease already there is never refused as covered, whatever lies on it.
+-- That is left as it is (@PRDs\/decisions.md@, owner decision 97).
 --
 -- == Creasing only the chosen layers
 --
