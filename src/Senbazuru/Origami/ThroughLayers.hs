@@ -193,8 +193,6 @@
 -- 'NoUncoupledFlap'. That takes paper the line passes over without cutting,
 -- which the next section comes to.
 --
--- Refusing a choice lying under paper that stays is not built yet.
---
 -- == A choice that cannot fold by itself
 --
 -- A caller may come with faces already chosen, by counting layers or by
@@ -232,6 +230,33 @@
 -- than a hair of line inside the face: for example one with a sharp corner
 -- poking so little past the line that the line sees less than a hair's width
 -- of it. That is rare, and it used to hand back the whole model as the flap.
+--
+-- == A choice lying under paper that stays
+--
+-- A choice can be free to turn and still have nowhere to go. Fold a square
+-- in half twice and try to fold up one corner of the third layer down: the
+-- two layers above it were not chosen, get no crease, and stay where they
+-- are, lying on it. The choice is __covered__.
+--
+-- 'uncovered' refuses that. It is told which way the paper turns, towards
+-- +z or towards −z, reads the layers under the line from that side as a
+-- count does, and refuses where a face that was not chosen comes before a
+-- chosen one. The same corner of the top layer may turn up and not down;
+-- the two wings of the folded crane may each turn away from the other and
+-- not towards it.
+--
+-- Two things about it that are easy to get wrong:
+--
+-- __It is a separate question from 'selectLayers'.__ Choosing takes no
+-- direction and this check needs one, so the caller asks it afterwards,
+-- for a choice made any of the three ways. It follows that the nearest
+-- layers counted from one side and turned towards the other are covered
+-- unless the count took every layer, which is meant: turn the paper over
+-- first.
+--
+-- __It reads under the line and nowhere else.__ Paper that stays and lies
+-- over the flap further out, without reaching the line, is not seen here.
+-- A fold that sweeps the flap round is what meets it.
 --
 -- == Creasing only the chosen layers
 --
@@ -372,6 +397,7 @@ module Senbazuru.Origami.ThroughLayers
     -- * Choosing which paper moves
     selectLayers,
     uncoupled,
+    uncovered,
     foldLineAcross,
     Selector (..),
     SelectLayersError (..),
@@ -1060,6 +1086,11 @@ data SelectLayersError
     -- not even every layer under it. Carries how many layers that is, and
     -- the two faces 'SelectionCoupled' names for that last count.
     NoUncoupledFlap !Int !FaceId !FaceId
+  | -- | The faces chosen are __covered__: paper that stays lies over them
+    -- on the side they would turn towards. Carries a chosen face, a face
+    -- that was not chosen and lies nearer on that side, and a point of the
+    -- fold line, in folded coordinates, under which both lie.
+    FlapCovered !FaceId !FaceId !V2
   deriving stock (Eq, Show)
 
 instance Explain SelectLayersError where
@@ -1137,6 +1168,16 @@ instance Explain SelectLayersError where
         <> " that would turn joined to paper that stays, through face "
         <> tshow g
         <> ", which lies across the line and is not cut along it"
+    FlapCovered (FaceId f) (FaceId g) (V2 x y) ->
+      "the paper chosen cannot turn that way: where the fold line passes ("
+        <> num x
+        <> ", "
+        <> num y
+        <> "), face "
+        <> tshow g
+        <> " was not chosen and lies over face "
+        <> tshow f
+        <> ", on the side it would turn towards"
 
 -- | The faces a fold along a line moves.
 --
@@ -1197,8 +1238,7 @@ selectLayers (FewestLayers fromAbove seed picked) ends folded = do
 -- lies along the line.
 layersUnder :: Bool -> (V2, V2) -> Folded -> Either SelectLayersError ((V2, V2), [CoverStretch])
 layersUnder fromAbove (from, to) folded = do
-  let model = foldedFrame folded
-  sheet <- first SelectionNotFlat (flatSheet model)
+  sheet <- first SelectionNotFlat (flatSheet (foldedFrame folded))
   let hair = sheetHair sheet
   when (norm (to ^-^ from) <= hair) (Left FoldLineWithoutLength)
   let side = sideOf hair (from, to)
@@ -1211,9 +1251,57 @@ layersUnder fromAbove (from, to) folded = do
   case alongTheLine of
     (f, g) : _ -> Left (LineAlongACrease f g)
     [] -> Right ()
+  coverUnder fromAbove (from, to) folded
+
+-- | 'layersUnder' without its refusal of a line along a crease: every face
+-- the line runs through the inside of, stretch by stretch.
+coverUnder :: Bool -> (V2, V2) -> Folded -> Either SelectLayersError ((V2, V2), [CoverStretch])
+coverUnder fromAbove (from, to) folded = do
+  let model = foldedFrame folded
+  sheet <- first SelectionNotFlat (flatSheet model)
+  when (norm (to ^-^ from) <= sheetHair sheet) (Left FoldLineWithoutLength)
   let (start, end) = acrossTheModel sheet (from, to)
   cover <- first LayersNotCounted (orderedCover fromAbove model (faceOrders model) (start, end))
   pure ((start, end), cover)
+
+-- | Refuse a choice of faces that paper lying over them stops from turning:
+-- one that is __covered__.
+--
+-- @uncovered towardsAbove line chosen folded@ takes the line and the faces
+-- as 'uncoupled' does, and which way the paper turns: 'True' for up off the
+-- model towards +z, 'False' for towards −z. It reads the layers under the
+-- line from that side, as 'NearestLayers' counts them, and refuses where a
+-- face that was not chosen comes before a chosen one. A face that was not
+-- chosen gets no crease and stays, so the chosen face would have to pass
+-- through it.
+--
+-- The refusal names the first such place along the line: the chosen face
+-- nearest that side with something over it, the nearest face over it, and
+-- the middle of the stretch.
+--
+-- Three things it does not do. It reads only under the line, so paper that
+-- stays and lies over the flap further out, without reaching the line, is
+-- not seen; a fold sweeping the flap round is what meets that. It does not
+-- ask which side of the line moves, since under the line every face is
+-- either cut, and chosen, or left whole, and staying. And a line along a
+-- crease is not refused here as it is for a count: the paper hinging there
+-- has no inside under the line and is not read, and whatever else the line
+-- runs through still is.
+uncovered :: Bool -> (V2, V2) -> S.Set FaceId -> Folded -> Either SelectLayersError ()
+uncovered towardsAbove ends chosen folded = do
+  ((start, end), cover) <- coverUnder towardsAbove ends folded
+  let middle s = start ^+^ (((stretchFrom s + stretchTo s) / 2) *^ (end ^-^ start))
+      covered =
+        [ FlapCovered f g (middle s)
+          | s <- cover,
+            -- Past the chosen faces on top, which are free, to the first
+            -- face that was not chosen and the first chosen one under it.
+            g : under <- [dropWhile (`S.member` chosen) (stretchFaces s)],
+            f : _ <- [filter (`S.member` chosen) under]
+        ]
+  case covered of
+    err : _ -> Left err
+    [] -> Right ()
 
 -- | The faces among the nearest so many layers wherever the line passes
 -- through them, or the first face that is among them at one place and not

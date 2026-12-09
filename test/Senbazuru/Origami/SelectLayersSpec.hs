@@ -38,6 +38,7 @@
 module Senbazuru.Origami.SelectLayersSpec (spec) where
 
 import CraneWing (wingRoot)
+import Data.Bifunctor (first)
 import Data.ByteString qualified as BS
 import Data.ByteString.Char8 qualified as BC
 import Data.List (nub, subsequences)
@@ -189,6 +190,21 @@ nearest fromAbove n line folded = map unFaceId . S.toList <$> selectLayers (Near
 -- as face numbers, the moving side named by a point of the sheet.
 fewest :: Bool -> V2 -> (V2, V2) -> Folded -> Either SelectLayersError [Int]
 fewest fromAbove side line folded = map unFaceId . S.toList <$> selectLayers (FewestLayers fromAbove side (facesAt folded side)) line folded
+
+-- | Whether the flap a seed names can turn about a line towards +z ('True')
+-- or −z, with the refusal's point rounded to six places so that it can be
+-- compared.
+turning :: Bool -> Folded -> V2 -> (V2, V2) -> Either SelectLayersError ()
+turning towardsAbove folded seed line = do
+  flap <- selectLayers (FlapContaining seed (facesAt folded seed)) line folded
+  first rounded (uncovered towardsAbove line flap folded)
+
+-- | A refusal as covered with its point rounded to six places.
+rounded :: SelectLayersError -> SelectLayersError
+rounded (FlapCovered f g (V2 x y)) = FlapCovered f g (V2 (six x) (six y))
+  where
+    six v = fromIntegral (round (v * 1e6) :: Integer) / 1e6
+rounded err = err
 
 -- | Whether faces chosen by number can fold along a line by themselves, the
 -- moving side named by a point of the sheet.
@@ -676,6 +692,80 @@ spec = do
     it "says so in a sentence" $
       explain (NoUncoupledFlap 4 (FaceId 6) (FaceId 2))
         `shouldBe` "no number of layers folds along this line by itself: even all 4 under it leave the part of face 6 that would turn joined to paper that stays, through face 2, which lies across the line and is not cut along it"
+
+  describe "a choice lying under paper that stays" $ do
+    -- The quarter fold again: four faces on one another, 2, 1, 0, 3 from +z
+    -- down, and the line across the corner all four share.
+    describe "on the quarter fold" $ beforeAll (sheetFrom "examples/quarter-fold.fold" >>= folding >>= stacked) $ do
+      let diagonal = (V2 0.5 0, V2 1 0.5)
+          covering f g = Left (FlapCovered (FaceId f) (FaceId g) (V2 0.75 0.25))
+      it "refuses a middle layer whichever way it turns" $ \folded -> do
+        -- The seed near (1, 0) names face 0, third from the top. Red if the
+        -- layer order were not read, or read from one side only.
+        flapAt folded (V2 1 0) diagonal `shouldBe` Right [0]
+        turning True folded (V2 1 0) diagonal `shouldBe` covering 0 2
+        turning False folded (V2 1 0) diagonal `shouldBe` covering 0 3
+
+      it "lets the top layer turn up and not down" $ \folded -> do
+        -- Red if every choice short of all the layers were refused, or if
+        -- the side it turns towards were ignored.
+        flapAt folded (V2 0 1) diagonal `shouldBe` Right [2]
+        turning True folded (V2 0 1) diagonal `shouldBe` Right ()
+        turning False folded (V2 0 1) diagonal `shouldBe` covering 2 3
+
+      it "lets the bottom layer turn down and not up" $ \folded -> do
+        turning False folded (V2 0 0) diagonal `shouldBe` Right ()
+        turning True folded (V2 0 0) diagonal `shouldBe` covering 3 2
+
+      it "lets every layer turn either way" $ \folded -> do
+        -- Nothing is left to lie over them.
+        turning True folded (V2 0.3 0.3) diagonal `shouldBe` Right ()
+        turning False folded (V2 0.3 0.3) diagonal `shouldBe` Right ()
+
+      it "refuses the nearest layer turned away from the reader" $ \folded -> do
+        -- Owner decision 94: counted from +z and turned towards −z, every
+        -- layer that was not counted is in the way.
+        Right one <- pure (selectLayers (NearestLayers True 1) diagonal folded)
+        uncovered True diagonal one folded `shouldBe` Right ()
+        first rounded (uncovered False diagonal one folded) `shouldBe` covering 2 3
+        Right four <- pure (selectLayers (NearestLayers True 4) diagonal folded)
+        uncovered False diagonal four folded `shouldBe` Right ()
+
+      it "names the nearest chosen face that has something over it" $ \folded -> do
+        -- Faces 2 and 0 chosen, turned up: 2 is on top and free, and 0 has
+        -- face 1 over it. Red if the first chosen face in a stack were the
+        -- only one looked at, or the nearest face were named as the cover.
+        first rounded (uncovered True diagonal (S.fromList [FaceId 2, FaceId 0]) folded) `shouldBe` covering 0 1
+
+      it "reads a line along a crease, where a count is refused" $ \folded -> do
+        -- x = 1/2 is a fold of the quarter fold. The paper hinging there
+        -- has no inside under the line, so nothing is found over anything.
+        uncovered True (V2 0.5 0, V2 0.5 1) (S.fromList [FaceId 2]) folded `shouldBe` Right ()
+        [() | Left LineAlongACrease {} <- [nearest True 1 (V2 0.5 0, V2 0.5 1) folded]] `shouldBe` [()]
+
+      it "refuses a line of no length" $ \folded ->
+        uncovered True (V2 0.5 0, V2 0.5 0) (S.fromList [FaceId 2]) folded `shouldBe` Left FoldLineWithoutLength
+
+    describe "on the square base" $ beforeAll (squareBase >>= stacked) $ do
+      let kite = (V2 0 0, V2 0.5 (0.5 * tan (pi / 8)))
+      it "lets the top flap turn up, and the bottom flap down" $ \folded -> do
+        turning True folded (V2 0.5 0) kite `shouldBe` Right ()
+        turning False folded (V2 0.5 0) kite `shouldBe` Left (FlapCovered (FaceId 0) (FaceId 6) (V2 0.25 0.103553))
+        turning False folded (V2 0 0.5) kite `shouldBe` Right ()
+        turning True folded (V2 0 0.5) kite `shouldBe` Left (FlapCovered (FaceId 7) (FaceId 1) (V2 0.25 0.103553))
+
+    describe "on the folded crane" $ beforeAll (crane >>= \(folded, root) -> (,root) <$> stacked folded) $ do
+      it "lets each wing turn away from the other and not towards it" $ \(folded, root) -> do
+        -- At the wing's root the two wings lie on one another. Red if the
+        -- check read one stack of the line and not every one.
+        turning False folded (V2 0.02 0.97) (level root) `shouldBe` Right ()
+        turning True folded (V2 0.02 0.97) (level root) `shouldBe` Left (FlapCovered (FaceId 6) (FaceId 33) (V2 0.896447 0.375849))
+        turning True folded (V2 0.97 0.02) (level root) `shouldBe` Right ()
+        turning False folded (V2 0.97 0.02) (level root) `shouldBe` Left (FlapCovered (FaceId 4) (FaceId 34) (V2 0.896447 0.375849))
+
+    it "says which faces and where, in a sentence" $
+      explain (FlapCovered (FaceId 0) (FaceId 2) (V2 0.75 0.25))
+        `shouldBe` "the paper chosen cannot turn that way: where the fold line passes (0.750000, 0.250000), face 2 was not chosen and lies over face 0, on the side it would turn towards"
 
   describe "what it refuses" $ beforeAll half $ do
     it "a seed on the fold line" $ \folded ->
