@@ -50,6 +50,7 @@ import Senbazuru.Origami.HingeSweep (SweepError (..))
 import Senbazuru.Origami.Stacking (StackingError (..))
 import Senbazuru.Origami.Surface (SurfaceError (..))
 import Senbazuru.Origami.ThroughLayers (SelectLayersError (..), ThroughError (..))
+import Senbazuru.Origami.Visible (CoverError (..))
 import Senbazuru.Sequence.Error
 import Senbazuru.Sequence.Syntax (Compass (..), Corner (..), RefusalKind (..), Span (..))
 import Test.Hspec
@@ -385,6 +386,10 @@ noKind =
     "ChosenFaceNotInFold",
     "ChosenFaceStays",
     "SelectionCoupled",
+    "LayerCountBelowOne",
+    "LineAlongACrease",
+    "LayersNotCounted",
+    "DepthChangesAlong",
     "CannotFold",
     "PaperStillInTheAir",
     "FaceNotConvex",
@@ -515,7 +520,11 @@ selectLayersSamples =
     SeedOnFoldLine (V2 0 0),
     ChosenFaceNotInFold (FaceId 0),
     ChosenFaceStays (FaceId 0),
-    SelectionCoupled (FaceId 0) (FaceId 1)
+    SelectionCoupled (FaceId 0) (FaceId 1),
+    LayerCountBelowOne 0,
+    LineAlongACrease (FaceId 0) (FaceId 1),
+    LayersNotCounted (UnorderedCover (FaceId 0) (FaceId 1) (V2 0 0)),
+    DepthChangesAlong (FaceId 0) (V2 0 0) (V2 1 0)
   ]
 
 -- | Every refusal of creasing through layers and of carrying their order.

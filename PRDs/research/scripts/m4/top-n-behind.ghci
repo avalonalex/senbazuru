@@ -1,0 +1,64 @@
+-- The part of question Q2 of PRDs/m4-plan.md that owner decision 93 left
+-- open: is `top N` folded `behind` always covered? Run from the repository
+-- root:
+--
+--   stack ghci senbazuru:lib --ghci-options="-ghci-script=PRDs/research/scripts/m4/top-n-behind.ghci" < /dev/null
+--
+-- Written against 17b4c01 plus N10 (NearestLayers). The covered check is not
+-- built (N11), so "covered" here is this script's reading of 02 section 6.3
+-- step 4: a face that was not chosen lies under the same stretch of the line
+-- as a chosen one, on the side the flap turns towards. The nearest N are
+-- counted from the reader's side and `behind` turns away from the reader, so
+-- every face under a stretch that was not chosen is on that side of every
+-- chosen face there. It prints, for each line, side and count N that
+-- NearestLayers accepts, how many stretches hold a chosen face and how many
+-- of those also hold a face that was not chosen.
+:set -XOverloadedStrings
+import qualified Data.ByteString as BS
+import qualified Data.Set as S
+import Control.Monad (forM_)
+import Text.Printf (printf)
+import Senbazuru.Fold.Load
+import Senbazuru.Fold.Crossings (withPlanarFaces)
+import Senbazuru.Fold.Types (Frame (..), keyFrame)
+import Senbazuru.Geometry
+import Senbazuru.Origami.Folding
+import Senbazuru.Origami.Stacking
+import Senbazuru.Origami.Visible
+import qualified Senbazuru.Origami.ThroughLayers as T
+:{
+fixture :: FilePath -> [Int] -> IO Folded
+fixture path choice = do
+  bytes <- BS.readFile path
+  let Right file = decodeFile path bytes
+      Right fr = withPlanarFaces (keyFrame file)
+      Right folded = foldFrameWith fr
+      Right os = solveStackingAs defaultBudget choice (foldedFrame folded)
+  pure folded {foldedFrame = (foldedFrame folded) {faceOrders = os}}
+
+behind :: String -> Folded -> (V2, V2) -> IO ()
+behind title folded line = do
+  putStrLn ("\n" <> title)
+  forM_ [True, False] $ \up -> do
+    let fr = foldedFrame folded
+        Right ends = T.foldLineAcross line folded
+        Right cover = orderedCover up fr (faceOrders fr) ends
+        deepest = maximum (0 : map (length . stretchFaces) cover)
+    forM_ [1 .. deepest] $ \n -> case T.selectLayers (T.NearestLayers up n) line folded of
+      Left _ -> pure ()
+      Right chosen -> do
+        let holding = [s | s <- cover, any (`S.member` chosen) (stretchFaces s)]
+            covered = [s | s <- holding, any (`S.notMember` chosen) (stretchFaces s)]
+        printf "  from %s, top %d of %d: %d faces; stretches holding one %d, of which covered from behind %d\n" (if up then "+z" else "-z" :: String) n deepest (S.size chosen) (length holding) (length covered)
+:}
+quarter <- fixture "examples/quarter-fold.fold" []
+half <- fixture "test/fixtures/diagonal-cp.fold" []
+square <- fixture "examples/square-base.fold" []
+crane <- fixture "examples/crane.fold" [2]
+behind "quarter fold, (0.5, 0) to (1, 0.5)" quarter (V2 0.5 0, V2 1 0.5)
+behind "square folded in half, y = 1/4" half (V2 0 0.25, V2 2 0.25)
+behind "square base, the kite fold" square (V2 0 0, V2 0.5 (0.5 * tan (pi / 8)))
+behind "square base, y = 0.4" square (V2 0 0.4, V2 1 0.4)
+behind "crane, tucked stacking, folded y = 1/4" crane (V2 0 0.25, V2 2 0.25)
+behind "crane, tucked stacking, the wing's root" crane (V2 0 (1 - (sqrt 2 / 4) * (1 + 2 * sin (pi / 8))), V2 2 (1 - (sqrt 2 / 4) * (1 + 2 * sin (pi / 8))))
+:q

@@ -29,6 +29,12 @@
 -- once only they are cut along the line (@docs\/glossary.md@). It is asked
 -- on the same square and the same crane, on the square base, and on two
 -- sheets drawn here for the two cases no folded fixture separates.
+--
+-- __The nearest layers under a line__ is the third: 'NearestLayers', what an
+-- author's \"top 2 layers\" asks for. It needs the model's __layer order__,
+-- which of two faces lying on one another is above (@docs\/glossary.md@).
+-- None of these files records one, so each fixture wears the first order the
+-- solver finds, as a run's does.
 module Senbazuru.Origami.SelectLayersSpec (spec) where
 
 import CraneWing (wingRoot)
@@ -47,7 +53,9 @@ import Senbazuru.Geometry.Polygon (distanceOutside, signedArea)
 import Senbazuru.Geometry.V3 (V3 (..))
 import Senbazuru.Origami.Flat (FlatError (..))
 import Senbazuru.Origami.Folding (Folded (..), foldFrameWith)
+import Senbazuru.Origami.Stacking (solveStacking)
 import Senbazuru.Origami.ThroughLayers
+import Senbazuru.Origami.Visible (CoverError (..), CoverStretch (..), orderedCover)
 import Test.Hspec
 
 -- | A crease pattern from a file.
@@ -165,6 +173,17 @@ spike =
   drawn
     [(0, 0), (0.45, 0), (0.55, 0), (1, 0), (1, 1), (0, 1), (0.5, 0.5)]
     [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0), (1, 6), (2, 6), (4, 6), (5, 6)]
+
+-- | A fold wearing the first layer order the solver finds for it.
+stacked :: Folded -> IO Folded
+stacked folded = do
+  orders <- either (fail . T.unpack . explain) pure (solveStacking (foldedFrame folded))
+  pure folded {foldedFrame = (foldedFrame folded) {faceOrders = orders}}
+
+-- | The nearest so many layers under a line, as face numbers: from above
+-- when the flag is 'True', as 'NearestLayers' reads it.
+nearest :: Bool -> Int -> (V2, V2) -> Folded -> Either SelectLayersError [Int]
+nearest fromAbove n line folded = map unFaceId . S.toList <$> selectLayers (NearestLayers fromAbove n) line folded
 
 -- | Whether faces chosen by number can fold along a line by themselves, the
 -- moving side named by a point of the sheet.
@@ -438,6 +457,141 @@ spec = do
     it "says which faces, in a sentence" $
       explain (SelectionCoupled (FaceId 6) (FaceId 2))
         `shouldBe` "the paper chosen cannot fold along this line by itself: the part of face 6 that would turn is still joined to the part that stays, through face 2, which lies across the line and is not cut along it"
+
+  describe "the nearest layers under a line" $ do
+    -- The quarter fold is a square folded in half twice: four faces lying on
+    -- one another over the quarter from (1/2, 0) to (1, 1/2), which the line
+    -- below crosses corner to corner. From above they read 2, 1, 0, 3.
+    describe "on the quarter fold" $ beforeAll (sheetFrom "examples/quarter-fold.fold" >>= folding >>= stacked) $ do
+      let diagonal = (V2 0.5 0, V2 1 0.5)
+      it "counts from the reader's side" $ \folded -> do
+        -- Red if the count ran one over or one under, or took every layer.
+        nearest True 1 diagonal folded `shouldBe` Right [2]
+        nearest True 2 diagonal folded `shouldBe` Right [1, 2]
+        nearest True 3 diagonal folded `shouldBe` Right [0, 1, 2]
+        -- Red if the reader's side were not read: from below the same count
+        -- starts at the other end of the stack.
+        nearest False 1 diagonal folded `shouldBe` Right [3]
+        nearest False 2 diagonal folded `shouldBe` Right [0, 3]
+
+      it "takes every layer when asked for more than there are" $ \folded -> do
+        nearest True 4 diagonal folded `shouldBe` Right [0, 1, 2, 3]
+        nearest True 5 diagonal folded `shouldBe` Right [0, 1, 2, 3]
+
+      it "reads the line as a line without end" $ \folded ->
+        -- Two points of the same line, both off the paper to one side. Red
+        -- if only the stretch between the two points were counted.
+        nearest True 1 (V2 1.5 1, V2 2 1.5) folded `shouldBe` Right [2]
+
+      it "refuses a count below one" $ \folded -> do
+        -- Red if the guard went: no layer is nearer than the nearest, so the
+        -- answer would be no faces, and a fold of nothing.
+        nearest True 0 diagonal folded `shouldBe` Left (LayerCountBelowOne 0)
+        nearest False (-2) diagonal folded `shouldBe` Left (LayerCountBelowOne (-2))
+
+      it "refuses a model whose layers have no order" $ \folded -> do
+        -- The same fold as the file has it, with no layer order recorded.
+        -- Red if a missing order were read as \"neither is nearer\".
+        let bare = folded {foldedFrame = (foldedFrame folded) {faceOrders = []}}
+        case nearest True 1 diagonal bare of
+          Left (LayersNotCounted (UnorderedCover {})) -> pure ()
+          other -> expectationFailure ("expected layers with no order, got " <> show other)
+
+      it "refuses a line along a crease, where no layer has an inside under it" $ \folded ->
+        -- x = 1/2 is one of the two folds. Faces 0 and 3 meet along it, and
+        -- every face has an edge on it. Red if the check went: the cover
+        -- lists no face there, so the answer would be no faces.
+        nearest True 1 (V2 0.5 0, V2 0.5 1) folded `shouldBe` Left (LineAlongACrease (FaceId 0) (FaceId 3))
+
+      it "refuses two points that name no line" $ \folded ->
+        nearest True 1 (V2 0.5 0, V2 0.5 0) folded `shouldBe` Left FoldLineWithoutLength
+
+    describe "on the square folded in half" $ beforeAll (half >>= stacked) $ do
+      it "takes the layer on the reader's side" $ \folded -> do
+        -- Face 1 was folded over onto face 0, so it is the one seen from
+        -- above.
+        nearest True 1 (level 0.25) folded `shouldBe` Right [1]
+        nearest False 1 (level 0.25) folded `shouldBe` Right [0]
+
+      it "refuses the fold line itself" $ \folded ->
+        nearest True 1 (V2 1 0, V2 0 1) folded `shouldBe` Left (LineAlongACrease (FaceId 0) (FaceId 1))
+
+    describe "on the square base" $ beforeAll (squareBase >>= stacked) $ do
+      it "takes the two sheets of the top flap, from either side" $ \folded -> do
+        -- The kite fold's line, as in the coupling check above. Faces 0 and 1
+        -- are the two sheets the research note found; 6 and 7 are the flap on
+        -- the other side of the model.
+        let kite = (V2 0 0, V2 0.5 (0.5 * tan (pi / 8)))
+        nearest True 2 kite folded `shouldBe` Right [0, 1]
+        nearest False 2 kite folded `shouldBe` Right [6, 7]
+        -- And that choice folds by itself, where one sheet of it does not.
+        alone folded (V2 0.5 0) kite [0, 1] `shouldBe` Right ()
+        nearest True 1 kite folded `shouldBe` Right [1]
+        alone folded (V2 0.5 0) kite [1] `shouldSatisfy` coupled
+
+      it "refuses a line along a diagonal of the base" $ \folded ->
+        nearest True 1 (V2 0 0, V2 0.5 0.5) folded `shouldBe` Left (LineAlongACrease (FaceId 0) (FaceId 7))
+
+    describe "on a sheet lying flat" $ beforeAll columns $ do
+      it "refuses a line along a crease that is not folded" $ \folded -> do
+        -- The line y = 1 lies along the crease between the middle column's
+        -- two halves. Red if only a folded crease counted: a pre-crease is
+        -- a hinge like any other.
+        above <- faceAt folded (V2 1.5 1.5)
+        below <- faceAt folded (V2 1.5 0.5)
+        nearest True 1 (level 1) folded `shouldBe` Left (LineAlongACrease (FaceId (min above below)) (FaceId (max above below)))
+
+      it "but not a line along the edge of the paper" $ \folded ->
+        -- y = 0 is the sheet's bottom edge: paper on one side only, so
+        -- nothing hinges there. Red if any edge on the line were refused.
+        nearest True 1 (level 0) folded `shouldBe` Right []
+
+      it "takes the one layer there is" $ \folded -> do
+        left <- faceAt folded (V2 0.5 1.5)
+        right <- faceAt folded (V2 2.5 1.5)
+        nearest True 1 (V2 0 0.5, V2 3 0.5) folded `shouldSatisfy` either (const False) (\fs -> left `elem` fs && right `elem` fs && length fs == 3)
+
+    -- At the wing's root the line passes under eight layers all the way
+    -- along, and the wing's four faces lie over two stretches at different
+    -- depths: nearest under one, fifth to eighth under the next.
+    describe "on the folded crane, at the wing's root" $ beforeAll (crane >>= \(folded, root) -> (,root) <$> stacked folded) $ do
+      it "accepts four layers and eight, and no other count up to eight" $ \(folded, root) -> do
+        let accepted fromAbove = [n | n <- [1 .. 8], Right _ <- [nearest fromAbove n (level root) folded]]
+        -- Red if a face were taken when it is among the nearest on any one
+        -- stretch, or only when on all, without the refusal between.
+        accepted True `shouldBe` [4, 8]
+        accepted False `shouldBe` [4, 8]
+        fmap length (nearest True 4 (level root) folded) `shouldBe` Right 20
+        fmap length (nearest True 8 (level root) folded) `shouldBe` Right 40
+
+      it "names a face whose place changes, and where" $ \(folded, root) ->
+        case selectLayers (NearestLayers True 1) (level root) folded of
+          Left (DepthChangesAlong f (V2 x y) (V2 x' y')) -> do
+            -- Both points are on the line, under different stretches of it.
+            -- Red if the points were given as fractions of the way along,
+            -- or as the ends of the line.
+            (y, y') `shouldBe` (root, root)
+            abs (x - x') `shouldSatisfy` (> 0.01)
+            -- The face is the nearest under the first point, and under the
+            -- second it is there and something else is nearer. Read from
+            -- the cover itself. Red if the two points were the other way
+            -- round, or the face named were not the one the points are for.
+            let model = foldedFrame folded
+            (start@(V2 x0 _), V2 x1 _) <- either (fail . show) pure (foldLineAcross (level root) folded)
+            cover <- either (fail . show) pure (orderedCover True model (faceOrders model) (start, V2 x1 root))
+            let under at = [stretchFaces s | let t = (at - x0) / (x1 - x0), s <- cover, stretchFrom s < t, t < stretchTo s]
+            fmap (take 1) (under x) `shouldBe` [[f]]
+            under x' `shouldSatisfy` \case
+              [nearer : rest] -> nearer /= f && f `elem` rest
+              _ -> False
+          other -> expectationFailure ("expected a depth that changes, got " <> show other)
+
+    it "says each refusal in a sentence" $ do
+      explain (LayerCountBelowOne 0) `shouldBe` "the top 0 layers were asked for, and a fold moves at least one"
+      explain (LineAlongACrease (FaceId 0) (FaceId 3))
+        `shouldBe` "layers cannot be counted along this line: it runs along the crease between faces 0 and 3, and a layer is counted only where the line passes through the inside of a face. Name the paper that moves by a point on it instead"
+      explain (DepthChangesAlong (FaceId 2) (V2 0.25 0.5) (V2 0.75 0.5))
+        `shouldBe` "face 2 is among the layers asked for where the line passes (0.250000, 0.500000) and is not at (0.750000, 0.500000), so counting layers does not say whether it folds"
 
   describe "what it refuses" $ beforeAll half $ do
     it "a seed on the fold line" $ \folded ->
