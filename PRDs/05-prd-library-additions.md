@@ -1136,7 +1136,9 @@ reads `orderedCover` from the side turned towards and refuses, as
 comes before a chosen one: the chosen face, the face over it, and the middle
 of the stretch in folded coordinates. It reads under the line only, and
 never refuses a flap that hinges on a crease already there, whose paper has
-an edge on the line and is in no stretch.
+an edge on the line and is in no stretch. That is left as it is
+([owner decision 97](decisions.md#9-owner-decisions)): such a fold has no
+covered check of its own.
 
 **Semantics.** Specified in [02 §6.3](02-language-semantics.md#63-which-layers) from
 [gap-layer-selective-folds](research/gap-layer-selective-folds.md) "(a) A rule
