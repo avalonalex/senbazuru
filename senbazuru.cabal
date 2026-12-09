@@ -513,6 +513,7 @@ test-suite senbazuru-test
     Senbazuru.Sequence.HelmetRunSpec
     Senbazuru.Sequence.ParseSpec
     Senbazuru.Sequence.PrettySpec
+    Senbazuru.Sequence.QuarterFoldSquareSpec
     Senbazuru.Sequence.RecordSpec
     Senbazuru.Sequence.RepeatSpec
     Senbazuru.Sequence.ReportSpec
