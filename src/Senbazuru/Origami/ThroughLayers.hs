@@ -321,6 +321,45 @@
 -- the middle of a face that was not chosen: that face is not being creased,
 -- so there is no crease to stop half way across it.
 --
+-- == Several lines drawn together
+--
+-- 'creaseLinesThrough' is 'creaseLayersThrough' for several lines at once,
+-- each with its own choice of faces and its own kind of crease. One line with
+-- its faces and its kind is a __request__. Two diagonals creased in one
+-- picture are two requests.
+--
+-- It is not a loop over 'creaseLayersThrough', and could not be one. The
+-- first call would cut faces in two and number every face again, so the
+-- faces chosen for the second line, which are numbers in the fold handed
+-- in, would name other paper. Here every request is read against that one
+-- fold, every share of every request is worked out before anything is
+-- drawn, and all of them are drawn in a single call to
+-- "Senbazuru.Fold.Creasing". That is also that module's batch rule: handing
+-- a pattern back to be cut and traced is most of the cost, and it is paid
+-- once.
+--
+-- Two things about it that are easy to get wrong:
+--
+-- __A share can come back as more than one edge.__ Where two requests' lines
+-- cross inside a face both of them chose, each cuts the other's share, and
+-- 'shareEdges' lists every piece: two for one crossing, three where a third
+-- line crosses as well. With one request it is always one edge.
+--
+-- __Only a refusal that belongs to one request says which.__ With two or
+-- more requests, a line with no length, a face the fold does not have, an
+-- end stopping inside a chosen face and the like come back inside
+-- 'RequestRefused', with the request counted from 1. A single request's
+-- refusal comes back bare, exactly as 'creaseLayersThrough' gives it,
+-- because 'creaseLayersThrough' /is/ this with one request. A refusal of
+-- the whole call is always bare: the fold not being untouched, the model
+-- not lying flat, and 'CannotCrease'. That last one is found when every
+-- share is drawn at once, and the cutting that refuses does not say whose
+-- share it was, so it is bare even when one request's share is at fault,
+-- as a share too short for the sheet's tolerance is. A caller that reads a
+-- bare refusal as an answer has to look inside 'RequestRefused' for it too:
+-- a line that misses every face chosen for it is 'NoPaperUnderTheLine' from
+-- one request and @RequestRefused i NoPaperUnderTheLine@ from several.
+--
 -- == Carrying the layer order across the new creases
 --
 -- A flat-folded model's __layer order__ says, for each two faces lying on
@@ -393,6 +432,9 @@ module Senbazuru.Origami.ThroughLayers
     Creased (..),
     Share (..),
     creasedEdges,
+    creaseLinesThrough,
+    Request (..),
+    CreasedLines (..),
 
     -- * Carrying the layer order across new creases
     carryOrders,
@@ -412,6 +454,8 @@ import Data.Bifunctor (first)
 import Data.IntMap.Strict qualified as IM
 import Data.IntSet qualified as IS
 import Data.List (tails)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as M
 import Data.Maybe (isJust, mapMaybe)
 import Data.Set qualified as S
@@ -550,6 +594,12 @@ data ThroughError
     -- 'NoPaperUnderTheLine', which is about where the line is: this one is
     -- true wherever it is.
     NoLayersChosen
+  | -- | One of several requests handed to 'creaseLinesThrough' was refused.
+    -- Carries which, counted from 1 in the order they were given, and the
+    -- refusal itself. Only made when there are two or more requests: a single
+    -- request's refusal is not wrapped. The first refused request is the one
+    -- reported, and nothing is drawn.
+    RequestRefused !Int !ThroughError
   | -- | An edge of the creased pattern shows that paper moved when it was
     -- creased, so the layer order from before does not describe it. The edge
     -- is neither a piece of an edge the pattern had before, at that edge's
@@ -614,6 +664,8 @@ instance Explain ThroughError where
         <> " was chosen to be creased and is not a face of this fold"
     NoLayersChosen ->
       "no layers were chosen to be creased, so there is nothing to crease"
+    RequestRefused i err ->
+      "of the lines creased together, line " <> tshow i <> " was refused: " <> explain err
     CreasedNotAtRest (EdgeId e) ->
       "(internal edge "
         <> tshow e
@@ -657,7 +709,7 @@ creaseThroughLayers from to assignment fr = do
   -- Straight to the worker, past 'untouchedFold': this fold was made on the
   -- line above and nothing has touched it, and asking would fold the model a
   -- second time to learn that.
-  creasedPattern <$> creaseChosen FlatForAssignment EveryLayer (from, to) assignment folded
+  creasedPattern <$> creaseOne FlatForAssignment EveryLayer (from, to) assignment folded
 
 -- | A pattern with new creases drawn through chosen layers, and what was
 -- drawn.
@@ -689,11 +741,12 @@ data Share = Share
     -- lying top side up, and the other of mountain and valley on a face
     -- lying top side down.
     shareAs :: !Assignment,
-    -- | The edges of 'creasedPattern' the share became, in order from
-    -- 'shareFrom'. One edge: a share lies inside one face of the sheet,
-    -- where no crease runs, and the other shares of its line lie in other
-    -- faces. It is a list because the cutting reports a list, and a second
-    -- line drawn in the same call, when that is built, could cut it.
+    -- | The edges of the creased pattern the share became, in order from
+    -- 'shareFrom'. From 'creaseLayersThrough' it is one edge: a share lies
+    -- inside one face of the sheet, where no crease runs, and the other
+    -- shares of its line lie in other faces. From 'creaseLinesThrough' it
+    -- can be more, where another request's line crosses this share and
+    -- cuts it.
     shareEdges :: ![EdgeId]
   }
   deriving stock (Eq, Show)
@@ -715,13 +768,54 @@ creasedEdges = concatMap shareEdges . creasedShares
 -- returns.
 --
 -- One line. Several lines drawn in one figure have to be cut and traced
--- together, which is the batch rule of "Senbazuru.Fold.Creasing"; the worker
--- under this is in two halves so that a caller for several lines can gather
--- every line's shares before drawing any.
+-- together, which is the batch rule of "Senbazuru.Fold.Creasing", and that
+-- is 'creaseLinesThrough'. This is that function with one request.
 creaseLayersThrough :: NewCreaseAngle -> S.Set FaceId -> (V2, V2) -> Assignment -> Folded -> Either ThroughError Creased
 creaseLayersThrough how chosen line assignment given = do
   folded <- first NotTheWorkingFold (untouchedFold given)
-  creaseChosen how (Layers chosen) line assignment folded
+  creaseOne how (Layers chosen) line assignment folded
+
+-- | One line to crease along, the faces it may crease, and the kind of
+-- crease asked for. The line is two points in the folded model's
+-- coordinates, read as the two ends of a stretch, and the kind is the one a
+-- reader looking from @+z@ would name, both exactly as 'creaseLayersThrough'
+-- takes them.
+data Request = Request
+  { requestFaces :: !(S.Set FaceId),
+    requestLine :: !(V2, V2),
+    requestAs :: !Assignment
+  }
+  deriving stock (Eq, Show)
+
+-- | A pattern with several requests' creases drawn on it, and what each
+-- request drew.
+data CreasedLines = CreasedLines
+  { -- | The crease pattern with every request's creases on it.
+    linesPattern :: !Frame,
+    -- | One list for each request, in the order the requests were given,
+    -- holding that request's shares in the order the fold numbers its faces.
+    -- A 'shareFace' is a face of the fold handed in, for every request alike.
+    linesShares :: ![[Share]]
+  }
+  deriving stock (Eq, Show)
+
+-- | Draw several lines on a folded model at once, each creasing only the
+-- faces chosen for it.
+--
+-- @creaseLinesThrough how requests folded@ checks @folded@ with
+-- 'untouchedFold', reads every request against that one fold, and draws all
+-- their shares on the refold's pattern together. Nothing is drawn unless
+-- every request can be. The list cannot be empty, which the type says, so
+-- there is no meaning to give to drawing nothing.
+--
+-- The module header, "Several lines drawn together", says why this is not
+-- a loop and which refusals come back inside 'RequestRefused'.
+creaseLinesThrough :: NewCreaseAngle -> NonEmpty Request -> Folded -> Either ThroughError CreasedLines
+creaseLinesThrough how requests given = do
+  folded <- first NotTheWorkingFold (untouchedFold given)
+  creaseChosen how (NE.map asked requests) folded
+  where
+    asked request = (Layers (requestFaces request), requestLine request, requestAs request)
 
 -- | The layer order of a fold, carried onto the same fold with new creases
 -- drawn on it at rest.
@@ -839,16 +933,30 @@ angledEdges folded = do
 -- 'NoPaperUnderTheLine'.
 data Chosen = EveryLayer | Layers !(S.Set FaceId)
 
--- | The worker under both exports: 'creaseLayersThrough' without the check
+-- | The worker with one request, as the two one-line exports use it.
+creaseOne :: NewCreaseAngle -> Chosen -> (V2, V2) -> Assignment -> Folded -> Either ThroughError Creased
+creaseOne how chosen line assignment folded = do
+  drawn <- creaseChosen how ((chosen, line, assignment) :| []) folded
+  pure (Creased (linesPattern drawn) (concat (linesShares drawn)))
+
+-- | The worker under every export: 'creaseLinesThrough' without the check
 -- that the fold is untouched.
-creaseChosen :: NewCreaseAngle -> Chosen -> (V2, V2) -> Assignment -> Folded -> Either ThroughError Creased
-creaseChosen how chosen line assignment folded = do
+creaseChosen :: NewCreaseAngle -> NonEmpty (Chosen, (V2, V2), Assignment) -> Folded -> Either ThroughError CreasedLines
+creaseChosen how requests folded = do
   -- Of the folded form, not of the pattern: the rings the line is clipped
   -- against are where the paper is now. This is also the one refusal that has
   -- to happen before anything else is measured, since a model with paper in the
   -- air has no plane for the line to be drawn on.
   sheet <- first fromFlat (flatSheet (foldedFrame folded))
-  shares <- sharesOf sheet (foldedPlacements folded) chosen line assignment
+  -- A refusal says which request it is about only when there is more than
+  -- one to tell apart.
+  let about = case requests of
+        _ :| [] -> const id
+        _ -> first . RequestRefused
+  shares <-
+    traverse
+      (\(i, (chosen, line, assignment)) -> about i (sharesOf sheet (foldedPlacements folded) chosen line assignment))
+      (zip [1 ..] (NE.toList requests))
   drawShares how shares folded
 
 -- | The shares one line makes on the faces chosen for it, or why it makes
@@ -887,8 +995,9 @@ sharesOf sheet placements chosen (from, to) assignment = do
   when (null shares) (Left NoPaperUnderTheLine)
   pure shares
 
--- | Draw shares on the fold's pattern, and say which edges each became.
-drawShares :: NewCreaseAngle -> [LayerCrease] -> Folded -> Either ThroughError Creased
+-- | Draw every request's shares on the fold's pattern, and say which edges
+-- each became. One list of shares for each request, and one list back.
+drawShares :: NewCreaseAngle -> [[LayerCrease]] -> Folded -> Either ThroughError CreasedLines
 drawShares how shares folded = do
   -- One call, not one per layer. Drawing them in turn meant cutting and
   -- re-tracing the whole pattern once per share, which is most of the work and
@@ -899,16 +1008,20 @@ drawShares how shares folded = do
     first CannotCrease $
       creaseAllAlongWith
         how
-        [(layerFrom share, layerTo share, layerAs share) | share <- shares]
+        [(layerFrom share, layerTo share, layerAs share) | share <- concat shares]
         (foldedPattern folded)
-  pure
-    Creased
-      { creasedPattern = out,
-        creasedShares =
-          [ Share (layerFace share) (layerFrom share) (layerTo share) (layerAs share) drawn
-            | (share, drawn) <- zip shares pieces
+  pure CreasedLines {linesPattern = out, linesShares = perRequest shares pieces}
+  where
+    -- The cutting answers one list of edges for each share, in the order the
+    -- shares went in, which was request by request. So each request takes as
+    -- many of them off the front as it has shares.
+    perRequest [] _ = []
+    perRequest (mine : others) pieces =
+      let (drawn, rest) = splitAt (length mine) pieces
+       in [ Share (layerFace share) (layerFrom share) (layerTo share) (layerAs share) became
+            | (share, became) <- zip mine drawn
           ]
-      }
+            : perRequest others rest
 
 -- | One layer's share of the line: where it lands on the sheet, and what kind
 -- of crease it is there.
