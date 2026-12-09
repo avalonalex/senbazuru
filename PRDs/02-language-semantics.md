@@ -865,8 +865,8 @@ implement it are [05](05-prd-library-additions.md)'s.
    other half of a selected face means the selection is coupled. It is refused,
    naming the joining face. So is reaching a face left whole that lies across
    the line, with a corner on each side: it could turn whole, but that moves
-   paper beyond the line, and a fold moves one side only. This is the
-   library's reading and awaits the owner
+   paper beyond the line, and a fold moves one side only
+   ([owner decision 95](decisions.md#9-owner-decisions);
    ([C182](decisions.md#changes-since-draft-v2)).
 4. **Check what covers the flap.** Refuse as `FlapCovered` if a stationary face is
    nearer than a selected face on the side the flap turns towards. This runs before
