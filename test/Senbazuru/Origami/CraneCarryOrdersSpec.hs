@@ -36,9 +36,10 @@
 -- creased model comes out turned over: the tail is above body face 27 in one
 -- fold and below it in the other. Nothing about the paper changed. So where
 -- the tail lies is asked of the paper: whether a face is on the __top side__
--- of another, the side that faces the reader on the unfolded sheet. That is
--- what FOLD's @faceOrders@ records, and it does not care which way up the
--- model was put down.
+-- of another, the side that faces the reader on the unfolded sheet. That
+-- does not care which way up the model was put down. It is worked out from
+-- the folded model's up and down and from which way up the second face lies
+-- there, both of which turn over together.
 module Senbazuru.Origami.CraneCarryOrdersSpec (spec) where
 
 import Control.Monad (when, (>=>))
@@ -80,18 +81,6 @@ import Test.Slow (slow)
 right :: (Explain e) => Either e a -> IO a
 right = either (fail . T.unpack . explain) pure
 
--- | Which side of the paper of @g@ the face @f@ lies on, for each two faces a
--- folded form orders: 'True' for the top side, the one @g@'s corners run
--- anticlockwise seen from.
---
--- This is FOLD's entry @[f, g, s]@ read as it is written. Only the pair as
--- written goes in: the entry says nothing about which side of @f@'s paper
--- @g@ is on until it is known whether the two lie the same way up.
-type Sides = M.Map (FaceId, FaceId) Bool
-
-sidesOf :: Frame -> Sides
-sidesOf folded = M.fromList [((f, g), s == Above) | FaceOrder f g s <- faceOrders folded, s /= Unordered]
-
 -- | One crane, before the crease or after it, with the faces the tuck is
 -- about found on it.
 data Crane = Crane
@@ -115,9 +104,9 @@ cornersOnSheet sheet ring = sort [at v | v <- ring]
       _ -> (0 / 0, 0 / 0)
     rounded x = fromIntegral (round (x * 1e9) :: Integer) / 1e9
 
--- | The crane's faces by number on the uncreased sheet, and the paper each
--- of the four body faces is. Numbers 27 and 65 are one side of the body and
--- 29 and 66 the other, as @CraneWingSpec@ has them.
+-- | The four body faces the tail lies between, by their numbers on the
+-- uncreased sheet. Faces 27 and 65 are one side of the body and 29 and 66
+-- the other, as @CraneWingSpec@ has them.
 bodyNumbers :: [Int]
 bodyNumbers = [27, 65, 29, 66]
 
@@ -145,22 +134,31 @@ craneOn uncreased folded = do
       }
 
 -- | Where the tail lies against the body: for each tail face and each body
--- face, in a fixed order, which side of the body face's paper the tail face
--- is on, or 'Nothing' where the order says nothing about the two.
+-- face, in a fixed order, whether the tail face is on the top side of the
+-- body face's paper, or 'Nothing' where the order says nothing about the
+-- two.
 --
--- Asked of the body face's paper each time, so the answer is the same
--- whichever way up the model lies.
-tailAgainstBody :: Crane -> Sides -> [Maybe Bool]
-tailAgainstBody crane sides =
-  -- Looked up both ways round, since an order writes a pair once and either
-  -- way. The second answer is about the tail face's paper and not the body
-  -- face's, and it is kept apart from the first, never mixed with it.
-  concat [[M.lookup (t, b) sides, M.lookup (b, t) sides] | t <- craneTail crane, b <- craneBody crane]
+-- The tail face is on the top side of the body face's paper when it is
+-- above it and the body face lies top side up, or below it and the body
+-- face lies top side down. Turn the model over and both halves change, so
+-- the answer does not. It does not depend either on which of the two faces
+-- an entry happens to be written against.
+tailAgainstBody :: Crane -> Frame -> [Maybe Bool]
+tailAgainstBody crane folded =
+  [ (== M.findWithDefault True b (topSideUp folded)) <$> M.lookup (t, b) above
+    | t <- craneTail crane,
+      b <- craneBody crane
+  ]
+  where
+    above = aboveIn folded
 
 -- | Whether the tail is tucked: between the two sides of the body. Read in
 -- the folded model's own up and down, as @CraneWingSpec@ reads it, and
 -- allowing for the model lying either way up: the tail above the first two
 -- body faces and below the other two, or the reverse.
+--
+-- Being symmetric, it cannot tell a layer order from the same order with
+-- every sign turned over. 'tailAgainstBody' can, and is what catches that.
 tucked :: Crane -> Frame -> Bool
 tucked crane folded = between True || between False
   where
@@ -183,10 +181,14 @@ aboveIn folded =
     [ [((f, g), fAbove), ((g, f), not fAbove)]
       | FaceOrder f g s <- faceOrders folded,
         s /= Unordered,
-        let fAbove = (s == Above) == M.findWithDefault True g topSideUp
+        let fAbove = (s == Above) == M.findWithDefault True g (topSideUp folded)
     ]
+
+-- | Whether each face of a folded form lies top side up: its corners run
+-- anticlockwise there, as they do on the unfolded sheet.
+topSideUp :: Frame -> M.Map FaceId Bool
+topSideUp folded = M.fromList (zip (map FaceId [0 ..]) (map anticlockwise (facesVertices folded)))
   where
-    topSideUp = M.fromList (zip (map FaceId [0 ..]) (map anticlockwise (facesVertices folded)))
     anticlockwise ring = area [at v | v <- ring] > 0
     at (VertexId i) = case drop i (verticesCoords folded) of
       (x : y : _) : _ -> (x, y)
@@ -215,7 +217,7 @@ data Fixture = Fixture
 -- across the crease.
 --
 -- The crease is the one a wing is folded down along: the level line at
--- folded height 1/4, through the wing's four faces and no others
+-- folded height 1/4, through one wing's four faces and no others
 -- ("Senbazuru.Origami.CreaseLayersThroughSpec"). It cuts no face of the
 -- tail or the body, so those are the same paper before and after.
 load :: IO Fixture
@@ -265,16 +267,16 @@ spec = slow $ beforeAll load $ describe "the crane, its wing creased at rest" $ 
 
   it "leaves every tail face on the side of each body face it was on" $ \fixture -> do
     -- The same question asked of the paper, pair by pair, and with no
-    -- allowance for the model lying the other way up: none is needed.
-    -- Both folded forms list every face's corners anticlockwise as measured
-    -- on the sheet, so a sign means the same in each. Red if one sign were
-    -- turned over on the way across, or one pair lost.
-    let was c = tailAgainstBody (uncreasedCrane fixture) (sidesOf (wornBefore c))
-        is c = tailAgainstBody (creasedCrane fixture) (sidesOf (wornAfter c))
+    -- allowance for the model lying the other way up: none is needed. Red
+    -- if one sign were turned over on the way across, or every sign, or one
+    -- pair lost.
+    let was c = tailAgainstBody (uncreasedCrane fixture) (wornBefore c)
+        is c = tailAgainstBody (creasedCrane fixture) (wornAfter c)
     map is (stackings fixture) `shouldBe` map was (stackings fixture)
-    -- And the comparison is of something: the tail and the body overlap, so
-    -- the order speaks about them.
-    concatMap was (stackings fixture) `shouldSatisfy` any (/= Nothing)
+    -- And the comparison is of something: each of the eight tail faces
+    -- overlaps each of the four body faces, so every stacking orders all
+    -- 32 pairs.
+    map (length . filter isJust . was) (stackings fixture) `shouldBe` replicate 5 32
 
   it "comes out turned over, which is why the tuck is not read as above and below" $ \fixture -> do
     -- The header's third point, pinned so that it is met here and not in a
@@ -291,6 +293,8 @@ spec = slow $ beforeAll load $ describe "the crane, its wing creased at rest" $ 
       `shouldSatisfy` all (\(a, b) -> isJust a && b == fmap not a)
 
   it "obeys every rule of the creased crane, whichever stacking it carried" $ \fixture -> do
+    -- A rule is a fact any valid layer order of a flat-folded model has to
+    -- obey, and the layer solver works them out from the model alone.
     rules <- right (stackingRules (foldedFrame (craneFold (creasedCrane fixture))))
     length rules `shouldSatisfy` (> 7000)
     -- The rules are the creased model's own, worked out without any carried
@@ -312,7 +316,9 @@ spec = slow $ beforeAll load $ describe "the crane, its wing creased at rest" $ 
     tucked (creasedCrane fixture) child {faceOrders = first'} `shouldBe` False
     -- And the carried orders are not something new. Each is one of the five
     -- the creased crane has, and the five carried are all five.
-    fresh <- traverse (\k -> aboveIn . (\orders -> child {faceOrders = orders}) <$> right (solveStackingAs defaultBudget [k] child)) [0 .. 4]
+    (count, _) <- stateCount <$> right (stackingSpace defaultBudget child)
+    count `shouldBe` 5
+    fresh <- traverse (\k -> aboveIn . (\orders -> child {faceOrders = orders}) <$> right (solveStackingAs defaultBudget [k] child)) [0 .. fromInteger count - 1]
     [length [() | f <- fresh, f == aboveIn (wornAfter c)] | c <- stackings fixture] `shouldBe` replicate 5 1
     S.size (S.fromList (map (M.toList . aboveIn . wornAfter) (stackings fixture))) `shouldBe` 5
   where
