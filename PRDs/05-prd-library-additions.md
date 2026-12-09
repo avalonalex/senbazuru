@@ -860,8 +860,8 @@ holds the pattern and one list of shares per request, which is R-05-28's
 regrouping. `creaseLayersThrough` is this with one request. R-05-30 holds as
 written for a refusal that belongs to one request. A refusal of the whole
 call is bare however many requests there are: `NotTheWorkingFold`, the model
-not lying flat, and `CannotCrease`, which comes from drawing every share at
-once. The sentence is "of the lines creased together, line 2 was refused: "
+not lying flat, and `CannotCrease`, which is found when every share is drawn
+at once and is bare even where one request's share is at fault. The sentence is "of the lines creased together, line 2 was refused: "
 and then the refusal's own, in place of the table's "line 2 of this batch".
 The fourth acceptance row is read through `shareEdges`: drawn in turn on the
 sheet, two crossing requests give the same pattern, and only the edges

@@ -431,6 +431,8 @@ spec = do
                    ]
 
     it "with one request, is creaseLayersThrough" $ \folded -> do
+      -- The two exports are one worker, so this is red only if they stop
+      -- being one: it guards the sharing, and is not evidence about either.
       one <- right (alone across folded)
       drawn <- right (creaseLinesThrough AtRest (across :| []) folded)
       (linesPattern drawn, linesShares drawn) `shouldBe` (creasedPattern one, [creasedShares one])
@@ -459,6 +461,14 @@ spec = do
             other -> other
           moved = folded {foldedFrame = (foldedFrame folded) {verticesCoords = nudge (verticesCoords (foldedFrame folded))}}
       creaseLinesThrough AtRest together moved `shouldBe` Left (NotTheWorkingFold StartMismatch)
+      -- One diagonal fold, folded half way: paper in the air, which is about
+      -- the model and no one line. Red if the model were read once per
+      -- request, where it would be request 1's refusal.
+      sheet <- sheetFrom "test/fixtures/diagonal-cp.fold"
+      inTheAir <- folding sheet {edgesFoldAngle = map (/ 2) (edgesFoldAngle sheet)}
+      case creaseLinesThrough AtRest together inTheAir of
+        Left (PaperStillInTheAir dz) -> dz `shouldSatisfy` (> 0)
+        other -> expectationFailure (show other)
       -- The same line asked for twice is two requests that can each be
       -- drawn, and cannot be drawn together. That is found when all the
       -- shares are drawn at once, so it names no request.

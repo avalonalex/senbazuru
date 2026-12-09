@@ -341,8 +341,9 @@
 -- Two things about it that are easy to get wrong:
 --
 -- __A share can come back as more than one edge.__ Where two requests' lines
--- cross inside one face, each cuts the other's share, and 'shareEdges' lists
--- both pieces. With one request it is always one edge.
+-- cross inside a face both of them chose, each cuts the other's share, and
+-- 'shareEdges' lists every piece: two for one crossing, three where a third
+-- line crosses as well. With one request it is always one edge.
 --
 -- __Only a refusal that belongs to one request says which.__ With two or
 -- more requests, a line with no length, a face the fold does not have, an
@@ -351,8 +352,13 @@
 -- refusal comes back bare, exactly as 'creaseLayersThrough' gives it,
 -- because 'creaseLayersThrough' /is/ this with one request. A refusal of
 -- the whole call is always bare: the fold not being untouched, the model
--- not lying flat, and 'CannotCrease', which comes from drawing every share
--- at once and so belongs to no one line.
+-- not lying flat, and 'CannotCrease'. That last one is found when every
+-- share is drawn at once, and the cutting that refuses does not say whose
+-- share it was, so it is bare even when one request's share is at fault,
+-- as a share too short for the sheet's tolerance is. A caller that reads a
+-- bare refusal as an answer has to look inside 'RequestRefused' for it too:
+-- a line that misses every face chosen for it is 'NoPaperUnderTheLine' from
+-- one request and @RequestRefused i NoPaperUnderTheLine@ from several.
 --
 -- == Carrying the layer order across the new creases
 --
