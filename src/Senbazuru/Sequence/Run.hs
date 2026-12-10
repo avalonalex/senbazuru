@@ -854,10 +854,14 @@ foldMove settings place named arriving kind sense amount line layers seed = do
             -- the layers it chose. @all layers@ moves the paper beside every
             -- crease along the line, since a layer creased there already is
             -- under the line as much as one creased now.
-            let beside = case word of
-                  Counted _ -> concat [drawn | (_, drawn, _) <- fresh]
-                  EveryLayer -> candidates
-            pieces <- first (refusedAt place . Selecting) (flapsBeside flat' at candidates sideBy beside)
+            --
+            -- A crease along the line with both its faces on one side is
+            -- left out for @all layers@: the two turn as one piece
+            -- ('partingCreases').
+            let (hinges, beside) = case word of
+                  Counted _ -> (candidates, concat [drawn | (_, drawn, _) <- fresh])
+                  EveryLayer -> let parting = partingCreases flat' at candidates in (parting, parting)
+            pieces <- first (refusedAt place . Selecting) (flapsBeside flat' at hinges sideBy beside)
             case pieces of
               [piece] -> Right piece
               [] -> Left (refusedAt place (Selecting NothingSelected))

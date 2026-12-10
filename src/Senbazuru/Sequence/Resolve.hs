@@ -86,6 +86,7 @@ module Senbazuru.Sequence.Resolve
     Selection (..),
     flapOf,
     flapsBeside,
+    partingCreases,
     seedOffTheLine,
     seedForEachFlap,
     hingeStretches,
@@ -851,6 +852,24 @@ flapOf st line candidates seed picked = do
     _ -> Left NothingSelected
   where
     key a b = (min a b, max a b)
+
+-- | The creases among these that part paper on one side of the line from
+-- paper on the other: those with a face on each side.
+--
+-- A crease can lie along the line with both its faces on one side. Fold a
+-- strip over along x = 3\/4 and both layers of the strip lie left of the
+-- line, joined by a crease on it. A later fold of every layer about that
+-- line turns the two as one piece, so that crease is no hinge and must not
+-- be cut when the moving paper is looked for.
+partingCreases :: FlatState -> FoldLine -> [EdgeId] -> [EdgeId]
+partingCreases st (FoldLine origin direction) candidates =
+  [e | (e, a, b, _) <- flatEdges st, e `elem` candidates, let sides = [lies ring | (_, ring) <- flatFaces st, (a, b) `elem` edges ring || (b, a) `elem` edges ring], any (> 0) sides, any (< 0) sides]
+  where
+    room = flatRoom st
+    side p = cross2 direction (p ^-^ origin)
+    lies ring = case [s | v <- ring, Just p <- [IM.lookup v (flatPlaced st)], let s = side p, abs s > room] of
+      [] -> 0 :: Double
+      offs -> maximumBy (comparing abs) offs
 
 -- | The pieces of paper a fold of chosen layers turns: one 'Selection' for
 -- each, with a point inside it.

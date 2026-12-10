@@ -898,7 +898,9 @@ moves P only if P is on one of them. A layer word with no side named is
 
 **`all layers` counts nothing** ([C190](decisions.md#changes-since-draft-v2)).
 It creases every face the line crosses and turns the paper beside every crease
-along the line, new or already there, on the side named. So it runs on a line
+along the line, new or already there, on the side named. A crease on the
+line that joins two layers lying on the same side of it is not a hinge: the
+two turn as one piece. So it runs on a line
 that lies along a crease of some layers, which a count refuses
 (`LineAlongACrease`), and it may turn `behind`.
 

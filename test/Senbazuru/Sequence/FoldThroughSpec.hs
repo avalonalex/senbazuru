@@ -413,7 +413,8 @@ spec = describe "a fold through folded paper" $ do
 
     -- Nothing that stays lies over paper that is all of the paper, so every
     -- layer may turn behind where a count may not. The letters are the
-    -- other ones. Red if the covered check refused it.
+    -- other ones. The covered check has nothing to refuse while every
+    -- face under the line is chosen, so this is red only if fewer were.
     it "turns every layer behind" $ do
       record <- right (onHalf ["fold behind " <> joined <> " all layers moving (0.55, 0.3)"]) >>= moveOf 2
       creases record `shouldBe` [((V2 0.4 0, V2 0.4 1), Valley), ((V2 0.6 0, V2 0.6 1), Mountain)]
@@ -450,6 +451,17 @@ spec = describe "a fold through folded paper" $ do
       record <- right (onSquare ["pre-crease in front [(1/4, 0), (1/4, 1)] moving (1/8, 1/2)", "pre-crease in front [(3/4, 0), (3/4, 1)] moving (7/8, 1/2)", "fold in front edge west to edge east", "fold in front [(3/4, 0), (3/4, 1)] all layers moving (0.6, 1/4)"]) >>= moveOf 4
       creases record `shouldBe` []
       sort [(grid x, grid u) | (MaterialSegment (MaterialPoint (V2 x _)) (MaterialPoint (V2 u _)), _) <- recordHinge record] `shouldBe` [(0.25, 0.25), (0.75, 0.75)]
+
+    -- Fold the upper layer's loose strip over along x = 3/4: it lies left
+    -- of that line on the upper layer, joined to it by a crease on the
+    -- line. Every layer left of the line is then one piece, the strip
+    -- included, and turns about the one crease the lower layer gets. Red
+    -- if the strip's crease were taken for a hinge and cut, which makes two
+    -- pieces of the one.
+    it "turns as one piece paper joined by a crease that lies on the line" $ do
+      record <- right (runText (preamble "(7/8, 1/8)" ++ steps ["fold in front edge west to edge east", "fold in front [(3/4, 0), (3/4, 1)] top layer moving (1/8, 1/2)", "fold in front [(3/4, 0), (3/4, 1)] all layers moving (0.6, 0.3)"])) >>= moveOf 3
+      creases record `shouldBe` [((V2 0.75 0, V2 0.75 1), Valley)]
+      [(grid x, grid u) | (MaterialSegment (MaterialPoint (V2 x _)) (MaterialPoint (V2 u _)), _) <- recordHinge record] `shouldBe` [(0.75, 0.75)]
 
     -- Red if all layers were let through with no side named.
     it "asks which side moves" $
