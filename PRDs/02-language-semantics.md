@@ -1430,7 +1430,7 @@ That is why the hinge turns are compared too: the recipe turns edges 8 and 9 bot
   ```text
   step wing "Fold the underneath wing away from you until it stands straight out." {
     let wing-root = perpendicular to [corner north-west, midpoint of edge north] through corner north-east
-    expect refused FlapCovered { fold in front 90° wing-root moving corner north-west }   # UNVERIFIED kind
+    expect refused FlapEndpointOrder { fold in front 90° wing-root moving corner north-west }
     fold behind 90° wing-root moving corner north-west
   }
   ```
@@ -1439,6 +1439,11 @@ That is why the hinge turns are compared too: the recipe turns edges 8 and 9 bot
     ([`CraneWing.hs:141-144`](../study/fold-material/CraneWing.hs#L141-L144)): wing B,
     which stays still, lies on wing A's reader side, so wing A cannot turn towards
     the reader. That wing B lies there is inferred (§13).
+  - *As run* ([C193](decisions.md#changes-since-draft-v2)): the runner refuses the
+    turn as `FlapEndpointOrder`, as `CraneWing` does, and `crane-wing.foldseq`
+    expects that. The reasoning below predicted `FlapCovered` and is kept as
+    written; a plain `moving P` fold reached `Flap` without the covered check
+    refusing it first.
   - *Why `FlapCovered`* (**UNVERIFIED** until M4's runner raises it,
     [C9](decisions.md#changes-since-draft-v2)). §6.3's step 4 refuses the move
     before `Flap` runs. `CraneWing` calls `prepareFlapAlong` directly, with no

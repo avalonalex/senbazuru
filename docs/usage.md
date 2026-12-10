@@ -2054,6 +2054,14 @@ start folded {
 }
 ```
 
+`crane-wing.foldseq`, at the repository's root, starts this way, and
+goes on to lower one wing about its root, the line where the wing leaves the
+body:
+
+```bash
+stack run -- run crane-wing.foldseq -o crane-wing.svg
+```
+
 With the second of them left out the run is refused, and the refusal counts what is
 left and offers relations that would narrow it:
 
