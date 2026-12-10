@@ -881,6 +881,22 @@ implement it are [05](05-prd-library-additions.md)'s.
 6. **Pin.** `top …` selections resolve once against the accepted layer order, and
    the record keeps them as material seeds.
 
+**Beside a layer word, `moving P` says which side moves and no more**
+([owner decision 99](decisions.md#9-owner-decisions),
+[C189](decisions.md#changes-since-draft-v2)). The table's second row is `moving
+P` written alone. With `top N layers` or `top flap` the word chooses the layers
+and P may lie on one that stays, so the record's seed is not P: it is a point
+inside the paper that turned. On a square folded in half, left over right,
+`fold in front [(0.9, 0), (0.9, 1)] top layer moving (0.95, 0.3)` names a point
+of the lower layer and turns the upper layer's strip, creased at the sheet's
+x = 0.1 [ran, `FoldThroughSpec`]. A layer word with no side named is
+`SeedMissing`.
+
+**Layers that move as several separate pieces are not run yet**
+([owner decision 98](decisions.md#9-owner-decisions)). `top 2 layers` on that
+same line is both loose strips, joined to each other nowhere on the moving
+side. `Flap` turns one piece, so the run refuses two, naming the number.
+
 **The seed a record keeps for `L1 to L2`**
 ([D2](decisions.md#d2-references-named-on-the-sheet-and-resolved-by-slot),
 [C68](decisions.md#changes-since-draft-v2)). An alignment fold's seed is its first

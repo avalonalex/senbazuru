@@ -85,6 +85,7 @@ module Senbazuru.Sequence.Resolve
     seedFaces,
     Selection (..),
     flapOf,
+    flapsBeside,
     seedOffTheLine,
     seedForEachFlap,
     hingeStretches,
@@ -97,7 +98,7 @@ import Data.IntMap.Strict (IntMap)
 import Data.IntMap.Strict qualified as IM
 import Data.IntSet (IntSet)
 import Data.IntSet qualified as IS
-import Data.List (minimumBy, nub, nubBy, partition, sort, sortOn)
+import Data.List (maximumBy, minimumBy, nub, nubBy, partition, sort, sortOn)
 import Data.Map.Strict qualified as M
 import Data.Ord (comparing)
 import Data.Ratio (approxRational, denominator)
@@ -848,6 +849,42 @@ flapOf st line candidates seed picked = do
   case beside of
     (_, _, fs) : _ | f : _ <- filter (`elem` moving) fs -> Right (Selection (nub moving) [h | (h, _, _) <- beside] f)
     _ -> Left NothingSelected
+  where
+    key a b = (min a b, max a b)
+
+-- | The pieces of paper a fold of chosen layers turns: one 'Selection' for
+-- each, with a point inside it.
+--
+-- A layer word chooses layers, and the creases just drawn through them are
+-- @drawn@. Each piece that moves lies beside one of those creases, on the
+-- side of the line the seed is on, and is that face with every face still
+-- joined to it once the candidate creases along the line are cut, as
+-- 'flapOf' finds a flap. The seed itself may lie on a layer that was not
+-- chosen, so it is read for its side and nothing else.
+--
+-- Several pieces is an ordinary answer. Fold a square corner to corner and
+-- then its doubled corner through both layers: the two layers of the corner
+-- are joined to each other nowhere on the moving side, and are two pieces.
+-- The point with each is the one the anchor would take in the face it was
+-- found from ('pointsInside'), or that face's vertex mean.
+flapsBeside :: FlatState -> FoldLine -> [EdgeId] -> V2 -> [EdgeId] -> Either SelectionError [(V2, Selection)]
+flapsBeside st line@(FoldLine origin direction) candidates seed drawn = do
+  seedOffTheLine st line seed
+  let room = flatRoom st
+      side p = cross2 direction (p ^-^ origin)
+      seedSide = either (const 0) side (placedAt st seed)
+      cut = [key a b | (e, a, b, _) <- flatEdges st, e `elem` drawn]
+      -- The side a face lies on is read from the corner farthest from the
+      -- line, since the corners on its new crease are on the line itself.
+      lies ring = case [s | v <- ring, Just p <- [IM.lookup v (flatPlaced st)], let s = side p, abs s > room] of
+        [] -> 0
+        offs -> maximumBy (comparing abs) offs
+      starts = [(f, ring) | (f, ring) <- flatFaces st, any (\(a, b) -> key a b `elem` cut) (edges ring), lies ring * seedSide > 0]
+      inside (f, ring) = case pointsInside room [(f, ringOf st ring)] of
+        (_, _, m) : _ -> m
+        [] -> let corners = ringOf st ring in (1 / fromIntegral (max 1 (length corners))) *^ foldr (^+^) (V2 0 0) corners
+  found <- traverse (\start@(f, _) -> (,) (inside start) <$> flapOf st line candidates (inside start) [f]) starts
+  pure (nubBy (\(_, a) (_, b) -> sort (selectionMoving a) == sort (selectionMoving b)) found)
   where
     key a b = (min a b, max a b)
 

@@ -81,9 +81,9 @@
 -- == Not yet
 --
 -- Refused as not run yet: @L1 to L2@ between lines other than an edge
--- and @[P, Q]@; the layer words @all layers@, @top N layers@ and
--- @top flap@, so that a fold through folded paper always moves the flap
--- containing its seed; a @mark@'s @in face containing@, which only a
+-- and @[P, Q]@; the layer word @all layers@; @top N layers@ or @top flap@
+-- where the layers chosen move as several separate pieces of paper, since
+-- "Senbazuru.Origami.Flap" turns one piece (owner decision 98); a @mark@'s @in face containing@, which only a
 -- point measured where the paper is now needs; a @repeat@ of a step that
 -- holds a @mark@, and a mirrored or turned one of a step that holds a
 -- @repeat@ ('repeatSteps'); and every move but @fold@, @pre-crease@,
@@ -237,11 +237,11 @@ import Data.IntMap.Strict qualified as IM
 import Data.List (maximumBy, nub, sort, sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as M
-import Data.Maybe (fromMaybe, isJust, listToMaybe)
+import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe)
 import Data.Ord (comparing)
 import Data.Set qualified as S
 import Data.Text (Text)
-import Senbazuru.Explain (explain)
+import Senbazuru.Explain (explain, tshow)
 import Senbazuru.Fold.Creasing (NewCreaseAngle (..), creaseAllAlongWith)
 import Senbazuru.Fold.Crossings (withPlanarFaces)
 import Senbazuru.Fold.Faces (sheetOf, tolerance, toleranceOf)
@@ -258,7 +258,7 @@ import Senbazuru.Origami.Folding (Folded (..), FoldingError, foldFrameWith)
 import Senbazuru.Origami.HingeSweep (SweepSettings, defaultSweepSettings)
 import Senbazuru.Origami.Stacking (Budget, defaultBudget)
 import Senbazuru.Origami.Surface (Sample (..), Surface, surfaceFrame, surfaceFromFolded, surfaceSamples)
-import Senbazuru.Origami.ThroughLayers (Creased (..), Selector (..), Share (..), ThroughError (NoPaperUnderTheLine), carryOrders, creaseLayersThrough, foldLineAcross, selectLayers)
+import Senbazuru.Origami.ThroughLayers (Creased (..), Selector (..), Share (..), ThroughError (NoPaperUnderTheLine), carryOrders, creaseLayersThrough, foldLineAcross, selectLayers, uncoupled, uncovered)
 import Senbazuru.Sequence.Elaborate (Core (..), CoreMove (..), Elaborated (..), ElaboratedStep (..), Origin (..))
 import Senbazuru.Sequence.Error (FoldedBy (..), MoveFailure (..), Place (..), RepeatAsymmetry (..), ResolveProblem (..), SelectionError (..), SequenceError (..), SheetProblem (..), refusalKindOf)
 import Senbazuru.Sequence.Pretty (prettyLine, prettyMove, prettyPoint)
@@ -785,16 +785,19 @@ foldMove settings place named arriving kind sense amount line layers seed = do
               picked <- first (resolvingAt place (prettyPoint p)) (seedFaces flat' m)
               pure (m, picked, prettyPoint p, (m, picked))
             offered = [written | (p, written) <- offers, isRight (foldMove settings place named arriving kind sense amount line layers (Just p))]
+        -- With a layer word the seed is found the same way and means less:
+        -- it says which side of the line moves, and the word says which
+        -- layers (owner decision 99).
         case (layers, seed, line) of
-          (FlapOfFirstArgument, Just p, _) -> pointSeed p
-          (FlapOfFirstArgument, Nothing, Onto p _) -> pointSeed p
-          (FlapOfFirstArgument, Nothing, LineOnto l1 _ _) -> do
+          (AllLayers, _, _) -> Left (refusedAt place (MoveNotRunYet "\"all layers\""))
+          (_, Just p, _) -> pointSeed p
+          (_, Nothing, Onto p _) -> pointSeed p
+          (_, Nothing, LineOnto l1 _ _) -> do
             (m, piece, (a, b)) <- first (resolvingAt place (prettyLine l1)) (firstLinePiece flat' l1)
             when (straddles flat' at (a, b)) (Left (refusedAt place (Selecting (SegmentStraddles (toSheetLengths flat' a) (toSheetLengths flat' b)))))
             picked <- first (resolvingAt place (prettyLine l1)) (seedFaces flat' m)
             pure (m, picked, prettyLine l1, piece)
-          (FlapOfFirstArgument, Nothing, _) -> Left (refusedAt place (Selecting (SeedMissing offered)))
-          (_, _, _) -> Left (refusedAt place (MoveNotRunYet "choosing which layers to fold"))
+          (_, Nothing, _) -> Left (refusedAt place (Selecting (SeedMissing offered)))
       -- On folded paper the seed is wanted before anything is creased, since
       -- it says which layers are. No crease borders any flap yet, so the
       -- seeds a refusal offers are found on the paper creased through every
@@ -807,17 +810,43 @@ foldMove settings place named arriving kind sense amount line layers seed = do
         Right (Just (_, _, cutThrough, _, _)) -> either (const []) (seedForEachFlap cutThrough foldAt) (hingeAlong cutThrough foldAt)
         _ -> []
       seedBefore = (\(_, _, _, choosingBy) -> choosingBy) <$> seedOn seen foldAt seedsBefore
-  (creased, foldedCreased, flatCreased, fresh, around) <- creaseAcross place line given found seen foldAt letter seedBefore
+      -- A layer word chooses layers only where there are layers: on paper
+      -- that arrives with a crease folded. On the flat sheet it is one
+      -- layer whatever the word, and the fold runs as it does with none.
+      byWord = case layers of
+        TopLayers count | arrivesFolded -> Just (NearestLayers readFromAbove count)
+        TopFlap | arrivesFolded -> Just (FewestLayers readFromAbove (V2 0 0) [])
+        _ -> Nothing
+      arrivesFolded = any ((> atRest) . abs) (edgesFoldAngle (theWorking given))
+      -- Layers are counted from the reader's side, and the paper turns
+      -- towards the side its sense says.
+      readFromAbove = frontOf given == TowardPlusZ
+      turnsTowardAbove = towardIn given == TowardPlusZ
+  (creased, foldedCreased, flatCreased, fresh, around) <- creaseAcross place line given found seen foldAt letter (byWord, turnsTowardAbove) seedBefore
   -- The paper that moves: the flap holding the seed. Chosen on a state named
   -- afresh, so asked twice when the anchor moves. The line may cross paper
   -- the flap leaves where it is; a face of the flap itself that the line
   -- still crosses has no crease to turn about, and is refused.
+  --
+  -- Under a layer word the seed only says which side moves, and may lie on a
+  -- layer the word did not choose. The paper that moves is then the paper
+  -- beside the creases just drawn, on the seed's side ('flapsBeside'), and
+  -- the point a record keeps for it is one inside that paper. Layers that
+  -- move as several separate pieces are not run yet (owner decision 98):
+  -- "Senbazuru.Origami.Flap" turns one piece.
   let choose flat' at = do
         candidates <- first (resolvingAt place (prettyLine line)) (hingeAlong flat' at)
         (m, picked, seedWords, _) <- seedOn flat' at (seedForEachFlap flat' at candidates)
-        selection <- first (refusedAt place . Selecting) (flapOf flat' at candidates m picked)
+        (within, selection) <- case byWord of
+          Nothing -> (,) m <$> first (refusedAt place . Selecting) (flapOf flat' at candidates m picked)
+          Just _ -> do
+            pieces <- first (refusedAt place . Selecting) (flapsBeside flat' at candidates m (concat [drawn | (_, drawn, _) <- fresh]))
+            case pieces of
+              [piece] -> Right piece
+              [] -> Left (refusedAt place (Selecting NothingSelected))
+              several -> Left (refusedAt place (MoveNotRunYet ("layers that move as " <> tshow (length several) <> " separate pieces of paper, which one turn does not carry together yet,")))
         first (resolvingAt place (prettyLine line)) (uncreasedAmong flat' at (selectionMoving selection))
-        pure (m, seedWords, selection)
+        pure ((m, within), seedWords, selection)
   -- A new crease through the anchor leaves it on a crease, in no one face,
   -- and it moves off it (decisions C19): to a face the move holds still,
   -- which the paper the move turns says. On the flat sheet every face lies
@@ -842,7 +871,7 @@ foldMove settings place named arriving kind sense amount line layers seed = do
   -- Rooted at another face, the fold is moved as a whole, by the inverse of
   -- h, so the fold line is carried with it and the paper it turns is taken
   -- on it afresh. The line is not named again, as step 2 of the header says.
-  (state, folded, flat, (m, seedWords, selection), lineNow) <-
+  (state, folded, flat, ((m, within), seedWords, selection), lineNow) <-
     if carried || FaceId 0 `elem` selectionMoving turning
       then do
         (moved, refolded, h) <- reanchor place anchored foldedAnchored (stillBeside (theWorking anchored) (selectionHinge turning) (selectionMoving turning))
@@ -858,7 +887,7 @@ foldMove settings place named arriving kind sense amount line layers seed = do
   motion <- first (refusedAt place . FlapRefused) (prepareFlapToward (selectionHinge selection) (selectionSide selection) magnitude (towardIn state) folded)
   turn <- first (refusedAt place . FlapRefused) (checkFlap (runSweep settings) motion)
   let resolved = [uncurry (ResolvedLine (prettyLine line)) (lineAsSeen flat lineNow), ResolvedSeed seedWords (toSheetLengths flat m)]
-  turned <- first (refusedAt place . FlapRefused) (recordOf place (hingeStretches flat (selectionHinge selection)) fresh (theAnchor given, theAnchor state) (thePresentation state) (thePlacement state) (MaterialPoint m) resolved turn)
+  turned <- first (refusedAt place . FlapRefused) (recordOf place (hingeStretches flat (selectionHinge selection)) fresh (theAnchor given, theAnchor state) (thePresentation state) (thePlacement state) (MaterialPoint within) resolved turn)
   let record = case kind of
         Precrease -> asPrecrease turned
         _ -> turned
@@ -913,11 +942,14 @@ foldMove settings place named arriving kind sense amount line layers seed = do
 -- every face of a flat sheet lies where it lies whichever is first. On
 -- folded paper one of the faces around the anchor is put first: each is a
 -- piece of the face that was held still, so the paper stays where it was.
-creaseAcross :: Here -> Line -> FoldState -> Folded -> FlatState -> FoldLine -> Assignment -> Either SequenceError (V2, [FaceId]) -> Either SequenceError (FoldState, Folded, FlatState, [(MaterialSegment, [EdgeId], Assignment)], [Int])
-creaseAcross place line state folded flat foldAt letter seedBefore = case crossedFaces flat foldAt of
-  [] -> Right (state, folded, flat, [], [])
+creaseAcross :: Here -> Line -> FoldState -> Folded -> FlatState -> FoldLine -> Assignment -> (Maybe Selector, Bool) -> Either SequenceError (V2, [FaceId]) -> Either SequenceError (FoldState, Folded, FlatState, [(MaterialSegment, [EdgeId], Assignment)], [Int])
+creaseAcross place line state folded flat foldAt letter (byWord, turnsTowardAbove) seedBefore = case crossedFaces flat foldAt of
+  -- A line that crosses no face needs no crease. Under a layer word the
+  -- choosing is still asked, for its refusal: a count cannot read a line
+  -- along creases the paper has (owner decision 93).
+  [] | isNothing byWord -> Right (state, folded, flat, [], [])
   crossed
-    | all ((<= atRest) . abs) (edgesFoldAngle (theWorking state)) -> do
+    | not (null crossed) && all ((<= atRest) . abs) (edgesFoldAngle (theWorking state)) -> do
         let chords = chordsAcross flat foldAt crossed
         (creased, pieces) <- first (refusedAt place . CreasingRefused) (creaseAllAlongWith AtRest [(a, b, letter) | (a, b) <- chords] (theWorking state))
         (faces, holds, inside) <- anchorAmong creased
@@ -936,7 +968,25 @@ creaseAcross place line state folded flat foldAt letter seedBefore = case crosse
     | otherwise -> do
         (seed, picked) <- seedBefore
         first (refusedAt place . Selecting) (seedOffTheLine flat foldAt seed)
-        chosen <- first (refusedAt place . SelectLayersRefused) (selectLayers (FlapContaining seed picked) (twoPointsOf foldAt) folded)
+        let asked = first (refusedAt place . SelectLayersRefused)
+            along = twoPointsOf foldAt
+        chosen <- case byWord of
+          Nothing -> asked (selectLayers (FlapContaining seed picked) along folded)
+          -- The fewest layers that turn by themselves, with the seed's side
+          -- moving: the library asks whether each count is coupled.
+          Just (FewestLayers fromAbove _ _) -> asked (selectLayers (FewestLayers fromAbove seed picked) along folded)
+          -- A count is taken as it is, and whether it is still joined to
+          -- paper that stays is asked of it afterwards.
+          Just counted -> do
+            nearest <- asked (selectLayers counted along folded)
+            asked (uncoupled (seed, picked) along nearest folded)
+            pure nearest
+        -- Chosen by a word, the layers may lie under paper that stays, on
+        -- the side they would turn towards. A flap chosen by its seed is
+        -- not asked (the plan's Q3).
+        when (isJust byWord) $ do
+          ends <- asked (foldLineAcross along folded)
+          asked (uncovered turnsTowardAbove ends chosen folded)
         -- With nothing to crease the library has still folded once, to
         -- check the fold it was handed, before it could say so.
         fromMaybe (state {theRefolds = theRefolds state + 1}, folded, flat, [], []) <$> creaseThrough place line state folded foldAt letter chosen
