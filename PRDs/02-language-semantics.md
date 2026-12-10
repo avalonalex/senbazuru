@@ -1378,7 +1378,8 @@ That is why the hinge turns are compared too: the recipe turns edges 8 and 9 bot
   ([D6](decisions.md#d6-crease-graphs-grow-between-frames)). The record carries the
   added and removed creases. `start folded` is the header's equivalent for the first
   state.
-- **As built** ([C192](decisions.md#changes-since-draft-v2)). The file is a crease
+- **As built** ([C192](decisions.md#changes-since-draft-v2)). A checkpoint is the
+  only move of its step, or it is refused as `CheckpointNotAlone`. The file is a crease
   pattern, as a sheet is; a folded form is refused. The anchor is kept and must lie
   inside one face of the file's paper. The file numbers its own vertices, edges and
   faces, so an `unfold` of a step made before the checkpoint is refused

@@ -357,7 +357,7 @@ data MoveKind
     -- paper was replaced by the file at the path, as the source wrote it.
     -- With it, the creases the file has that the paper before had not, and
     -- those the paper before had that the file has not, each a stretch on
-    -- the sheet. __This is the one record whose two surfaces are not
+    -- the sheet, compared by where they run and not by their letter. __This is the one record whose two surfaces are not
     -- numbered alike__: the file numbers its own vertices, edges and faces,
     -- so nothing may pair one surface's ids with the other's, and a page
     -- draws no motion between them.
@@ -835,7 +835,6 @@ marking ::
 marking step move name caption origin mark pinned anchor surface shown =
   unturned step move name caption origin NoMotion (Marking mark pinned) (anchor, anchor) surface (shown, shown)
 
--- | A record of a move that turns no paper: one surface before and after, no
 -- | The record of @checkpoint "path" { … }@: the paper before, and the
 -- file's paper after, held at the same anchor and shown the same way. Its
 -- evidence is 'StateOnly'; it has no hinge and no moving paper, and its new
@@ -868,6 +867,7 @@ checkpointed ::
 checkpointed step move name caption origin path (added, removed) anchor (before, after) shown placed =
   (unturned step move name caption origin StateOnly (Loaded path added removed) (anchor, anchor) before (shown, shown) placed) {theAfter = after}
 
+-- | A record of a move that turns no paper: one surface before and after, no
 -- hinge, no moving paper, and the anchor's face held still. 'presented',
 -- 'anchoring' and 'marking' are this, each with its own evidence and kind,
 -- and each changing only its own pair, if any.

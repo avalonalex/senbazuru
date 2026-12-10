@@ -68,10 +68,49 @@ spec = describe "a checkpoint" $ beforeAll loadAll $ do
   -- at its middle. That is not the half's crease being there already. Red
   -- if a crease counted as present wherever another crossed its middle.
   it "counts a crease as added though an old one crosses its middle" $ \files -> do
-    run <- right (runOn files ["anchor (1/4, 3/4)", "step { fold in front [(0, 1/2), (1, 1/2)] moving (1/4, 1/4)", "  checkpoint \"half.fold\" { } }"])
+    run <- right (runOn files ["anchor (1/4, 3/4)", "step { fold in front [(0, 1/2), (1, 1/2)] moving (1/4, 1/4) }", "step { checkpoint \"half.fold\" { } }"])
     case map recordKind (runRecords run) of
       [Turn, Loaded _ added _] -> map xs added `shouldBe` [(1.5, 1.5)]
       other -> expectationFailure ("expected a fold and a loaded record, got " <> show other)
+
+  -- The other way round a crease is only partly there. The run halves the
+  -- sheet top to bottom, which cuts the thirds' two creases in two, so the
+  -- thirds' pattern loaded over it has each of its creases whole where the
+  -- paper before had the same crease in two halves, end to end: nothing
+  -- added. What is taken away is the fold's own crease, in three stretches.
+  -- Red if a stretch had to lie along one stretch of the other paper, or if
+  -- lying along part of it were enough.
+  it "counts a crease as there when several stretches cover it end to end" $ \files -> do
+    run <- right (runOn files ["anchor (1/2, 3/4)", "step { fold in front [(0, 1/2), (1, 1/2)] moving (1/2, 1/4) }", "step { checkpoint \"thirds.fold\" { stacking first } }"])
+    case map recordKind (runRecords run) of
+      [Turn, Loaded _ added removed] -> (length added, length removed) `shouldBe` (0, 3)
+      other -> expectationFailure ("expected a fold and a loaded record, got " <> show other)
+
+  -- The rule itself, on a crease from (1, 0) to (1, 3): covered by two
+  -- stretches end to end; not by its lower half alone, which is how a
+  -- crease the file stops half-way was once passed over; not by a stretch
+  -- crossing its middle. Red if part of a crease stood for all of it.
+  it "calls a crease covered only when all of it is" $ \_ -> do
+    let crease = (V2 1 0, V2 1 3)
+    coveredBy 1e-9 [(V2 1 1.5, V2 1 3), (V2 1 0, V2 1 1.5)] crease `shouldBe` True
+    coveredBy 1e-9 [(V2 1 0, V2 1 1.5)] crease `shouldBe` False
+    coveredBy 1e-9 [(V2 1 0, V2 1 1), (V2 1 2, V2 1 3)] crease `shouldBe` False
+    coveredBy 1e-9 [(V2 0 1.5, V2 3 1.5)] crease `shouldBe` False
+
+  -- A step has one figure, drawn from the paper it starts with, so a
+  -- checkpoint shares its step with nothing: not a move before it, not one
+  -- after, and not as one of a repeat's copies beside another. Red if a
+  -- fold's arrow could be drawn on a figure of paper the fold never
+  -- touched, or a repeat's earlier copies be left numbering replaced paper.
+  it "refuses a checkpoint that shares its step with another move" $ \files -> do
+    let refusedAlone body = case runOn files body of
+          Left (StepRefused _ _ _ CheckpointNotAlone) -> pure ()
+          other -> expectationFailure ("expected a checkpoint not alone, got " <> outcome other)
+    refusedAlone ["anchor (1/4, 3/4)", "step { fold in front [(0, 1/2), (1, 1/2)] moving (1/4, 1/4)", "  checkpoint \"half.fold\" { } }"]
+    refusedAlone ["anchor (1/8, 3/4)", "step { checkpoint \"half.fold\" { }", "  fold in front [(3/8, 0), (3/8, 1)] all layers moving (7/16, 1/2) }"]
+    -- A repeat's copies are moves of the repeat's one step: the checkpoint
+    -- copied first is alone so far, and the fold copied after it is not.
+    refusedAlone ["anchor (1/8, 3/4)", "step c { checkpoint \"half.fold\" { } }", "step a { fold in front [(3/8, 0), (3/8, 1)] all layers moving (7/16, 1/2) }", "step { repeat c..a }"]
 
   -- The written file and the page. The state after is written as any is,
   -- its step's assurance naming the evidence; the page has a figure for it

@@ -230,6 +230,9 @@ module Senbazuru.Sequence.Run
     defaultRunSettings,
     runSequence,
 
+    -- * Comparing two patterns of one sheet
+    coveredBy,
+
     -- * The turn a turn-over makes, from "Senbazuru.Sequence.Record"
     turnOverAbout,
   )
@@ -676,12 +679,30 @@ loadCheckpoint settings place files state surface path spec = do
   after <- first (refusedAt place . JoinBroken . ("the checkpoint's paper makes no surface: " <>) . explain) (surfaceFromFolded refolded)
   let creases frame = [(a, b) | ((a, b), 2) <- sidesOf frame]
       missingFrom others = [MaterialSegment (MaterialPoint a) (MaterialPoint b) | (a, b) <- others]
-      -- A crease is on the other paper if its middle lies on a crease there
-      -- that runs the same way; lying on one that crosses it is not enough.
-      runsAlong (a, b) (c, d) = distanceToSegment (c, d) (0.5 *^ (a ^+^ b)) <= room && abs (cross2 (b ^-^ a) (d ^-^ c)) <= 1e-9 * norm (b ^-^ a) * norm (d ^-^ c)
-      added = missingFrom [s | s <- creases new, not (any (runsAlong s) (creases old))]
-      removed = missingFrom [s | s <- creases old, not (any (runsAlong s) (creases new))]
+      added = missingFrom [s | s <- creases new, not (coveredBy room (creases old) s)]
+      removed = missingFrom [s | s <- creases old, not (coveredBy room (creases new) s)]
   Right (Made loaded [refoldsSince state loaded (checkpointed (placeStep place) (placeMove place) (placeName place) (placeCaption place) (placeOrigin place) path (added, removed) (theAnchor state) (surface, after) (thePresentation state) (thePlacement state))] [])
+
+-- | Whether a stretch lies wholly along the stretches given: every part of
+-- it on one of them. The two patterns cut their creases at different
+-- places, so one stretch may be covered by several end to end, and one
+-- only partly covered is not covered. A stretch that merely crosses it
+-- covers a point of it and no length, which is why the middle alone cannot
+-- be asked.
+coveredBy :: Double -> [(V2, V2)] -> (V2, V2) -> Bool
+coveredBy room others (a, b) = reaches 0 (sort spans)
+  where
+    len = norm (b ^-^ a)
+    along p = dot (p ^-^ a) (b ^-^ a) / len
+    -- Each other stretch lying on this one's line, as the part of this one
+    -- it runs along, in lengths from the first end.
+    spans = [(min (along c) (along d), max (along c) (along d)) | (c, d) <- others, onLine c, onLine d]
+    onLine p = norm ((p ^-^ a) ^-^ (along p / len) *^ (b ^-^ a)) <= room
+    reaches t = \case
+      _ | t >= len - room -> True
+      (from, to) : rest
+        | from <= t + room -> reaches (max t to) rest
+      _ -> False
 
 -- | A record made before the last checkpoint: it numbers paper the run no
 -- longer holds.
@@ -784,6 +805,15 @@ data Here = Here
 runMove :: RunSettings -> Here -> Map Name [MoveRecord] -> Told -> Figure -> FoldState -> Surface V2 -> Core -> Either SequenceError Made
 runMove settings place named told figure state surface core = do
   maybe (Right ()) (Left . refusedAt place . MoveAfterPresentation) (figurePresented figure)
+  -- A checkpoint is a step by itself: after another move of its step, or
+  -- with a move after it, the step's one figure would have to show two
+  -- papers. The copies of a repeat are moves of one step, so they are held
+  -- to this too.
+  let isCheckpoint = case core of
+        CoreCheckpoint {} -> True
+        _ -> False
+      loadedHere = fmap fst (theLoadedAt state) == Just (placeStep place)
+  when (loadedHere || (isCheckpoint && figureMovedOn figure)) (Left (refusedAt place CheckpointNotAlone))
   made@(Made _ records _) <- makeMove settings place named told figure state surface core
   when (figureMovedOn figure) $
     case [p | r <- records, Just p <- [leavesFigure figure state surface r]] of

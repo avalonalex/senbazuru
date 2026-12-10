@@ -817,6 +817,12 @@ data MoveFailure
   | -- | @unfold@ of a step made before a @checkpoint@: the checkpoint
     -- replaced the paper, and the fold is not on the paper there is now.
     UnfoldAcrossCheckpoint
+  | -- | A @checkpoint@ shares its step with another move. A step has one
+    -- figure, drawn from the paper it starts with, and a checkpoint
+    -- replaces the paper, so no one figure could carry both. A @repeat@'s
+    -- copies are moves of the repeat's one step, so this also refuses a
+    -- repeat that copies a checkpoint beside anything else.
+    CheckpointNotAlone
   | -- | A @checkpoint@'s file cannot be the paper: not handed to the run,
     -- or not a crease pattern a run can hold. The path as written.
     CheckpointRefused FilePath SheetProblem
@@ -1069,6 +1075,7 @@ instance Explain MoveFailure where
     NotModelledStop what -> "\"" <> what <> "\" is not modelled, so the run stops here and keeps the moves before it"
     UnfoldChangedSince (EdgeId e) -> "(internal edge " <> tshow e <> ") has been folded again since, so turning it back would undo that fold too"
     UnfoldAcrossCheckpoint -> "the step to turn back was made before a checkpoint, which replaced the paper, so that fold is not on the paper there is now"
+    CheckpointNotAlone -> "a checkpoint replaces the paper, and a step has one figure, so a checkpoint has to be the only move of its step; start a new step for it"
     CheckpointRefused path problem -> "checkpoint " <> quote (T.pack path) <> ": " <> explain problem
     CheckpointOutlineDiffers path (V2 x y) -> "checkpoint " <> quote (T.pack path) <> " is of a different sheet: (" <> num x <> ", " <> num y <> ") is on the edge of one and not of the other, and a checkpoint may change the creases but not the paper"
     RepeatNotSymmetric n name what -> "this is not step " <> tshow n <> maybe "" (\(Name written) -> " (" <> written <> ")") name <> " over again: " <> explain what
@@ -1181,6 +1188,8 @@ refusalKindOf =
       UnfoldChangedSince {} -> Just "UnfoldChangedSince"
       UnfoldAcrossCheckpoint -> Just "UnfoldAcrossCheckpoint"
       CheckpointRefused {} -> Just "CheckpointRefused"
+      -- How the steps are written, as a move after a turn-over is.
+      CheckpointNotAlone -> Nothing
       CheckpointOutlineDiffers {} -> Just "CheckpointOutlineDiffers"
       MoveLeavesFigure {} -> Just "MoveLeavesFigure"
       RepeatNotSymmetric {} -> Just "RepeatNotSymmetric"

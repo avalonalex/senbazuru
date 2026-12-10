@@ -2090,6 +2090,10 @@ are held across a checkpoint:
   off the crease.
 - **The view.** A turn-over or rotate made before it is kept.
 
+A checkpoint is a step by itself. A step has one figure, drawn from the paper
+it starts with, so a checkpoint that shares its step with another move is
+refused, and so is a `repeat` that copies one beside anything else.
+
 Nothing is claimed about how the paper got from one state to the other: the
 written state's `senbazuru:assurance` says `StateOnly`, and the page draws a
 new figure with no arrow. The file numbers its paper its own way, so an
