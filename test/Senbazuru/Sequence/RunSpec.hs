@@ -22,7 +22,7 @@ import Senbazuru.Geometry.V3 (V3 (..))
 import Senbazuru.Origami.Flap (FlapError (..), flapCheck)
 import Senbazuru.Origami.HingeSweep (SweepCheck (..), SweepOutcome (..), SweepSettings (..))
 import Senbazuru.Origami.Step (motionsBetween, wholeModelMotion)
-import Senbazuru.Origami.Surface (Sample (..), SurfaceError (..), surfaceFrame, surfaceSamples)
+import Senbazuru.Origami.Surface (Sample (..), Surface, SurfaceError (..), surfaceFrame, surfaceSamples)
 import Senbazuru.Sequence.Build
 import Senbazuru.Sequence.Check (checkSequence)
 import Senbazuru.Sequence.Elaborate (elaborate)
@@ -402,13 +402,126 @@ precreasing = describe "a pre-crease" $ do
       snd (recordAngles record) `shouldSatisfy` all (== 0)
       [letter | (_, _, letter) <- recordNewCreases record] `shouldBe` [Unassigned]
     renderRunReport run `shouldContain` ["  laid flat again: the paper ends where it began"]
-    -- Each creases the square before it turns, and moves the anchor off its
-    -- new crease: the default anchor is the centre, on the first diagonal;
-    -- it moves to (1/3, 2/3), which is on the second, and then to (1/2, 5/6).
-    -- Each is one refold, two more than a blintz move's 8. Turns red if
-    -- either went uncounted.
-    map recordCost records `shouldBe` [StepCost 1 10, StepCost 1 10]
-    [norm (m ^-^ p) < 1e-12 | (record, p) <- zip records [V2 (1 / 3) (2 / 3), V2 0.5 (5 / 6)], let { (_, MaterialPoint m) = recordAnchor record }] `shouldBe` [True, True]
+    -- The two are creased together before either turns (02 §6.5), so the
+    -- square is four triangles meeting at the centre, where the default
+    -- anchor is, on both creases. The first move takes it off, to the
+    -- lower of the two triangles it leaves still, the west one, at
+    -- (1/6, 1/2). The second turns that triangle and re-anchors, to the
+    -- lower of the two it leaves still, the east one, at (5/6, 1/2). (02
+    -- §2.3 works this through; made one at a time the anchor went to
+    -- (1/3, 2/3) and then (1/2, 5/6).) The one refold the creasing cost is
+    -- counted on the first record, so the second has one fewer. Turns red
+    -- if the creasing's refold went uncounted, or were counted on both.
+    map recordCost records `shouldBe` [StepCost 1 10, StepCost 1 9]
+    [norm (m ^-^ p) < 1e-12 | (record, p) <- zip records [V2 (1 / 6) 0.5, V2 (5 / 6) 0.5], let { (_, MaterialPoint m) = recordAnchor record }] `shouldBe` [True, True]
+
+  -- A step's pre-creases are creased together, in one call, before either
+  -- turns paper (02 §6.5, decisions D22). The paper they leave is the paper
+  -- the same two leave as two steps, which are creased one at a time since
+  -- nothing is creased together across steps: the same creases and faces
+  -- on the sheet at the end, and each record turning about the same line
+  -- and drawing the same crease. One thing differs and is meant to: the
+  -- first record's paper before its move already shows the second
+  -- diagonal, lying flat. That is what turns red if the step were still
+  -- creased move by move; the rest turns red if creasing together drew
+  -- another crease, gave one move the other's, or lettered or left one
+  -- folded.
+  it "creases a step's two diagonals together, and leaves the paper two steps leave" $ do
+    asOne <- right (onSquare (void diagonals))
+    apart <- right . onSquare $ do
+      step_ "Crease one diagonal." (move (FoldAndUnfold ValleyFold (Segment (CornerOf SouthWest) (CornerOf NorthEast)) FlapOfFirstArgument (Just (CornerOf SouthEast))))
+      step_ "Crease the other." (move (FoldAndUnfold ValleyFold (Segment (CornerOf SouthEast) (CornerOf NorthWest)) FlapOfFirstArgument (Just (CornerOf SouthWest))))
+    let secondDiagonal surface = [() | (ends, _, _) <- creasesOn surface, all (\(x, y) -> abs (x + y - 1) < 1e-9) ends]
+    case (runRecords asOne, runRecords apart) of
+      ([first', second'], [alone, after']) -> do
+        length (secondDiagonal (recordBefore first')) `shouldBe` 2
+        secondDiagonal (recordBefore alone) `shouldBe` []
+        creasesOn (recordAfter second') `shouldBe` creasesOn (recordAfter after')
+        length (creasesOn (recordAfter second')) `shouldBe` 4
+        facesOn (recordAfter second') `shouldBe` facesOn (recordAfter after')
+        forM_ [(first', alone), (second', after')] $ \(ours, theirs) -> do
+          stretches (map fst (recordHinge ours)) `shouldBe` stretches (map fst (recordHinge theirs))
+          [(stretches [segment], letter) | (segment, _, letter) <- recordNewCreases ours] `shouldBe` [(stretches [segment], letter) | (segment, _, letter) <- recordNewCreases theirs]
+          length (recordNewCreases ours) `shouldBe` 1
+        -- The first diagonal was drawn whole and then cut by the second,
+        -- so the first record's one crease is two edges, where alone it is
+        -- one. Red if a record kept the edges as they were when drawn.
+        [length edges | (_, edges, _) <- recordNewCreases first'] `shouldBe` [2]
+        [length edges | (_, edges, _) <- recordNewCreases alone] `shouldBe` [1]
+      (ours, theirs) -> expectationFailure ("expected two records each, got " <> show (length ours, length theirs))
+
+  -- A fold after a pre-crease is creased with it, and the fold ends what is
+  -- creased together, since the move after it would crease folded paper.
+  -- Here a diagonal is pre-creased and the south half folded up: the first
+  -- record's paper already shows the midline, and the end is the end of
+  -- the same two moves as two steps, the midline a valley folded flat on
+  -- both. Red if a fold were left out of the creasing, its crease left
+  -- unlettered, or the paper left differently.
+  it "creases a fold with the pre-crease before it, and leaves the paper two steps leave" $ do
+    let diagonal = move (FoldAndUnfold ValleyFold (Segment (CornerOf SouthWest) (CornerOf NorthEast)) FlapOfFirstArgument (Just (CornerOf SouthEast)))
+        half = move (Fold ValleyFold ToFlat (LineOnto (EdgeOf South) (EdgeOf North) Nothing) FlapOfFirstArgument Nothing)
+    asOne <- right (onSquare (step_ "Crease a diagonal, then fold in half." (diagonal >> half)))
+    apart <- right (onSquare (step_ "Crease a diagonal." diagonal >> step_ "Fold in half." half))
+    let midline surface = [letter | (ends, letter, _) <- creasesOn surface, all (\(_, y) -> abs (y - 0.5) < 1e-9) ends]
+    case (runRecords asOne, runRecords apart) of
+      ([first', second'], [alone, after']) -> do
+        midline (recordBefore first') `shouldBe` [Valley, Valley]
+        midline (recordBefore alone) `shouldBe` []
+        creasesOn (recordAfter second') `shouldBe` creasesOn (recordAfter after')
+        sort [angle | (ends, _, angle) <- creasesOn (recordAfter second'), all (\(_, y) -> abs (y - 0.5) < 1e-9) ends] `shouldBe` [180, 180]
+        facesOn (recordAfter second') `shouldBe` facesOn (recordAfter after')
+        map recordKind [first', second'] `shouldBe` [Precrease, Turn]
+        [(stretches [segment], letter) | (segment, _, letter) <- recordNewCreases second'] `shouldBe` [(stretches [segment], letter) | (segment, _, letter) <- recordNewCreases after']
+      (ours, theirs) -> expectationFailure ("expected two records each, got " <> show (length ours, length theirs))
+
+  -- Creased together, both diagonals run through the centre, where the
+  -- default anchor is, before either move turns. The anchor is in no one
+  -- face there, and the first move has to take it off whichever half it
+  -- turns: the paper a run holds still must be a face. Red if a move
+  -- finding its creases drawn left the anchor on them.
+  it "takes the anchor off creases drawn together, whichever half the first move turns" $
+    forM_ [SouthEast, NorthWest] $ \turned -> do
+      run <- right . onSquare . step_ "Crease both diagonals." $ do
+        move (FoldAndUnfold ValleyFold (Segment (CornerOf SouthWest) (CornerOf NorthEast)) FlapOfFirstArgument (Just (CornerOf turned)))
+        move (FoldAndUnfold ValleyFold (Segment (CornerOf SouthEast) (CornerOf NorthWest)) FlapOfFirstArgument (Just (CornerOf SouthWest)))
+      forM_ (runRecords run) $ \record -> do
+        let (_, MaterialPoint (V2 x y)) = recordAnchor record
+        (turned, min (abs (x - y)) (abs (x + y - 1))) `shouldSatisfy` ((> 0.1) . snd)
+
+  -- Two corners pre-creased to the centre: neither crease passes through
+  -- the anchor, so it stays at the centre, and the face holding it is put
+  -- first, the face folding holds still, as after one crease. The corner
+  -- triangles have three corners and the middle has six, or five where
+  -- the two corners are neighbours and their creases meet on the edge
+  -- between. Tried for four pairs, since tracing may happen to put the
+  -- middle first. Red if creasing together left the faces as traced.
+  it "puts the anchor's face first after creasing together" $
+    forM_ [(SouthWest, NorthEast), (NorthEast, SouthWest), (SouthEast, NorthWest), (NorthWest, NorthEast)] $ \(one, other) -> do
+      run <- right . onSquare . step_ "Crease two corners to the centre." $ do
+        move (FoldAndUnfold ValleyFold (Onto (CornerOf one) Centre) FlapOfFirstArgument Nothing)
+        move (FoldAndUnfold ValleyFold (Onto (CornerOf other) Centre) FlapOfFirstArgument Nothing)
+      case runRecords run of
+        [first', second'] -> forM_ [first', second'] $ \record -> do
+          (one, other, map length (take 1 (facesVertices (surfaceFrame (recordBefore record))))) `shouldBe` (one, other, [if (one, other) == (NorthWest, NorthEast) then 5 else 6])
+          length (facesVertices (surfaceFrame (recordBefore record))) `shouldBe` 3
+          let (_, MaterialPoint m) = recordAnchor record
+          norm (m ^-^ V2 0.5 0.5) `shouldSatisfy` (< 1e-12)
+        records -> expectationFailure ("expected two records, got " <> show (length records))
+
+  -- Creasing together is only a saving, so where it cannot be done the
+  -- moves are made one at a time and say what they say then. A step's
+  -- second pre-crease along a line that leaves the paper is refused, and
+  -- the refusal is the one it gets as a step of its own, at its own move.
+  -- Red if a failure of the creasing together were shown, or a step that
+  -- cannot be creased together stopped running.
+  it "gives the refusal the moves give one at a time when they cannot be creased together" $ do
+    let diagonal = move (FoldAndUnfold ValleyFold (Segment (CornerOf SouthWest) (CornerOf NorthEast)) FlapOfFirstArgument (Just (CornerOf SouthEast)))
+        onTheLine = move (FoldAndUnfold ValleyFold (Segment (CornerOf SouthEast) (CornerOf NorthWest)) FlapOfFirstArgument (Just Centre))
+        refusal = either (\err -> (refusalKindOf err, T.drop (T.length "step N") (explain err))) (const (Nothing, "ran"))
+        asOne = refusal (onSquare (step_ "Both." (diagonal >> onTheLine)))
+        apart = refusal (onSquare (step_ "One." diagonal >> step_ "Other." onTheLine))
+    fst asOne `shouldSatisfy` isJust
+    fst asOne `shouldBe` fst apart
 
   -- On the blintz, corner south-east's crease is one the sheet has, a
   -- mountain. Pre-creasing along it draws nothing new and leaves it a
@@ -1976,6 +2089,34 @@ faceMean frame face = do
   ring <- ringOf frame face
   let n = fromIntegral (length ring)
   pure (V2 (sum [x | V2 x _ <- ring] / n) (sum [y | V2 _ y <- ring] / n))
+
+-- | A surface's creases as the paper they are: each edge that is not the
+-- sheet's border, by where its ends lie on the sheet (rounded, and in
+-- order, so that two runs' can be compared), with its letter and angle.
+creasesOn :: Surface V2 -> [([(Double, Double)], Assignment, Double)]
+creasesOn surface =
+  sort
+    [ (sort [sheetAt u, sheetAt v], letter, angle)
+      | ((VertexId u, VertexId v), letter, angle) <- zip3 (edgesVertices frame) (edgesAssignment frame) (edgesFoldAngle frame ++ repeat 0),
+        letter /= Border
+    ]
+  where
+    frame = surfaceFrame surface
+    sheetAt i = case drop i (surfaceSamples surface) of
+      sample : _ -> rounded (sampleMaterial sample)
+      [] -> (0 / 0, 0 / 0)
+
+-- | A surface's faces as the paper they are: each by where its corners lie
+-- on the sheet.
+facesOn :: Surface V2 -> [[(Double, Double)]]
+facesOn surface = sort [sort [rounded (sampleMaterial sample) | VertexId i <- ring, sample <- take 1 (drop i (surfaceSamples surface))] | ring <- facesVertices (surfaceFrame surface)]
+
+-- | Stretches of the sheet, each with its ends in order, to compare.
+stretches :: [MaterialSegment] -> [[(Double, Double)]]
+stretches segments = sort [sort [rounded a, rounded b] | MaterialSegment (MaterialPoint a) (MaterialPoint b) <- segments]
+
+rounded :: V2 -> (Double, Double)
+rounded (V2 x y) = (fromIntegral (round (x * 1e9) :: Integer) / 1e9, fromIntegral (round (y * 1e9) :: Integer) / 1e9)
 
 right :: (Show e) => Either e a -> IO a
 right = either (fail . show) pure

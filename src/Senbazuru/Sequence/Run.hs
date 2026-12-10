@@ -44,6 +44,11 @@
 --    again ('creaseAcross'): all of it on the flat sheet, and on folded
 --    paper only the layers that move, which are the flap containing the
 --    seed. The layers under them are crossed and left as they are.
+--    A step's moves that each need a new crease on paper lying flat have
+--    them drawn together, in one call, before the first of them turns
+--    ('creaseTogether'): a run of pre-creases, and the fold after them.
+--    Each then finds its creases drawn. That is a saving and nothing else:
+--    if it cannot be done the moves are made one at a time.
 -- 2. Take the flap containing the seed, and the creases along the line that
 --    border it, as the hinge. If the flap holds the anchor's face, which
 --    folding holds still, re-anchor first ('reanchor'), carry the fold line
@@ -755,12 +760,27 @@ runStep settings script (Progress state done named expected surface outcomes) (n
   where
     -- Read only by a repeat, so the list is turned round only for one.
     told = script {toldRecords = reverse done}
+    here = Here n (elaboratedName step) (elaboratedCaption step)
     go st made got = \case
       [] -> Right (Going (progress st made got (outcome st made : outcomes)))
-      (i, CoreMove origin core) : rest -> case runMove settings (Here n (elaboratedName step) (elaboratedCaption step) i origin) named told (Figure state surface (presentedIn made) (i > 1)) st (after made) core of
+      -- Moves that can be creased together are, and then made in order. If
+      -- that fails anywhere, for any reason, the first of them is made by
+      -- itself, as below, so a refusal is always the one the moves give
+      -- made one at a time ('creaseTogether').
+      moves
+        | Just (group, rest) <- creasedTogether st moves,
+          Right (st', made', got') <- together st made got group ->
+            go st' made' got' rest
+      (i, CoreMove origin core) : rest -> case runMove settings (here i origin) named told (Figure state surface (presentedIn made) (i > 1) Nothing) st (after made) core of
         Left (StepRefused _ _ at (NotModelledStop what)) -> Right (Stopped (progress st made got outcomes) (RunStop n (elaboratedName step) (elaboratedCaption step) at what))
         Left err -> Left err
         Right (Made st' records refused) -> go st' (made ++ records) (got ++ refused) rest
+    together st made got group = do
+      (creased, drawn) <- creaseTogether settings here named st group
+      let one (s, m, g) (i, CoreMove origin core) = do
+            Made s' records refused <- runMove settings (here i origin) named told (Figure state surface (presentedIn m) (i > 1) (IM.lookup i drawn)) s (after m) core
+            Right (s', m ++ records, g ++ refused)
+      foldM one (creased, made, got) group
     progress st made got = Progress st (reverse made ++ done) (maybe named (\name -> M.insert name made named) (elaboratedName step)) (reverse got ++ expected) (after made)
     -- Where the paper is once the step is done: its last record's end, or
     -- where it was, for a step that made none.
@@ -831,15 +851,125 @@ data Figure = Figure
   { figureState :: !FoldState,
     figureSurface :: !(Surface V2),
     figurePresented :: !(Maybe Text),
-    figureMovedOn :: !Bool
+    figureMovedOn :: !Bool,
+    -- | The creases already drawn for this move, with the rest of its
+    -- step's ('creaseTogether'), if they were.
+    figureDrawn :: !(Maybe Drawn)
   }
+
+-- | The new creases of one move, drawn together with those of the moves
+-- beside it in its step, before any of them turned paper: the fold line as
+-- it was named on the paper the step started from, the stretches of it
+-- that were creased, on the sheet, and the letter they were given; and the
+-- refolds the drawing cost, on the first move of those drawn together and 0
+-- on the rest, so that a record's cost still counts every refold.
+data Drawn = Drawn
+  { drawnLine :: !FoldLine,
+    drawnChords :: ![(V2, V2)],
+    drawnLetter :: !Assignment,
+    drawnRefolds :: !Int
+  }
+
+-- | The moves at the head of a list that can be creased together, if there
+-- are two or more, and the rest.
+--
+-- They are a run of pre-creases, and the fold after them if there is one,
+-- on paper that lies flat. A pre-crease lays its paper flat again, so each
+-- of these moves finds the paper where the step's figure shows it, and a
+-- line named there is the line the move would name when its turn came. A
+-- fold leaves paper folded, and the move after it creases only the layers
+-- that move ('creaseAcross'), which cannot be known before the fold is
+-- made; so the fold ends the run. Anything else between two of them, an
+-- @expect refused@ included, ends it too.
+creasedTogether :: FoldState -> [(Int, CoreMove)] -> Maybe ([(Int, CoreMove)], [(Int, CoreMove)])
+creasedTogether state moves
+  | any ((> atRest) . abs) (edgesFoldAngle (theWorking state)) = Nothing
+  | length group < 2 = Nothing
+  | otherwise = Just (group, drop (length group) moves)
+  where
+    (precreases, others) = span (isPrecrease . snd) moves
+    group = precreases ++ filter (isFold . snd) (take 1 others)
+    isPrecrease (CoreMove _ core) = case core of
+      CorePrecrease {} -> True
+      _ -> False
+    isFold (CoreMove _ core) = case core of
+      CoreFold {} -> True
+      _ -> False
+
+-- | Draw the new creases of several moves of one step in one call, before
+-- any of them turns paper (PRDs\/02-language-semantics.md, §6.5; decisions
+-- D22, owner decision 77): the state creased, and for each move that had
+-- creases to draw, what was drawn for it.
+--
+-- __Why.__ Each new crease hands the whole pattern back to be cut and
+-- traced ("Senbazuru.Fold.Creasing"), and then the runner folds it afresh.
+-- Two pre-creases made one at a time do both twice. Drawn together they do
+-- both once.
+--
+-- __What it must not change.__ The moves are then made in order, each
+-- finding its creases drawn ('creaseAcross'), and the paper they leave is
+-- the paper they leave made one at a time, crease for crease and face for
+-- face on the sheet. Three things do differ, and are meant to:
+--
+-- * A move's 'recordBefore' already shows the creases of the moves after
+--   it, lying flat.
+-- * The refolds are fewer, and the one the drawing cost is counted on the
+--   first move.
+-- * The anchor can go elsewhere. Made one at a time, the first diagonal of
+--   a square leaves two triangles for the anchor to move to; drawn with the
+--   second, it leaves four, and the anchor moves to one of those.
+--
+-- A move whose creases an earlier move of the run draws is given none: it
+-- finds them there when its turn comes, as it does made one at a time.
+--
+-- __A refusal here is never shown.__ The caller makes the moves one at a
+-- time if this or anything after it fails, so a line that cannot be named
+-- on the step's first paper, or two lines that cannot be drawn in one call,
+-- costs only the saving. Fewer than two moves with a crease to draw is
+-- refused the same way: there is nothing to save.
+creaseTogether :: RunSettings -> (Int -> Origin -> Here) -> Map Name [MoveRecord] -> FoldState -> [(Int, CoreMove)] -> Either SequenceError (FoldState, IM.IntMap Drawn)
+creaseTogether settings here named state group = do
+  aims <- traverse aim group
+  let room = toleranceOf (IM.elems (materialPoints (theWorking state)))
+      same (a, b) (c, d) = (norm (a ^-^ c) <= room && norm (b ^-^ d) <= room) || (norm (a ^-^ d) <= room && norm (b ^-^ c) <= room)
+      -- Each move's chords, less those a move before it draws.
+      mine before chords = [c | c <- chords, not (any (any (same c)) before)]
+      wanted = [(place, i, at, mine [earlier | (_, _, _, earlier, _) <- take k aims] chords, letter) | (k, (place, i, at, chords, letter)) <- zip [0 ..] aims]
+  case [w | w@(_, _, _, chords, _) <- wanted, not (null chords)] of
+    drawing@((place, leading, _, _, _) : _ : _) -> do
+      (creased, _) <- first (refusedAt place . CreasingRefused) (creaseAllAlongWith AtRest [(a, b, letter) | (_, _, _, chords, letter) <- drawing, (a, b) <- chords] (theWorking state))
+      (faces, holds, inside) <- anchorFaces place (theAnchor state) creased
+      -- The anchor's face goes first, as for one crease. On a crease the
+      -- anchor is in no one face, and the first move moves it off, once it
+      -- is known which paper that move turns.
+      ordered <- case inside of
+        [i] -> Right (firstOf i faces)
+        _
+          | any holds faces -> Right faces
+          | otherwise -> Left (anchorOnNoFace place)
+      (next, _) <- first (refusedAt place . FoldingRefused) (foldNow state {theWorking = creased {facesVertices = ordered}, theFold = Nothing})
+      let spent = theRefolds next - theRefolds state
+      Right (next, IM.fromList [(i, Drawn at chords letter (if i == leading then spent else 0)) | (_, i, at, chords, letter) <- drawing])
+    (place, _, _, _, _) : _ -> Left (refusedAt place (JoinBroken "fewer than two moves have a crease to draw"))
+    [] -> case aims of
+      (place, _, _, _, _) : _ -> Left (refusedAt place (JoinBroken "no move has a crease to draw"))
+      [] -> Right (state, IM.empty)
+  where
+    aim (i, CoreMove origin core) = do
+      let place = here i origin
+      (kind, sense, line) <- case core of
+        CoreFold sense _ line _ _ -> Right (Turn, sense, line)
+        CorePrecrease sense line _ _ -> Right (Precrease, sense, line)
+        other -> Left (refusedAt place (MoveNotRunYet (moveWords other)))
+      (_, _, seen, at, letter) <- aimOf settings place named state kind sense line Nothing
+      Right (place, i, at, chordsAcross seen at (crossedFaces seen at), letter)
 
 makeMove :: RunSettings -> Here -> Map Name [MoveRecord] -> Told -> Figure -> FoldState -> Surface V2 -> Core -> Either SequenceError Made
 makeMove settings place named told figure state surface = \case
-  CoreFold sense amount line layers seed -> moved <$> foldMove settings place named state Turn sense amount line layers seed
+  CoreFold sense amount line layers seed -> moved <$> foldMove settings place named (figureDrawn figure) state Turn sense amount line layers seed
   -- A pre-crease is the fold, checked over its whole path, laid flat again:
   -- one move and one record, its crease left without a direction.
-  CorePrecrease sense line layers seed -> moved <$> foldMove settings place named state Precrease sense ToFlat line layers seed
+  CorePrecrease sense line layers seed -> moved <$> foldMove settings place named (figureDrawn figure) state Precrease sense ToFlat line layers seed
   CoreUnfold names -> do
     let earlier = concat [M.findWithDefault [] name named | name <- names]
     when (any (replacedSince state) earlier) (Left (refusedAt place UnfoldAcrossCheckpoint))
@@ -850,7 +980,7 @@ makeMove settings place named told figure state surface = \case
   -- as itself.
   CoreExpectRefused kind inner -> case inner of
     Nothing -> Left (refusedAt place (RefusalNotRaised kind))
-    Just (CoreMove origin core) -> case runMove settings place {placeOrigin = origin} named told figure state surface core of
+    Just (CoreMove origin core) -> case runMove settings place {placeOrigin = origin} named told figure {figureDrawn = Nothing} state surface core of
       Right _ -> Left (refusedAt place (RefusalNotRaised kind))
       Left err -> case refusalKindOf err of
         Just raised
@@ -951,7 +1081,7 @@ repeatSteps settings place named told figure state surface from to isometry = do
               CoreExpectRefused kind (Just (CoreMove inner expected)) -> CoreExpectRefused kind (Just (CoreMove inner {originSpan = originSpan (placeOrigin place)} expected))
               other -> other
             shownTurned = listToMaybe [prettyMove (originWritten (recordOrigin r)) | r <- made, Presentation _ <- [recordKind r]]
-            drawnOn = figure {figurePresented = shownTurned, figureMovedOn = figureMovedOn figure || (s, j) /= (firstStep, 1)}
+            drawnOn = figure {figureDrawn = Nothing, figurePresented = shownTurned, figureMovedOn = figureMovedOn figure || (s, j) /= (firstStep, 1)}
         Made st' records refused <- runMove settings here names told drawnOn st surf atRepeat
         let originals = [r | r <- toldRecords told, recordStep r == s, recordMoveIndex r == j]
         maybe (Right ()) (asymmetric s) (notRepeated box room carry originals records)
@@ -965,44 +1095,12 @@ repeatSteps settings place named told figure state surface from to isometry = do
   (final, _, made, got, _) <- foldM step (state, surface, [], [], named) [(s, original) | s <- [firstStep .. lastStep], Just original <- [IM.lookup s (toldSteps told)]]
   Right (Made final made got)
 
--- | A fold, as the header lays out.
-foldMove :: RunSettings -> Here -> Map Name [MoveRecord] -> FoldState -> MoveKind -> Sense -> Amount -> Line -> Layers -> Maybe Point -> Either SequenceError (FoldState, [MoveRecord])
-foldMove settings place named arriving kind sense amount line layers seed = do
-  (given, found) <- first (refusedAt place . FoldingRefused) (foldNow arriving)
-  seen <- first (resolvingAt place (prettyLine line)) (flatState found)
-  -- @hinge of NAME@ is the line the named step's one move that turned paper
-  -- turned about: the recorded crease, found on the paper as it is now,
-  -- since a later move may have creased it ('piecesNow'). A turn-over, a
-  -- rotate or an anchor in the same step turns no paper and has no hinge,
-  -- as the checker counts. The resolver asks for it wherever it stands,
-  -- alone or inside another line, and lays it where the paper now lies.
-  let hingeNamed name = case filter (not . replacedSince given) (filter turnedPaper (M.findWithDefault [] name named)) of
-        [earlier] -> Right (concatMap (piecesNow (theWorking given) (surfaceFrame (recordBefore earlier))) (concatMap snd (recordHinge earlier)))
-        records -> Left (HingeOfNotOneMove name (length records))
-      turnedPaper record = case recordKind record of
-        Turn -> True
-        Precrease -> True
-        Presentation _ -> False
-        Anchoring -> False
-        Marking {} -> False
-        Loaded {} -> False
-  foldAt <- first (resolvingAt place (prettyLine line)) (foldLine (runNearMissBand settings) hingeNamed seen line)
-  let towardIn st = case sense of
-        ValleyFold -> frontOf st
-        MountainFold -> opposite (frontOf st)
-  -- A fold's new crease is lettered by its sense, seen from +z of the paper
-  -- as it arrives, which on the flat sheet is the coloured side; a
-  -- pre-crease's has no direction, since a later move may fold it either way
-  -- (owner decision 14). The paper is creased as it arrives, before any
-  -- re-anchoring, so the side is read from the state given. On folded paper
-  -- this is the letter for a layer lying face up, and the creasing writes
-  -- the other on each layer lying face down ('creaseAcross').
-  -- A fold is run as a Turn or a Precrease, never as a Presentation.
-  let letter = case kind of
-        Precrease -> Unassigned
-        _ -> case towardIn given of
-          TowardPlusZ -> Valley
-          TowardMinusZ -> Mountain
+-- | A fold, as the header lays out. Its new creases may have been drawn
+-- already, with the rest of its step's ('creaseTogether').
+foldMove :: RunSettings -> Here -> Map Name [MoveRecord] -> Maybe Drawn -> FoldState -> MoveKind -> Sense -> Amount -> Line -> Layers -> Maybe Point -> Either SequenceError (FoldState, [MoveRecord])
+foldMove settings place named drawn arriving kind sense amount line layers seed = do
+  (given, found, seen, foldAt, letter) <- aimOf settings place named arriving kind sense line drawn
+  let towardIn = turnsToward sense
   -- The seed: a moving point, or an alignment fold's first argument. For
   -- L1 to L2 the seed is a line, and the side holding it moves, so it must
   -- not lie across the fold. The last of the answer is the point, with its
@@ -1019,7 +1117,7 @@ foldMove settings place named arriving kind sense amount line layers seed = do
               m <- first (resolvingAt place (prettyPoint p)) (materialPoint flat' p)
               picked <- first (resolvingAt place (prettyPoint p)) (seedFaces flat' m)
               pure (m, picked, prettyPoint p, (m, picked))
-            runs p = isRight (foldMove settings place named arriving kind sense amount line layers (Just p))
+            runs p = isRight (foldMove settings place named drawn arriving kind sense amount line layers (Just p))
             -- Under a layer word a seed says only which side moves, so two
             -- seeds on one side are one fold, and one is offered a side.
             sideOf p = either (const 0) (\(V2 x y) -> let FoldLine (V2 ox oy) (V2 dx dy) = at in signum (dx * (y - oy) - dy * (x - ox))) (materialPoint flat' p >>= placedAt flat')
@@ -1063,7 +1161,7 @@ foldMove settings place named arriving kind sense amount line layers seed = do
       -- towards the side its sense says.
       readFromAbove = frontOf given == TowardPlusZ
       turnsTowardAbove = towardIn given == TowardPlusZ
-  (creased, foldedCreased, flatCreased, fresh, around) <- creaseAcross place line given found seen foldAt letter (byWord, turnsTowardAbove) seedBefore
+  (creased, foldedCreased, flatCreased, fresh, around) <- creaseAcross place line given found seen foldAt letter (byWord, turnsTowardAbove) seedBefore drawn
   -- The paper that moves: the flap holding the seed. Chosen on a state named
   -- afresh, so asked twice when the anchor moves. The line may cross paper
   -- the flap leaves where it is; a face of the flap itself that the line
@@ -1093,7 +1191,7 @@ foldMove settings place named arriving kind sense amount line layers seed = do
             -- left out for @all layers@: the two turn as one piece
             -- ('partingCreases').
             let (hinges, beside) = case word of
-                  Counted _ -> (candidates, concat [drawn | (_, drawn, _) <- fresh])
+                  Counted _ -> (candidates, concat [justDrawn | (_, justDrawn, _) <- fresh])
                   EveryLayer -> let parting = partingCreases flat' at candidates in (parting, parting)
             pieces <- first (refusedAt place . Selecting) (flapsBeside flat' at hinges sideBy beside)
             case pieces of
@@ -1147,11 +1245,57 @@ foldMove settings place named arriving kind sense amount line layers seed = do
         Precrease -> asPrecrease turned
         _ -> turned
   next <- handOn place state folded record
-  pure (next, [refoldsSince arriving next record])
-  where
-    opposite = \case
-      TowardPlusZ -> TowardMinusZ
-      TowardMinusZ -> TowardPlusZ
+  pure (next, [refoldsSince arriving {theRefolds = theRefolds arriving - maybe 0 drawnRefolds drawn} next record])
+
+-- | Which way a fold of this sense turns its paper, on the paper as it is.
+turnsToward :: Sense -> FoldState -> Toward
+turnsToward sense st = case sense of
+  ValleyFold -> frontOf st
+  MountainFold -> case frontOf st of
+    TowardPlusZ -> TowardMinusZ
+    TowardMinusZ -> TowardPlusZ
+
+-- | Where a fold is aimed: the paper folded and named, the fold line where
+-- the paper now lies, and the letter its new creases take. If the creases
+-- were drawn with the rest of the step's, the line is the one named then,
+-- on the paper the step started from, and is not named again: named now, a
+-- typed point would be measured for a near miss against the vertices the
+-- step's other creases added, which the author never saw.
+aimOf :: RunSettings -> Here -> Map Name [MoveRecord] -> FoldState -> MoveKind -> Sense -> Line -> Maybe Drawn -> Either SequenceError (FoldState, Folded, FlatState, FoldLine, Assignment)
+aimOf settings place named arriving kind sense line drawn = do
+  (given, found) <- first (refusedAt place . FoldingRefused) (foldNow arriving)
+  seen <- first (resolvingAt place (prettyLine line)) (flatState found)
+  -- @hinge of NAME@ is the line the named step's one move that turned paper
+  -- turned about: the recorded crease, found on the paper as it is now,
+  -- since a later move may have creased it ('piecesNow'). A turn-over, a
+  -- rotate or an anchor in the same step turns no paper and has no hinge,
+  -- as the checker counts. The resolver asks for it wherever it stands,
+  -- alone or inside another line, and lays it where the paper now lies.
+  let hingeNamed name = case filter (not . replacedSince given) (filter turnedPaper (M.findWithDefault [] name named)) of
+        [earlier] -> Right (concatMap (piecesNow (theWorking given) (surfaceFrame (recordBefore earlier))) (concatMap snd (recordHinge earlier)))
+        records -> Left (HingeOfNotOneMove name (length records))
+      turnedPaper record = case recordKind record of
+        Turn -> True
+        Precrease -> True
+        Presentation _ -> False
+        Anchoring -> False
+        Marking {} -> False
+        Loaded {} -> False
+  foldAt <- maybe (first (resolvingAt place (prettyLine line)) (foldLine (runNearMissBand settings) hingeNamed seen line)) (Right . drawnLine) drawn
+  -- A fold's new crease is lettered by its sense, seen from +z of the paper
+  -- as it arrives, which on the flat sheet is the coloured side; a
+  -- pre-crease's has no direction, since a later move may fold it either way
+  -- (owner decision 14). The paper is creased as it arrives, before any
+  -- re-anchoring, so the side is read from the state given. On folded paper
+  -- this is the letter for a layer lying face up, and the creasing writes
+  -- the other on each layer lying face down ('creaseAcross').
+  -- A fold is run as a Turn or a Precrease, never as a Presentation.
+  let letter = case kind of
+        Precrease -> Unassigned
+        _ -> case turnsToward sense given of
+          TowardPlusZ -> Valley
+          TowardMinusZ -> Mountain
+  pure (given, found, seen, foldAt, letter)
 
 -- | Crease the paper where the fold line crosses it with no crease, before
 -- the fold turns it: the state, folded and named afresh, and the creases
@@ -1197,8 +1341,35 @@ foldMove settings place named arriving kind sense amount line layers seed = do
 -- every face of a flat sheet lies where it lies whichever is first. On
 -- folded paper one of the faces around the anchor is put first: each is a
 -- piece of the face that was held still, so the paper stays where it was.
-creaseAcross :: Here -> Line -> FoldState -> Folded -> FlatState -> FoldLine -> Assignment -> (Maybe LayerWord, Bool) -> Either SequenceError (V2, [FaceId]) -> Either SequenceError (FoldState, Folded, FlatState, [(MaterialSegment, [EdgeId], Assignment)], [Int])
-creaseAcross place line state folded flat foldAt letter (byWord, turnsTowardAbove) seedBefore = case crossedFaces flat foldAt of
+--
+-- __Drawn already.__ The creases of a move may have been drawn with the
+-- rest of its step's, before any of them turned paper ('creaseTogether').
+-- Then nothing is creased here: the creases are found on the paper as it
+-- is, by where they lie on the sheet, since the moves between may have
+-- reordered the pattern; and the faces around the anchor are answered as
+-- above if the anchor lies on a crease, so that the first of those moves
+-- takes it off. If the paper is not as that drawing expected, the line
+-- still crossing a face or the creases off the line, this refuses, and the
+-- step is made one move at a time instead.
+creaseAcross :: Here -> Line -> FoldState -> Folded -> FlatState -> FoldLine -> Assignment -> (Maybe LayerWord, Bool) -> Either SequenceError (V2, [FaceId]) -> Maybe Drawn -> Either SequenceError (FoldState, Folded, FlatState, [(MaterialSegment, [EdgeId], Assignment)], [Int])
+creaseAcross place _ state folded flat foldAt letter _ _ (Just drawn)
+  | not (null (crossedFaces flat foldAt)) || drawnLetter drawn /= letter || not (all onTheLine (drawnChords drawn)) = Left (refusedAt place (JoinBroken "the creases drawn with the rest of the step's are not the ones this move needs"))
+  | otherwise = do
+      (faces, holds, inside) <- anchorFaces place (theAnchor state) (theWorking state)
+      around <- case inside of
+        [_] -> Right []
+        _ -> case [i | (i, face) <- zip [0 ..] faces, holds face] of
+          [] -> Left (anchorOnNoFace place)
+          held -> Right held
+      pure (state, folded, flat, [(MaterialSegment (MaterialPoint a) (MaterialPoint b), edgesOn (a, b), letter) | (a, b) <- drawnChords drawn], around)
+  where
+    material = materialPoints (theWorking state)
+    room = toleranceOf (IM.elems material)
+    FoldLine origin direction = foldAt
+    onTheLine (a, b) = all (either (const False) (\p -> abs (cross2 direction (p ^-^ origin)) <= room * norm direction) . placedAt flat) [a, b]
+    edgesOn chord = [EdgeId e | (e, (VertexId u, VertexId v)) <- zip [0 ..] (edgesVertices (theWorking state)), onChord chord u, onChord chord v]
+    onChord chord i = maybe False ((<= room) . distanceToSegment chord) (IM.lookup i material)
+creaseAcross place line state folded flat foldAt letter (byWord, turnsTowardAbove) seedBefore Nothing = case crossedFaces flat foldAt of
   -- A line that crosses no face needs no crease. Under a word that counts
   -- layers the choosing is still asked, for its refusal: a count cannot
   -- read a line along creases the paper has (owner decision 93). @all
