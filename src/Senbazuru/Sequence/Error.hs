@@ -513,9 +513,9 @@ data SheetProblem
   | -- | The sheet, laid flat, makes no surface to write as the run's first
     -- state.
     SheetNoSurface SurfaceError
-  | -- | @start folded@, which keeps the file's angles and chooses a stacking,
-    -- is not run yet.
-    StartFoldedNotRunYet
+  | -- | @start folded@ kept the file's angles, and no one stacking of the
+    -- folded paper could be chosen: why.
+    StartStackingRefused StackingChoiceError
   | -- | No face has a point found clear of its outline by the sheet's
     -- tolerance, neither its vertex mean nor an ear's
     -- ('Senbazuru.Geometry.Polygon.pointInside'), so there is nowhere for the
@@ -544,7 +544,7 @@ instance Explain SheetProblem where
     SheetUnreadable err -> explain err
     SheetDoesNotFold err -> "laid flat, it will not fold: " <> explain err
     SheetNoSurface err -> "laid flat, it makes no surface: " <> explain err
-    StartFoldedNotRunYet -> "\"start folded\", which starts from the file's own angles, cannot be run yet"
+    StartStackingRefused err -> "folded by its own angles, " <> explain err
     NoRoomForAnchor -> "no face has a point clear of its outline by the sheet's tolerance, a billionth of its diagonal, to hold the anchor"
 
 -- | Why a reference names no paper, or no one place on it. Points are in

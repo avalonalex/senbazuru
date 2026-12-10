@@ -89,6 +89,7 @@ module Senbazuru.Sequence.Resolve
     partingCreases,
     seedOffTheLine,
     seedForEachFlap,
+    writtenPointIn,
     hingeStretches,
   )
 where
@@ -813,13 +814,28 @@ seedForEachFlap st line candidates =
         let piece = f : filter (liesWith st f) rest
          in piece : piecesOf (filter (`notElem` piece) rest)
     named p = (p, prettyPoint p)
-    numbered (V2 x y) =
-      let (u, across) = coordinate x
-          (v, up) = coordinate y
-       in (AtSheet u v, "(" <> across <> ", " <> up <> ")")
-    coordinate c = case approxRational c (room / sheetLength st) of
+    numbered = writtenPoint st
+
+-- | A point of the sheet, in sheet lengths, as an author would write it, with
+-- the text: each coordinate an exact fraction with a denominator of 64 or
+-- less where one lies within the sheet's tolerance of it, else to six places.
+writtenPoint :: FlatState -> V2 -> (Point, Text)
+writtenPoint st (V2 x y) =
+  let (u, across) = coordinate x
+      (v, up) = coordinate y
+   in (AtSheet u v, "(" <> across <> ", " <> up <> ")")
+  where
+    coordinate c = case approxRational c (flatRoom st / sheetLength st) of
       r | denominator r <= 64 -> (r, exactNumber r)
       _ -> let r = toRational (round (c * 1e6) :: Integer) / 1e6 in (r, decimal (fromRational r))
+
+-- | A point inside a face, written as an author would write it: the point
+-- the anchor would take there ('pointsInside'). 'Nothing' for a face with no
+-- point clear of its outline.
+writtenPointIn :: FlatState -> FaceId -> Maybe Text
+writtenPointIn st f = case [m | (g, ring) <- flatFaces st, g == f, (_, _, m) <- pointsInside (flatRoom st) [(g, ringOf st ring)]] of
+  m : _ -> Just (snd (writtenPoint st (toSheetLengths st m)))
+  [] -> Nothing
 
 -- | The flap containing the seed: the faces still joined to the seed's faces
 -- once every candidate crease along the line is cut. The hinge is the

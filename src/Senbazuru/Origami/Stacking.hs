@@ -112,6 +112,7 @@ module Senbazuru.Origami.Stacking
     Choice (..),
     stackingSpace,
     stackingWhere,
+    stackingOrders,
     layerOrderFor,
     solveStackingAs,
     componentCount,
@@ -610,6 +611,13 @@ stackingWhere budget relations fr = do
 -- top-down. So the two agree exactly when g is top-up. The normal comes from
 -- the same winding paintOrder will read it back with, which is what makes the
 -- round trip cancel.
+-- | One stacking of a frame, as the @faceOrders@ to write on it: the pairs a
+-- 'Stackings' settled, with one state of each of its choices. The sign of
+-- each entry is read against the second face's winding, which is why the
+-- frame is asked for again.
+stackingOrders :: Frame -> M.Map (FaceId, FaceId) Bool -> Either StackingError [FaceOrder]
+stackingOrders fr above = (`ordersFrom` above) <$> analyse fr
+
 ordersFrom :: Analysis -> Above -> [FaceOrder]
 ordersFrom analysis above =
   [ FaceOrder f g (if fOnTop == faceUp g then Above else Below)

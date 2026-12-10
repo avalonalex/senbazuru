@@ -181,8 +181,11 @@
 --   are refused.
 -- * __Flat.__ Every crease starts at angle 0, whatever angle the file wrote:
 --   @examples\/blintz-base.fold@ records its four corners folded in, and a
---   blintz sequence must not start already folded. (Starting from the file's
---   angles is @start folded@, a later milestone.)
+--   blintz sequence must not start already folded. A header that says
+--   @start folded@ keeps the angles instead, as 'foldAnglesOf' reads them:
+--   the file's own, or with none written -180 for a mountain and +180 for a
+--   valley. Folded paper needs a layer order, and the header says which
+--   ('chooseStacking').
 -- * __Intent kept.__ A crease keeps the letter it was drawn with, M or V,
 --   though it now lies flat. That departs from "a valley at angle 0 is not a
 --   valley", on purpose: the library turns only an M, V or U crease, and a
@@ -231,7 +234,7 @@ module Senbazuru.Sequence.Run
   )
 where
 
-import Control.Monad (foldM, unless, when)
+import Control.Monad (foldM, forM, unless, when)
 import Data.Bifunctor (first)
 import Data.Either (isRight)
 import Data.IntMap.Strict qualified as IM
@@ -246,7 +249,7 @@ import Senbazuru.Explain (explain, tshow)
 import Senbazuru.Fold.Creasing (NewCreaseAngle (..), creaseAllAlongWith)
 import Senbazuru.Fold.Crossings (withPlanarFaces)
 import Senbazuru.Fold.Faces (sheetOf, tolerance, toleranceOf)
-import Senbazuru.Fold.Query (FrameKind (..), atRest, edgeKey, frameKind, frameVertices, ringEdges)
+import Senbazuru.Fold.Query (FoldError (GaveUpStacking), FrameKind (..), atRest, edgeKey, frameKind, frameVertices, ringEdges)
 import Senbazuru.Fold.Types
 import Senbazuru.Geometry (V2 (..), boxFromPoints)
 import Senbazuru.Geometry.Polygon (cross2, distanceToSegment, edges, insideRing, largestLowestLeftmost, pointInside, pointsInside, signedArea)
@@ -255,19 +258,19 @@ import Senbazuru.Geometry.Rigid qualified as Rigid
 import Senbazuru.Geometry.V3 (V3 (..), hasRelief, modelSpan, zSpan)
 import Senbazuru.Geometry.VectorSpace
 import Senbazuru.Origami.Flap (CheckedFlap, FlapError, Toward (..), checkFlap, prepareFlapAlong, prepareFlapToward)
-import Senbazuru.Origami.Folding (Folded (..), FoldingError, foldFrameWith)
+import Senbazuru.Origami.Folding (Folded (..), FoldingError, foldAnglesOf, foldFrameWith)
 import Senbazuru.Origami.HingeSweep (SweepSettings, defaultSweepSettings)
-import Senbazuru.Origami.Stacking (Budget, defaultBudget)
+import Senbazuru.Origami.Stacking (Budget (..), Choice (..), StackingError (..), Stackings (..), defaultBudget, stackingOrders, stackingWhere, stateCount)
 import Senbazuru.Origami.Surface (Sample (..), Surface, surfaceFrame, surfaceFromFolded, surfaceSamples)
 import Senbazuru.Origami.ThroughLayers (Creased (..), Selector (..), Share (..), ThroughError (NoPaperUnderTheLine), carryOrders, creaseLayersThrough, foldLineAcross, selectLayers, uncoupled, uncovered)
 import Senbazuru.Sequence.Elaborate (Core (..), CoreMove (..), Elaborated (..), ElaboratedStep (..), Origin (..))
-import Senbazuru.Sequence.Error (FoldedBy (..), MoveFailure (..), Place (..), RepeatAsymmetry (..), ResolveProblem (..), SelectionError (..), SequenceError (..), SheetProblem (..), refusalKindOf)
+import Senbazuru.Sequence.Error (FoldedBy (..), GivenRelation (..), HowMany (..), MoveFailure (..), OpenPair (..), Place (..), RepeatAsymmetry (..), ResolveProblem (..), SelectionError (..), SequenceError (..), SheetProblem (..), StackingChoiceError (..), refusalKindOf)
 import Senbazuru.Sequence.Pretty (prettyLine, prettyMove, prettyPoint)
 import Senbazuru.Sequence.Record hiding (PageAxis (..), Sense (..), Turning (..))
 import Senbazuru.Sequence.Repeat (carriedMove, carryOf, joinedAlong, notRepeated, sheetLeaves, writtenAs)
 import Senbazuru.Sequence.Resolve
 import Senbazuru.Sequence.SheetLengths (inSheetLengths)
-import Senbazuru.Sequence.Syntax (Amount (..), Header (..), Isometry, Layers (..), Line (..), Located (..), Name, PageAxis (..), Point, Sense (..), SheetSource (..), Side (..), Start (..), Turning (..))
+import Senbazuru.Sequence.Syntax (Amount (..), Header (..), Isometry, Layers (..), Line (..), Located (..), Name, PageAxis (..), Point, Relation (..), Sense (..), SheetSource (..), Side (..), StackingSpec (..), Start (..), Turning (..))
 
 -- | The paper between two moves of a run: the working pattern and the anchor.
 -- Opaque; the header says what each is and why.
@@ -333,7 +336,17 @@ stateAnchor = theAnchor
 -- and wound anticlockwise, and the anchor in the largest face ('anchorIn').
 -- The header says why each.
 sheetState :: FoldFile -> Either SheetProblem FoldState
-sheetState file = do
+sheetState = sheetStateWith (\letters _ -> Right (map (const 0) letters))
+
+-- | 'sheetState' for a header that says @start folded@: the same paper,
+-- anchor and letters, with every crease at the angle the file gives it
+-- ('foldAnglesOf'), so the run starts from the model the file folds to. It
+-- has no layer order yet; 'chooseStacking' gives it one.
+foldedSheetState :: FoldFile -> Either SheetProblem FoldState
+foldedSheetState = sheetStateWith (\_ planar -> first SheetDoesNotFold (foldAnglesOf planar))
+
+sheetStateWith :: ([Assignment] -> Frame -> Either SheetProblem [Double]) -> FoldFile -> Either SheetProblem FoldState
+sheetStateWith startAngles file = do
   let key = keyFrame file
   points <- first SheetNotAPattern (frameVertices key)
   when (null points) (Left (SheetHasNoVertices (length (otherFrames file))))
@@ -352,12 +365,13 @@ sheetState file = do
       | otherwise -> Left NoRoomForAnchor
   let angles = edgesFoldAngle planar
       letters = zipWith intent (edgesAssignment planar) (angles ++ repeat 0)
+  startAt <- startAngles letters planar
   pure
     FoldState
       { theWorking =
           planar
             { edgesAssignment = letters,
-              edgesFoldAngle = map (const 0) letters,
+              edgesFoldAngle = startAt,
               facesVertices = firstOf index faces
             },
         theAnchor = MaterialPoint anchor,
@@ -441,7 +455,7 @@ defaultRunSettings = RunSettings defaultSweepSettings 1e-3 defaultBudget
 runSequence :: RunSettings -> Map FilePath FoldFile -> Elaborated -> Either SequenceError Run
 runSequence settings sheets elaborated = do
   let header = elaboratedHeader elaborated
-  (start, startSurface) <- startOf sheets header
+  (start, startSurface) <- startOf settings sheets header
   let numbered = zip [1 ..] (elaboratedSteps elaborated)
       told = Told (IM.fromList numbered) (M.fromList [(name, n) | (n, step) <- numbered, Just name <- [elaboratedName step]]) []
       go progress = \case
@@ -484,8 +498,8 @@ data Told = Told
 -- | The state the header describes: its sheet, laid flat, anchored at its
 -- @anchor@ point or by default, with its side up; and that state as a
 -- surface, state 0 of what the run writes.
-startOf :: Map FilePath FoldFile -> Header -> Either SequenceError (FoldState, Surface V2)
-startOf sheets header = do
+startOf :: RunSettings -> Map FilePath FoldFile -> Header -> Either SequenceError (FoldState, Surface V2)
+startOf settings sheets header = do
   let Located at source = hSheet header
       path = case source of
         UnitSquare -> "square"
@@ -494,10 +508,10 @@ startOf sheets header = do
   file <- case source of
     UnitSquare -> Right squareSheet
     SheetFile written -> maybe (refuse SheetNotLoaded) Right (M.lookup written sheets)
-  case locValue (hStart header) of
-    StartFolded _ -> refuse StartFoldedNotRunYet
-    StartFlat -> Right ()
-  laid <- first (SheetRefused at path) (sheetState file)
+  let Located startAt begin = hStart header
+  laid <- first (SheetRefused at path) $ case begin of
+    StartFlat -> sheetState file
+    StartFolded _ -> foldedSheetState file
   anchored <- case hAnchor header of
     Nothing -> Right laid
     Just (Located anchorAt point) -> do
@@ -511,7 +525,11 @@ startOf sheets header = do
       -- reordering does not linger in them.
       let chosen = take 1 (drop face (facesVertices (theWorking laid)))
       Right folding {theWorking = (theWorking laid) {facesVertices = chosen ++ filter (`notElem` chosen) (theSheetFaces laid)}, theAnchor = MaterialPoint m, theFold = Nothing}
-  (started, folded) <- first (SheetRefused at path . SheetDoesNotFold) (foldNow anchored)
+  -- Folded paper has layers, and the header says which order they lie in.
+  stacked <- case begin of
+    StartFlat -> Right anchored
+    StartFolded spec -> chooseStacking settings (SheetRefused at path) (ResolveRefused InHeader startAt) (hSide header) spec anchored
+  (started, folded) <- first (SheetRefused at path . SheetDoesNotFold) (foldNow stacked)
   surface <- first (SheetRefused at path . SheetNoSurface) (surfaceFromFolded folded)
   -- White side up starts with a turn-over left-right (G3), about the sheet's
   -- own middle as every turn-over is.
@@ -519,6 +537,65 @@ startOf sheets header = do
         WhiteUp -> turnOverAbout LeftRight (surfacePositions surface)
         ColouredUp -> identity
   Right (started {thePresentation = shown}, surface)
+
+-- | Give folded paper its layer order: the one /stacking/, one complete and
+-- valid layer order, that the relations written leave, put on the working
+-- pattern as @faceOrders@ (PRDs\/02-language-semantics.md, §7).
+--
+-- @layers A above B@ says the paper at A lies over the paper at B as the
+-- reader sees it. The solver's pairs are "first face on the +z side", so a
+-- relation goes in as written while the coloured side is up, and __turned
+-- round under @white side up@__, where the reader looks from -z.
+--
+-- How many stackings may be left is the runner's rule, not the solver's:
+-- exactly one. Relations that leave several are refused as
+-- 'StillAmbiguous', and no relations with several to choose from as
+-- 'SeveralStackings', each with the pairs of faces that lie both ways among
+-- what is left. @stacking first@ takes the solver's first and says so in
+-- the source. A search the budget cut short has found at least what it
+-- counted, and is never called one.
+chooseStacking :: RunSettings -> (SheetProblem -> SequenceError) -> (Text -> ResolveProblem -> SequenceError) -> Side -> StackingSpec -> FoldState -> Either SequenceError FoldState
+chooseStacking settings refuse refuseNaming side spec state = do
+  (folding, folded) <- first (refuse . SheetDoesNotFold) (foldNow state)
+  let relations = case spec of
+        Relations written -> written
+        StackingFirst -> []
+      words' (LayerAbove a b) = "layers " <> prettyPoint a <> " above " <> prettyPoint b
+  given <- forM relations $ \relation@(LayerAbove a b) -> do
+    let naming = first (refuseNaming (words' relation))
+    flat <- naming (flatState folded)
+    fa <- naming (materialPoint flat a >>= regionFace flat)
+    fb <- naming (materialPoint flat b >>= regionFace flat)
+    pure (GivenRelation (words' relation) (case side of ColouredUp -> (fa, fb); WhiteUp -> (fb, fa)))
+  let refuseChoice = refuse . StartStackingRefused
+      budget = runBudget settings
+  space <- first (refuseChoice . StackingNotSolved given) (stackingWhere budget (map relationGiven given) (foldedFrame folded))
+  let (count, capped) = stateCount space
+      howMany = if capped then AtLeast count else Exactly count
+      -- A pair is open if it lies one way in some of a choice's states and
+      -- the other way in the rest. Written with the face that is above in
+      -- the first state first, as the reader sees it.
+      open =
+        [ OpenPair (upper, lower) (pointIn upper, pointIn lower)
+          | choice <- stackingsChoices space,
+            pair@(f, g) <- choicePairs choice,
+            ways@(firstWay : _) <- [[way | found <- choiceStates choice, Just way <- [M.lookup pair found]]],
+            any (/= firstWay) ways,
+            let (upper, lower) = if firstWay == (side == ColouredUp) then (f, g) else (g, f)
+        ]
+      pointIn f = case flatState folded of
+        Right flat -> fromMaybe "?" (writtenPointIn flat f)
+        Left _ -> "?"
+      firstOfEach = traverse (listToMaybe . choiceStates) (stackingsChoices space)
+  states <- case (spec, firstOfEach) of
+    (_, Nothing) -> Left (refuseChoice (StackingNotSolved given (StackingRefused (GaveUpStacking (budgetGuesses budget)))))
+    (StackingFirst, Just firsts) -> Right firsts
+    (Relations _, Just firsts)
+      | count == 1 && not capped -> Right firsts
+      | null relations -> Left (refuseChoice (SeveralStackings howMany open))
+      | otherwise -> Left (refuseChoice (StillAmbiguous howMany open))
+  orders <- first (refuseChoice . StackingNotSolved given) (stackingOrders (foldedFrame folded) (M.unions (stackingsForced space : states)))
+  pure folding {theWorking = (theWorking folding) {faceOrders = orders}, theFold = Nothing}
 
 -- | Where a step leaves a run: going on, or stopped at a @not modelled@
 -- move with everything made before it, the step's own earlier moves included.

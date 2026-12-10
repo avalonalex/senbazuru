@@ -522,6 +522,7 @@ test-suite senbazuru-test
     Senbazuru.Sequence.RunSpec
     Senbazuru.Sequence.RunPlanSpec
     Senbazuru.Sequence.SheetLengthsSpec
+    Senbazuru.Sequence.StartFoldedSpec
     Senbazuru.Sequence.SyntaxSpec
     Senbazuru.Sequence.TraditionalCraneSpec
     Senbazuru.Sequence.WriteSpec
