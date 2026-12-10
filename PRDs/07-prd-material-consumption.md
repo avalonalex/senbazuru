@@ -498,7 +498,9 @@ The whole crane-wing source (header, `anchor`, `start folded`, the
 [04](04-prd-sequence-source-and-cli.md#example-sources-checked-against-their-fixtures)
 carries, and why its fold line, flap and direction are right is
 [02 §6.3's crane example](02-language-semantics.md#63-which-layers). Its
-`expect refused` line names `FlapCovered`, **UNVERIFIED**
+`expect refused` line names `FlapCovered`, **UNVERIFIED** (the root's source,
+`crane-wing.foldseq`, runs and is refused as `FlapEndpointOrder`,
+[C193](decisions.md#changes-since-draft-v2); this copy at y = 1/4 is left as written)
 ([D21](decisions.md#d21-repeat-checkpoint-not-modelled-expect-refused)), not the
 `FlapEndpointOrder` that the recipe gets in
 [One move, fed by hand](#one-move-fed-by-hand). The sequence's layer selection refuses a covered flap

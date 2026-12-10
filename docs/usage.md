@@ -2062,7 +2062,7 @@ body:
 stack run -- run crane-wing.foldseq -o crane-wing.svg
 ```
 
-With the second of them left out the run is refused, and the refusal counts what is
+With the second relation left out the run is refused, and the refusal counts what is
 left and offers relations that would narrow it:
 
 ```text

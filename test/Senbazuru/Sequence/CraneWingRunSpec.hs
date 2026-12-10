@@ -18,8 +18,9 @@
 -- (owner decision 44), at the root it finds exactly (decision 47). Three
 -- differences remain, and each is a matter of names, not of paper:
 --
--- * Creasing adds eight corners where the root crosses the wing's creases.
---   The two hand their segments to the creasing in different orders, so six
+-- * Creasing adds nine corners: the eight new edges run end to end from
+--   the sheet's north edge to its west edge, crossing the wing's creases
+--   on the way. The two hand their segments to the creasing in different orders, so six
 --   of those corners carry each other's numbers. A corner is matched by
 --   where it lies on the sheet ('Renaming').
 -- * Eight edges the crease cut or drew run the other way between the same
@@ -29,7 +30,8 @@
 --
 -- With those undone, the sequence's paper is the study's: the same faces,
 -- edges and angles, every corner within 1e-12 through the whole turn, the
--- same layer order, and a page that is the study's byte for byte.
+-- same layer order, and a page that is the study's but for one corner
+-- lying on a straight line.
 --
 -- Crane-sized, so the whole file is in the slow job ("Test.Slow").
 module Senbazuru.Sequence.CraneWingRunSpec (spec) where
@@ -94,6 +96,7 @@ spec = slow $ beforeAll load $ describe "the crane's wing, lowered by a sequence
     worstMatch names `shouldSatisfy` (< 1e-12)
     [(i, j) | (i, j) <- IM.toList (toStudy names), i < fromFile, i /= j] `shouldBe` []
     length [() | (i, j) <- IM.toList (toStudy names), i /= j] `shouldBe` 6
+    length (verticesCoords creased) `shouldBe` fromFile + 9
     length (facesVertices creased) `shouldBe` 72 + 8
     map (map (rename names)) (facesVertices creased) `shouldBe` facesVertices start
     map (unordered . both (rename names)) (edgesVertices creased) `shouldBe` map unordered (edgesVertices start)
@@ -141,22 +144,26 @@ spec = slow $ beforeAll load $ describe "the crane's wing, lowered by a sequence
   it "sweeps the whole turn clear, as the study does" $ \Fixture {..} -> do
     sweepOutcome (flapCheck turn) `shouldBe` SweepClear
     sweepOutcome (flapCheck (craneOpening wing)) `shouldBe` SweepClear
-    sweepIntervals (flapCheck turn) `shouldBe` sweepIntervals (flapCheck (craneOpening wing))
+    sweepIntervals (flapCheck turn) `shouldBe` 1
+    sweepIntervals (flapCheck (craneOpening wing)) `shouldBe` 1
 
   -- The other wing lies in the way of this one turning towards the reader.
   -- The study tries that turn and requires its refusal; the sequence says
   -- so in its source, and the run kept the refusal it expected and got.
   -- Red if the wrong direction ran, or was refused for some other reason.
   it "expects the turn towards the reader refused, as the study finds it" $ \Fixture {..} -> do
+    -- Nothing is asserted of the study's side: 'buildCraneWingWith' fails,
+    -- and the fixture with it, unless its own try was refused this way.
     runExpected run `shouldBe` [ExpectedRefusal 1 1 (RefusalKind "FlapEndpointOrder")]
-    craneRefusal wing `shouldSatisfy` (not . T.null)
 
   -- Owner decision 48: the study's page of the wing at its root is a
-  -- golden, and the sequence's page is that page. Each is
-  -- four figures, the wing at 0, 30, 60 and 90 degrees. The sequence's are
+  -- golden, and the sequence's page is compared with it. Each is four
+  -- figures, the wing at 0, 30, 60 and 90 degrees. The sequence's are
   -- drawn in the study's names with the hinge unlettered, the three
-  -- differences above undone and nothing else: its positions, angles and
-  -- layer orders are its own. Red if any of those moved a stroke.
+  -- differences above undone and nothing else. What reaches the page is
+  -- where its corners are and which paper lies over which, and both are
+  -- the sequence's own. Red if either moved a stroke; fold angles do not
+  -- reach a page, and the turn's example above is what checks them.
   it "draws the study's page of the wing at its root, but for one corner on a straight line" $ \Fixture {..} -> do
     theirs <- rightT (craneStates wing)
     theirPage <- rightT (craneSvg (craneFile theirs))
@@ -170,7 +177,8 @@ spec = slow $ beforeAll load $ describe "the crane's wing, lowered by a sequence
     -- the sequence's with a corner the study's has not, lying on the
     -- straight line between its neighbours: the same shape, drawn with a
     -- point more. So the pages are compared with such corners dropped from
-    -- both, and the count says no other element came or went.
+    -- both. The first count says no element came or went, and the last
+    -- that dropping corners hid a difference in one line at most.
     length (T.lines ourPage) `shouldBe` length (T.lines theirPage)
     withoutStraightCorners ourPage `shouldBe` withoutStraightCorners theirPage
     length [() | (mine, theirs') <- zip (T.lines ourPage) (T.lines theirPage), mine /= theirs'] `shouldSatisfy` (<= 1)
@@ -268,27 +276,35 @@ lyingOver frame = do
 -- | A page with every corner that lies on the straight line between its
 -- neighbours dropped from every closed outline: the same shapes, each drawn
 -- with the fewest points. An outline is written @M x y L x y … Z@, and a
--- path may hold several. A corner counts as on the line within two
--- thousandths of a pixel of it, the page's coordinates being written to
--- three places.
+-- path may hold several. A corner counts as on the line when it is within
+-- two thousandths of a pixel of it, the page's coordinates being written to
+-- three places, and lies between its neighbours: a corner past a neighbour
+-- is a spike, which is part of the shape and stays. A line this cannot
+-- read is handed back as it was, so it is compared exactly.
 withoutStraightCorners :: Text -> Text
 withoutStraightCorners = T.unlines . map line . T.lines
   where
-    line text = case T.breakOn " d=\"M " text of
+    line text = fromMaybe text $ case T.breakOn " d=\"M " text of
       (front, rest)
         | not (T.null rest),
           (outlines, back) <- T.breakOn "\"" (T.drop 4 rest),
-          " Z" `T.isSuffixOf` outlines ->
-            front <> " d=\"" <> T.intercalate " " (map outline (filter (not . T.null) (T.splitOn " Z" outlines))) <> back
-      _ -> text
-    outline ring = "M " <> T.intercalate " L " (map shown (settle (map point (T.splitOn " L " (T.drop 2 (T.strip ring)))))) <> " Z"
-    point text = case map (read . T.unpack) (T.words text) of
-      [x, y] -> V2 x y
-      _ -> V2 (0 / 0) (0 / 0)
+          " Z" `T.isSuffixOf` outlines -> do
+            rings <- traverse outline (filter (not . T.null) (T.splitOn " Z" outlines))
+            Just (front <> " d=\"" <> T.unwords rings <> back)
+      _ -> Nothing
+    outline ring = do
+      corners <- traverse point (T.splitOn " L " (T.drop 2 (T.strip ring)))
+      Just ("M " <> T.intercalate " L " (map shown (settle corners)) <> " Z")
+    point text = case map (reads . T.unpack) (T.words text) of
+      [[(x, "")], [(y, "")]] -> Just (V2 x y)
+      _ -> Nothing
     shown (V2 x y) = number x <> " " <> number y
     number v = let text = T.pack (show (v :: Double)) in fromMaybe text (T.stripSuffix ".0" text)
     settle ring = let fewer = once ring in if length fewer == length ring then ring else settle fewer
-    once ring = [b | (a, b, c) <- zip3 (last ring : ring) ring (drop 1 ring ++ take 1 ring), abs (cross2' (b ^-^ a) (c ^-^ a)) > 2e-3 * norm (c ^-^ a)]
+    once ring = [b | (a, b, c) <- zip3 (last ring : ring) ring (drop 1 ring ++ take 1 ring), not (straight a b c)]
+    straight a b c =
+      abs (cross2' (b ^-^ a) (c ^-^ a)) <= 2e-3 * norm (c ^-^ a)
+        && dot (b ^-^ a) (c ^-^ b) > 0
     cross2' (V2 ax ay) (V2 bx by) = ax * by - ay * bx
 
 rightT :: Either Text a -> IO a
