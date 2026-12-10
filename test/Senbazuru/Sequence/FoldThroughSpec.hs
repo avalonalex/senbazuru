@@ -325,6 +325,16 @@ spec = describe "a fold through folded paper" $ do
       actual <- shown record
       maximum [abs d | (V3 a b c, V3 x y z) <- zip expected actual, d <- [a - x, b - y, c - z]] `shouldSatisfy` (< 1e-9)
 
+    -- An alignment fold's first argument names the side as @moving P@
+    -- does. Edge east is the lower layer's, which stays; laid on the line
+    -- x = 0.8 the fold line is x = 0.9, and the upper layer's strip turns
+    -- as above. Red if the side were read from the point a record keeps
+    -- for an edge, inside the face beside it: that face is left whole
+    -- here, and its middle is on the far side of the line.
+    it "reads the side from an edge named first, though the edge's own layer stays" $ do
+      record <- right (onHalf ["fold in front edge east to [(0.8, 0), (0.8, 1)] top layer"]) >>= moveOf 2
+      creases record `shouldBe` [((V2 0.1 0, V2 0.1 1), Mountain)]
+
     -- Near the fold, at x = 0.6, the upper layer's strip is joined to the
     -- lower layer's through the fold, so one layer cannot turn alone and
     -- the fewest that can is both: one piece of paper, creased at the
@@ -364,7 +374,12 @@ spec = describe "a fold through folded paper" $ do
     -- word were let through with no seed.
     it "asks which side moves when a counted fold does not say" $
       case onHalf ["fold in front " <> loose <> " top flap"] of
-        Left (StepRefused 2 _ _ (Selecting SeedMissing {})) -> pure ()
+        -- Corners south-west and south-east both lie on the loose side,
+        -- and beside a word they are one fold, so one is offered; the
+        -- other seed is on the fold's side, where top flap is both layers.
+        -- Red if a seed were offered for each flap of the paper cut
+        -- through every layer, which offers both corners.
+        Left (StepRefused 2 _ _ (Selecting (SeedMissing offered))) -> offered `shouldBe` ["corner south-west", "(3/10, 1/2)"]
         other -> expectationFailure ("expected a missing seed, got " <> outcome other)
 
     -- A count reads layers where the line passes through the inside of a

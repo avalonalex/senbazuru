@@ -889,8 +889,12 @@ and P may lie on one that stays, so the record's seed is not P: it is a point
 inside the paper that turned. On a square folded in half, left over right,
 `fold in front [(0.9, 0), (0.9, 1)] top layer moving (0.95, 0.3)` names a point
 of the lower layer and turns the upper layer's strip, creased at the sheet's
-x = 0.1 [ran, `FoldThroughSpec`]. A layer word with no side named is
-`SeedMissing`.
+x = 0.1 [ran, `FoldThroughSpec`]. `flap containing P` is read the same way
+beside a word, though the paper that turns need not contain P, and so is an
+alignment fold's first argument: `P to Q` with a layer word folds about the
+line that would bring P to Q and turns the counted layers on P's side, which
+moves P only if P is on one of them. A layer word with no side named is
+`SeedMissing`, offering one seed for each side.
 
 **Layers that move as several separate pieces are not run yet**
 ([owner decision 98](decisions.md#9-owner-decisions)). `top 2 layers` on that

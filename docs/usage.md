@@ -2061,7 +2061,8 @@ Three things this does not do, each on purpose for now:
 - **It does not turn several separate pieces of paper in one fold.** `top
   layer`, `top N layers` and `top flap` choose layers by counting them from
   the reader's side, and with one of them `moving P` says only which side of
-  the line moves: P may be on a layer that stays. Fold a square in half,
+  the line moves: P may be on a layer that stays, and so may the P of `P to
+  Q`, which then is not brought to Q. Fold a square in half,
   left over right, and `fold in front [(0.9, 0), (0.9, 1)] top layer moving
   (0.95, 0.3)` creases and turns the upper layer's loose strip alone. `top 2
   layers` there is both loose strips, which are joined to each other nowhere

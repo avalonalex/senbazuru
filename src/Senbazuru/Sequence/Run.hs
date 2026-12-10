@@ -81,8 +81,8 @@
 -- == Not yet
 --
 -- Refused as not run yet: @L1 to L2@ between lines other than an edge
--- and @[P, Q]@; the layer word @all layers@; @top N layers@ or @top flap@
--- where the layers chosen move as several separate pieces of paper, since
+-- and @[P, Q]@; the layer word @all layers@; @top N layers@ or
+-- @top flap@ where the layers chosen move as several separate pieces of paper, since
 -- "Senbazuru.Origami.Flap" turns one piece (owner decision 98); a @mark@'s @in face containing@, which only a
 -- point measured where the paper is now needs; a @repeat@ of a step that
 -- holds a @mark@, and a mirrored or turned one of a step that holds a
@@ -234,7 +234,7 @@ import Control.Monad (foldM, unless, when)
 import Data.Bifunctor (first)
 import Data.Either (isRight)
 import Data.IntMap.Strict qualified as IM
-import Data.List (maximumBy, nub, sort, sortOn)
+import Data.List (maximumBy, nub, nubBy, sort, sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as M
 import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe)
@@ -784,7 +784,13 @@ foldMove settings place named arriving kind sense amount line layers seed = do
               m <- first (resolvingAt place (prettyPoint p)) (materialPoint flat' p)
               picked <- first (resolvingAt place (prettyPoint p)) (seedFaces flat' m)
               pure (m, picked, prettyPoint p, (m, picked))
-            offered = [written | (p, written) <- offers, isRight (foldMove settings place named arriving kind sense amount line layers (Just p))]
+            runs p = isRight (foldMove settings place named arriving kind sense amount line layers (Just p))
+            -- Under a layer word a seed says only which side moves, so two
+            -- seeds on one side are one fold, and one is offered a side.
+            sideOf p = either (const 0) (\(V2 x y) -> let FoldLine (V2 ox oy) (V2 dx dy) = at in signum (dx * (y - oy) - dy * (x - ox))) (materialPoint flat' p >>= placedAt flat')
+            offered = case layers of
+              FlapOfFirstArgument -> [written | (p, written) <- offers, runs p]
+              _ -> map snd (nubBy (\(a, _) (b, _) -> a == b) [(sideOf p, written) | (p, written) <- offers, runs p])
         -- With a layer word the seed is found the same way and means less:
         -- it says which side of the line moves, and the word says which
         -- layers (owner decision 99).
@@ -832,15 +838,18 @@ foldMove settings place named arriving kind sense amount line layers seed = do
   -- layer the word did not choose. The paper that moves is then the paper
   -- beside the creases just drawn, on the seed's side ('flapsBeside'), and
   -- the point a record keeps for it is one inside that paper. Layers that
-  -- move as several separate pieces are not run yet (owner decision 98):
+  -- move as several separate pieces are not run yet (owner decision 98).
+  -- The side is read from the point the layers were chosen by, which for
+  -- L1 to L2 is on L1: the seed there is inside the face beside L1, and
+  -- under a word that face may stay whole and reach across the line:
   -- "Senbazuru.Origami.Flap" turns one piece.
   let choose flat' at = do
         candidates <- first (resolvingAt place (prettyLine line)) (hingeAlong flat' at)
-        (m, picked, seedWords, _) <- seedOn flat' at (seedForEachFlap flat' at candidates)
+        (m, picked, seedWords, (sideBy, _)) <- seedOn flat' at (seedForEachFlap flat' at candidates)
         (within, selection) <- case byWord of
           Nothing -> (,) m <$> first (refusedAt place . Selecting) (flapOf flat' at candidates m picked)
           Just _ -> do
-            pieces <- first (refusedAt place . Selecting) (flapsBeside flat' at candidates m (concat [drawn | (_, drawn, _) <- fresh]))
+            pieces <- first (refusedAt place . Selecting) (flapsBeside flat' at candidates sideBy (concat [drawn | (_, drawn, _) <- fresh]))
             case pieces of
               [piece] -> Right piece
               [] -> Left (refusedAt place (Selecting NothingSelected))
