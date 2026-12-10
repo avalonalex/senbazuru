@@ -329,6 +329,12 @@ creases each next state adds. `test/fixtures/quarter-fold-growing.fold` is a
 byte-for-byte copy, and `StepsSpec` checks that both are the run of this
 source, so a change to what a run writes fails there first.
 
+`test/fixtures/thirds-valleys.fold` is ours, written by hand: a 3 by 3 square
+with two valley creases, at x = 1 and x = 2, and no faces or angles. Folded,
+both outer thirds lie on the middle one and either may be on top, so it is the
+smallest sheet with two layer orders, which is what `StartFoldedSpec` needs to
+show a relation choosing between them.
+
 ```bash
 stack test --ta='--match "growing"'
 ```

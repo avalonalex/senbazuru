@@ -2036,6 +2036,37 @@ senbazuru: quarter-stop.foldseq:10:3: step 2 (quarter): "fold in quarters" is no
 Any other refusal writes nothing. What a run can fold so far, and what it
 refuses as not run yet, is in `Senbazuru.Sequence.Run`'s header.
 
+A run starts from its sheet laid flat, whatever angles the file wrote, unless
+the header says `start folded`. That keeps the file's angles, or with none
+written folds every mountain and valley flat over, and the run begins from the
+folded model. Folded paper has layers, and a model usually has several valid
+[layer orders](glossary.md#origami), so the block says which is meant, by
+relations: `layers A above B` says the paper at point A of the sheet lies over
+the paper at B, as the reader sees it. The relations have to leave exactly one
+order. The crane has five, and these two leave the one with its tail tucked
+between the sides of its body:
+
+```text
+sheet "examples/crane.fold"
+start folded {
+  layers (2/5, 1/8) above (3/8, 5/9)
+  layers (4/9, 3/8) above (1/8, 2/5)
+}
+```
+
+With the second of them left out the run is refused, and the refusal counts what is
+left and offers relations that would narrow it:
+
+```text
+sheet "examples/crane.fold": folded by its own angles, the relations given leave 3 layer orders, and they have to leave one; another relation would narrow them, such as layers (0.668894, 0.058459) above (0.094409, 0.30796) (internal faces 0 and 8), ...
+```
+
+`start folded { stacking first }` takes the solver's first order and says so in
+the source; an empty block is refused when there is more than one. Under
+`white side up` a relation is still read from the reader's side, which is then
+the other side of the paper. `checkpoint`, which loads folded paper part-way
+through a run, is not run yet.
+
 A fold may run across paper that is already folded, where no crease runs yet.
 The paper under the line is then several layers, and the run creases only
 the ones that move: the [flap](glossary.md#origami) containing the fold's

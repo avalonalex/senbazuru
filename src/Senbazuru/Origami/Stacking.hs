@@ -112,6 +112,7 @@ module Senbazuru.Origami.Stacking
     Choice (..),
     stackingSpace,
     stackingWhere,
+    stackingOrders,
     layerOrderFor,
     solveStackingAs,
     componentCount,
@@ -602,6 +603,13 @@ stackingWhere budget relations fr = do
       Left (StackingRefused (Unstackable faces))
         | not (M.null entered) -> atFault relations faces
       result -> result
+
+-- | One stacking of a frame, as the @faceOrders@ to write on it: the pairs a
+-- 'Stackings' settled, with one state of each of its choices. The sign of
+-- each entry is read against the second face's winding, which is why the
+-- frame is asked for again.
+stackingOrders :: Frame -> M.Map (FaceId, FaceId) Bool -> Either StackingError [FaceOrder]
+stackingOrders fr above = (`ordersFrom` above) <$> analyse fr
 
 -- | The layer order as @faceOrders@, with the signs FOLD reads them by.
 --

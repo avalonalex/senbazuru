@@ -92,6 +92,7 @@ module Senbazuru.Origami.Folding
     Folded (..),
     facesUp,
     foldFrameWith,
+    foldAnglesOf,
     FoldingError (..),
     renderFoldingError,
     reorient,
