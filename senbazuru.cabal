@@ -110,6 +110,7 @@ extra-source-files:
   examples/diamond-base.fold
   examples/traditional-crane.foldseq
   blintz.foldseq
+  crane-wing.foldseq
   helmet.foldseq
   test/fixtures/*.cp
   test/fixtures/*.fold
@@ -509,6 +510,7 @@ test-suite senbazuru-test
     Senbazuru.Sequence.BuildSpec
     Senbazuru.Sequence.CheckSpec
     Senbazuru.Sequence.CheckpointSpec
+    Senbazuru.Sequence.CraneWingRunSpec
     Senbazuru.Sequence.ElaborateSpec
     Senbazuru.Sequence.ErrorSpec
     Senbazuru.Sequence.FoldThroughSpec

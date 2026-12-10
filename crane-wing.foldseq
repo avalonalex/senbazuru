@@ -1,0 +1,14 @@
+foldseq 1
+title "Lower one crane wing"
+sheet "examples/crane.fold"
+anchor (19/20, 1/3)
+start folded {
+  layers (2/5, 1/8) above (3/8, 5/9)
+  layers (4/9, 3/8) above (1/8, 2/5)
+}
+
+step wing "Fold the underneath wing away from you until it stands straight out." {
+  let wing-root = perpendicular to [corner north-west, midpoint of edge north] through corner north-east
+  expect refused FlapEndpointOrder { fold in front 90° wing-root moving corner north-west }
+  fold behind 90° wing-root moving corner north-west
+}

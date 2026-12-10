@@ -923,7 +923,7 @@ start folded {
 
 step wing "Fold the underneath wing away from you until it stands straight out." {
   let wing-root = perpendicular to [corner north-west, midpoint of edge north] through corner north-east
-  expect refused FlapCovered { fold in front 90° wing-root moving corner north-west }   # UNVERIFIED kind
+  expect refused FlapEndpointOrder { fold in front 90° wing-root moving corner north-west }
   fold behind 90° wing-root moving corner north-west
 }
 ```
@@ -976,7 +976,13 @@ rely on.
   ([02's check P](02-language-semantics.md#check-p)). That was Python evidence when
   written, and `selectLayers` has since given the same faces in Haskell
   ([D8](decisions.md#d8-folding-some-layers)).
-- **The expected kind is `FlapCovered`, not `FlapEndpointOrder`.** The selection
+- **As run, the kind is `FlapEndpointOrder`** ([C193](decisions.md#changes-since-draft-v2)):
+  the source above is `crane-wing.foldseq`, which runs, and its relations and its
+  turn are checked against the study's wing by `CraneWingRunSpec`. The covered
+  check is asked only of layers chosen by a word, and this fold names its paper
+  by `moving P`, so the kind rests on the [M4 plan](m4-plan.md)'s open question
+  Q3. The next bullet is the prediction this replaced, kept as written.
+- **Predicted: the expected kind is `FlapCovered`, not `FlapEndpointOrder`.** The selection
   rule refuses a fold when a stationary face is nearer than the flap on the side it
   turns towards, and it runs before `Flap`'s sweep
   ([D8](decisions.md#d8-folding-some-layers),
@@ -984,13 +990,14 @@ rely on.
   `FlapEndpointOrder` ([Flap.hs:161](../src/Senbazuru/Origami/Flap.hs#L161)) only
   because it calls `Flap` with no selection step
   ([D21](decisions.md#d21-repeat-checkpoint-not-modelled-expect-refused)).
-- **UNVERIFIED:** that the two relations leave exactly one stacking
-  ([D11](decisions.md#d11-stacking-choices-are-relations), M4); that the valley is
-  refused at all, and as `FlapCovered`, which rests on the inference that the other
-  wing lies on this wing's reader side
-  ([gap-layer-selective-folds](research/gap-layer-selective-folds.md) finding 14);
-  and that the runner turns the wing as the study's build does, which
-  [02 §6.3](02-language-semantics.md#63-which-layers) records.
+- **Since run** ([C191](decisions.md#changes-since-draft-v2),
+  [C193](decisions.md#changes-since-draft-v2)): the two relations leave exactly one
+  stacking; the turn towards the reader is refused; and the runner turns the wing
+  as the study's build does.
+- **UNVERIFIED:** that the refusal would be `FlapCovered` were the covered check
+  asked, which rests on the inference that the other wing lies on this wing's
+  reader side
+  ([gap-layer-selective-folds](research/gap-layer-selective-folds.md) finding 14).
 
 ## Acceptance criteria
 
