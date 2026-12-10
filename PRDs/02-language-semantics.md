@@ -896,6 +896,14 @@ line that would bring P to Q and turns the counted layers on P's side, which
 moves P only if P is on one of them. A layer word with no side named is
 `SeedMissing`, offering one seed for each side.
 
+**`all layers` counts nothing** ([C190](decisions.md#changes-since-draft-v2)).
+It creases every face the line crosses and turns the paper beside every crease
+along the line, new or already there, on the side named. A crease on the
+line that joins two layers lying on the same side of it is not a hinge: the
+two turn as one piece. So it runs on a line
+that lies along a crease of some layers, which a count refuses
+(`LineAlongACrease`), and it may turn `behind`.
+
 **Layers that move as several separate pieces are not run yet**
 ([owner decision 98](decisions.md#9-owner-decisions)). `top 2 layers` on that
 same line is both loose strips, joined to each other nowhere on the moving

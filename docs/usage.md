@@ -2070,8 +2070,10 @@ Three things this does not do, each on purpose for now:
   saying how many. `top flap` is the fewest layers that turn by themselves.
   A counted fold `behind` is refused unless it takes every layer, since the
   layers are counted from the front and would turn through the ones behind.
-  `all layers` is not run yet either (milestone M4, #704). On the flat sheet
-  there is one layer, and the words change nothing.
+  `all layers` counts nothing: it creases every layer the line crosses that
+  has no crease there yet, and turns the paper beside every crease along
+  the line on the side named, in front or behind. It is held to one piece
+  too. On the flat sheet there is one layer, and the words change nothing.
 - **It does not ask whether the flap is covered before it tries the turn.** A
   layer in the middle of a stack cannot turn through the layers around it,
   and the run refuses it only once the turn is checked, in the library's
