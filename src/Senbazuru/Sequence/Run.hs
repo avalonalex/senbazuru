@@ -81,10 +81,11 @@
 -- == Not yet
 --
 -- Refused as not run yet: @L1 to L2@ between lines other than an edge
--- and @[P, Q]@; the layer word @all layers@; @top N layers@ or
--- @top flap@ where the layers chosen move as several separate pieces of paper, since
--- "Senbazuru.Origami.Flap" turns one piece (owner decision 98); a @mark@'s @in face containing@, which only a
--- point measured where the paper is now needs; a @repeat@ of a step that
+-- and @[P, Q]@; a layer word, @all layers@, @top N layers@ or @top flap@,
+-- where the layers it takes move as several separate pieces of paper,
+-- since "Senbazuru.Origami.Flap" turns one piece (owner decision 98); a
+-- @mark@'s @in face containing@, which only a point measured where the
+-- paper is now needs; a @repeat@ of a step that
 -- holds a @mark@, and a mirrored or turned one of a step that holds a
 -- @repeat@ ('repeatSteps'); and every move but @fold@, @pre-crease@,
 -- @unfold@, @turn over@, @rotate@, @anchor@, @mark@ and @repeat@.
@@ -237,7 +238,7 @@ import Data.IntMap.Strict qualified as IM
 import Data.List (maximumBy, nub, nubBy, sort, sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as M
-import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe)
+import Data.Maybe (fromMaybe, isJust, listToMaybe)
 import Data.Ord (comparing)
 import Data.Set qualified as S
 import Data.Text (Text)
@@ -795,7 +796,6 @@ foldMove settings place named arriving kind sense amount line layers seed = do
         -- it says which side of the line moves, and the word says which
         -- layers (owner decision 99).
         case (layers, seed, line) of
-          (AllLayers, _, _) -> Left (refusedAt place (MoveNotRunYet "\"all layers\""))
           (_, Just p, _) -> pointSeed p
           (_, Nothing, Onto p _) -> pointSeed p
           (_, Nothing, LineOnto l1 _ _) -> do
@@ -820,8 +820,9 @@ foldMove settings place named arriving kind sense amount line layers seed = do
       -- that arrives with a crease folded. On the flat sheet it is one
       -- layer whatever the word, and the fold runs as it does with none.
       byWord = case layers of
-        TopLayers count | arrivesFolded -> Just (NearestLayers readFromAbove count)
-        TopFlap | arrivesFolded -> Just (FewestLayers readFromAbove (V2 0 0) [])
+        TopLayers count | arrivesFolded -> Just (Counted (NearestLayers readFromAbove count))
+        TopFlap | arrivesFolded -> Just (Counted (FewestLayers readFromAbove (V2 0 0) []))
+        AllLayers | arrivesFolded -> Just EveryLayer
         _ -> Nothing
       arrivesFolded = any ((> atRest) . abs) (edgesFoldAngle (theWorking given))
       -- Layers are counted from the reader's side, and the paper turns
@@ -848,8 +849,15 @@ foldMove settings place named arriving kind sense amount line layers seed = do
         (m, picked, seedWords, (sideBy, _)) <- seedOn flat' at (seedForEachFlap flat' at candidates)
         (within, selection) <- case byWord of
           Nothing -> (,) m <$> first (refusedAt place . Selecting) (flapOf flat' at candidates m picked)
-          Just _ -> do
-            pieces <- first (refusedAt place . Selecting) (flapsBeside flat' at candidates sideBy (concat [drawn | (_, drawn, _) <- fresh]))
+          Just word -> do
+            -- A count moves the paper beside the creases just drawn through
+            -- the layers it chose. @all layers@ moves the paper beside every
+            -- crease along the line, since a layer creased there already is
+            -- under the line as much as one creased now.
+            let beside = case word of
+                  Counted _ -> concat [drawn | (_, drawn, _) <- fresh]
+                  EveryLayer -> candidates
+            pieces <- first (refusedAt place . Selecting) (flapsBeside flat' at candidates sideBy beside)
             case pieces of
               [piece] -> Right piece
               [] -> Left (refusedAt place (Selecting NothingSelected))
@@ -951,12 +959,14 @@ foldMove settings place named arriving kind sense amount line layers seed = do
 -- every face of a flat sheet lies where it lies whichever is first. On
 -- folded paper one of the faces around the anchor is put first: each is a
 -- piece of the face that was held still, so the paper stays where it was.
-creaseAcross :: Here -> Line -> FoldState -> Folded -> FlatState -> FoldLine -> Assignment -> (Maybe Selector, Bool) -> Either SequenceError (V2, [FaceId]) -> Either SequenceError (FoldState, Folded, FlatState, [(MaterialSegment, [EdgeId], Assignment)], [Int])
+creaseAcross :: Here -> Line -> FoldState -> Folded -> FlatState -> FoldLine -> Assignment -> (Maybe LayerWord, Bool) -> Either SequenceError (V2, [FaceId]) -> Either SequenceError (FoldState, Folded, FlatState, [(MaterialSegment, [EdgeId], Assignment)], [Int])
 creaseAcross place line state folded flat foldAt letter (byWord, turnsTowardAbove) seedBefore = case crossedFaces flat foldAt of
-  -- A line that crosses no face needs no crease. Under a layer word the
-  -- choosing is still asked, for its refusal: a count cannot read a line
-  -- along creases the paper has (owner decision 93).
-  [] | isNothing byWord -> Right (state, folded, flat, [], [])
+  -- A line that crosses no face needs no crease. Under a word that counts
+  -- layers the choosing is still asked, for its refusal: a count cannot
+  -- read a line along creases the paper has (owner decision 93). @all
+  -- layers@ counts nothing, and such a line has every layer creased.
+  []
+    | not (any counts byWord) -> Right (state, folded, flat, [], [])
   crossed
     | not (null crossed) && all ((<= atRest) . abs) (edgesFoldAngle (theWorking state)) -> do
         let chords = chordsAcross flat foldAt crossed
@@ -983,13 +993,20 @@ creaseAcross place line state folded flat foldAt letter (byWord, turnsTowardAbov
           Nothing -> asked (selectLayers (FlapContaining seed picked) along folded)
           -- The fewest layers that turn by themselves, with the seed's side
           -- moving: the library asks whether each count is coupled.
-          Just (FewestLayers fromAbove _ _) -> asked (selectLayers (FewestLayers fromAbove seed picked) along folded)
+          Just (Counted (FewestLayers fromAbove _ _)) -> asked (selectLayers (FewestLayers fromAbove seed picked) along folded)
           -- A count is taken as it is, and whether it is still joined to
           -- paper that stays is asked of it afterwards.
-          Just counted -> do
+          Just (Counted counted) -> do
             nearest <- asked (selectLayers counted along folded)
             asked (uncoupled (seed, picked) along nearest folded)
             pure nearest
+          -- Every layer: every face the line crosses. Nothing is counted,
+          -- so a line along a crease of some layers is no refusal here;
+          -- those layers have their crease and are not chosen again.
+          Just EveryLayer -> do
+            let every = S.fromList crossed
+            asked (uncoupled (seed, picked) along every folded)
+            pure every
         -- Chosen by a word, the layers may lie under paper that stays, on
         -- the side they would turn towards. A flap chosen by its seed is
         -- not asked (the plan's Q3).
@@ -1002,6 +1019,15 @@ creaseAcross place line state folded flat foldAt letter (byWord, turnsTowardAbov
   where
     anchorAmong = anchorFaces place (theAnchor state)
     noFaceForAnchor = anchorOnNoFace place
+
+-- | A fold's layer word on folded paper: one that counts layers from the
+-- reader's side, as the library's selector, or @all layers@.
+data LayerWord = Counted Selector | EveryLayer
+
+counts :: LayerWord -> Bool
+counts = \case
+  Counted _ -> True
+  EveryLayer -> False
 
 -- | Two points of a fold line, a length of 1 apart: how the library is
 -- handed a line.

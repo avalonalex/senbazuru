@@ -258,13 +258,6 @@ spec = describe "a fold through folded paper" $ do
     recordCost flat `shouldBe` StepCost 1 9
     recordCost through `shouldBe` StepCost 1 13
 
-  -- @all layers@ is a later slice of M4. Red if it were read as the flap
-  -- containing the seed, or as one of the words below.
-  it "still refuses all layers" $
-    case onTriangle ["fold in front corner north-east to centre all layers"] of
-      Left (StepRefused 2 _ _ (MoveNotRunYet what)) -> what `shouldBe` "\"all layers\""
-      other -> expectationFailure ("expected all layers refused as not run yet, got " <> outcome other)
-
   -- The words that choose layers by counting them: @top layer@, @top N
   -- layers@ and @top flap@. Every one starts from __the half__: @edge west
   -- to edge east@ lays the left half on the right, top side down, so the
@@ -399,9 +392,70 @@ spec = describe "a fold through folded paper" $ do
     it "runs a counted fold on the flat sheet as the fold with no word" $ do
       let along word = onSquare ["pre-crease in front [(1/2, 0), (1/2, 1)] moving (1/4, 1/2)", "fold in front [(1/2, 0), (1/2, 1)] " <> word <> "moving (1/4, 1/4)"]
       plain <- right (along "") >>= moveOf 2 >>= shown
-      forM_ ["top layer ", "top flap ", "top 3 layers "] $ \word -> do
+      forM_ ["top layer ", "top flap ", "top 3 layers ", "all layers "] $ \word -> do
         counted <- right (along word) >>= moveOf 2 >>= shown
         counted `shouldBe` plain
+  -- @all layers@ counts nothing: it creases every layer the line crosses,
+  -- and the paper beside every crease along the line, on the side named,
+  -- turns. The half is the one above: the left half laid on the right, two
+  -- layers over x from 1/2 to 1, joined by the fold at x = 1/2.
+  describe "all layers" $ do
+    -- Near the fold both layers' strips are one piece, joined through the
+    -- fold: creased at the sheet's x = 0.6 and x = 0.4, as top flap finds
+    -- there by trying counts. Red if all layers were refused.
+    it "creases both layers and turns them where they are one piece" $ do
+      record <- right (onHalf ["fold in front " <> joined <> " all layers moving (0.55, 0.3)"]) >>= moveOf 2
+      creases record `shouldBe` [((V2 0.4 0, V2 0.4 1), Mountain), ((V2 0.6 0, V2 0.6 1), Valley)]
+      flap <- right (onHalf ["fold in front " <> joined <> " top flap moving (0.55, 0.3)"]) >>= moveOf 2
+      shownAll <- shown record
+      shownFlap <- shown flap
+      shownAll `shouldBe` shownFlap
+
+    -- Nothing that stays lies over paper that is all of the paper, so every
+    -- layer may turn behind where a count may not. The letters are the
+    -- other ones. Red if the covered check refused it.
+    it "turns every layer behind" $ do
+      record <- right (onHalf ["fold behind " <> joined <> " all layers moving (0.55, 0.3)"]) >>= moveOf 2
+      creases record `shouldBe` [((V2 0.4 0, V2 0.4 1), Valley), ((V2 0.6 0, V2 0.6 1), Mountain)]
+
+    -- Corner north-west of the upper layer lies at (1, 1). With no word
+    -- the fold moves the flap holding it, the upper layer's corner alone,
+    -- and creases that layer. With all layers the lower layer's corner is
+    -- creased too, and the two corners are joined nowhere: two pieces,
+    -- which one turn does not carry (owner decision 98). Red if the word
+    -- were read as the flap containing the seed.
+    it "takes the layers the seed's flap leaves alone, and refuses the two pieces they make" $ do
+      plain <- right (onHalf ["fold in front corner north-west to (3/4, 3/4)"]) >>= moveOf 2
+      length (creases plain) `shouldBe` 1
+      case onHalf ["fold in front corner north-west to (3/4, 3/4) all layers"] of
+        Left (StepRefused 2 _ _ (MoveNotRunYet what)) -> what `shouldBe` "layers that move as 2 separate pieces of paper, which one turn does not carry together yet,"
+        other -> expectationFailure ("expected two pieces refused as not run yet, got " <> outcome other)
+
+    -- Pre-creased at the sheet's x = 1/4 and then folded in half, the upper
+    -- layer has a crease along x = 3/4 and the lower layer has none. Only
+    -- the lower layer is creased, and the hinge is both: the new crease
+    -- and the pre-crease. A count is refused on this line (owner decision
+    -- 93); all layers counts nothing. Red if a layer with its crease
+    -- already were chosen again, which is refused as paper that stays.
+    it "creases the layer that has no crease along the line and hinges on both" $ do
+      record <- right (onSquare ["pre-crease in front [(1/4, 0), (1/4, 1)] moving (1/8, 1/2)", "fold in front edge west to edge east", "fold in front [(3/4, 0), (3/4, 1)] all layers moving (0.6, 1/4)"]) >>= moveOf 3
+      creases record `shouldBe` [((V2 0.75 0, V2 0.75 1), Valley)]
+      sort [(grid x, grid u) | (MaterialSegment (MaterialPoint (V2 x _)) (MaterialPoint (V2 u _)), _) <- recordHinge record] `shouldBe` [(0.25, 0.25), (0.75, 0.75)]
+
+    -- With both layers pre-creased the line crosses no face and nothing is
+    -- drawn. The paper that turns is the paper beside the creases already
+    -- there. Red if it were looked for beside new creases only: there are
+    -- none, and nothing would be chosen.
+    it "folds about creases every layer already has, drawing nothing" $ do
+      record <- right (onSquare ["pre-crease in front [(1/4, 0), (1/4, 1)] moving (1/8, 1/2)", "pre-crease in front [(3/4, 0), (3/4, 1)] moving (7/8, 1/2)", "fold in front edge west to edge east", "fold in front [(3/4, 0), (3/4, 1)] all layers moving (0.6, 1/4)"]) >>= moveOf 4
+      creases record `shouldBe` []
+      sort [(grid x, grid u) | (MaterialSegment (MaterialPoint (V2 x _)) (MaterialPoint (V2 u _)), _) <- recordHinge record] `shouldBe` [(0.25, 0.25), (0.75, 0.75)]
+
+    -- Red if all layers were let through with no side named.
+    it "asks which side moves" $
+      case onHalf ["fold in front " <> joined <> " all layers"] of
+        Left (StepRefused 2 _ _ (Selecting SeedMissing {})) -> pure ()
+        other -> expectationFailure ("expected a missing seed, got " <> outcome other)
   where
     triangle = ["fold in front corner north-west to corner south-east"]
     quarter = ["fold in front edge west to edge east", "fold in front edge north to edge south"]
