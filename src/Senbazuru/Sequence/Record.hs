@@ -205,6 +205,7 @@ module Senbazuru.Sequence.Record
     presented,
     anchoring,
     marking,
+    checkpointed,
     addRefolds,
 
     -- * A run
@@ -274,6 +275,10 @@ data RouteEvidence
     -- nothing and names a point of paper ('Marking'). There was no path to
     -- check. Which of the two a record is, its kind says.
     NoMotion
+  | -- | A @checkpoint@ (PRDs\/02-language-semantics.md, §9): the paper was
+    -- replaced by a file's. Only the state is known; how the paper got
+    -- there from where it was is not claimed, and nothing checked it.
+    StateOnly
   deriving stock (Eq, Show)
 
 -- | One move of a run, as its readers take it. Made by 'hingeTurn'; the
@@ -348,6 +353,15 @@ data MoveKind
     -- known to be possible, and a kind says what the move was, as
     -- 'Presentation' carries the turn written.
     Marking Name MaterialPoint
+  | -- | @checkpoint "path" { … }@ (PRDs\/02-language-semantics.md, §9): the
+    -- paper was replaced by the file at the path, as the source wrote it.
+    -- With it, the creases the file has that the paper before had not, and
+    -- those the paper before had that the file has not, each a stretch on
+    -- the sheet. __This is the one record whose two surfaces are not
+    -- numbered alike__: the file numbers its own vertices, edges and faces,
+    -- so nothing may pair one surface's ids with the other's, and a page
+    -- draws no motion between them.
+    Loaded FilePath [MaterialSegment] [MaterialSegment]
   deriving stock (Eq, Show)
 
 -- | Which turn a change of presentation was, as written. Kept because the
@@ -822,6 +836,38 @@ marking step move name caption origin mark pinned anchor surface shown =
   unturned step move name caption origin NoMotion (Marking mark pinned) (anchor, anchor) surface (shown, shown)
 
 -- | A record of a move that turns no paper: one surface before and after, no
+-- | The record of @checkpoint "path" { … }@: the paper before, and the
+-- file's paper after, held at the same anchor and shown the same way. Its
+-- evidence is 'StateOnly'; it has no hinge and no moving paper, and its new
+-- creases are in its kind ('Loaded') rather than 'recordNewCreases', whose
+-- edges are numbered on the paper before, which has none of them.
+checkpointed ::
+  -- | The step's number, from 1.
+  Int ->
+  -- | The move's place in its step, from 1.
+  Int ->
+  -- | The step's name, if it has one.
+  Maybe Name ->
+  -- | The step's caption, if it has one.
+  Maybe Text ->
+  -- | The move as written.
+  Origin ->
+  -- | The file's path, as written.
+  FilePath ->
+  -- | The creases the file adds, and those it takes away.
+  ([MaterialSegment], [MaterialSegment]) ->
+  -- | The anchor, which a checkpoint does not move.
+  MaterialPoint ->
+  -- | The paper before, and the file's paper.
+  (Surface V2, Surface V2) ->
+  -- | How it is shown.
+  Rigid ->
+  -- | Where the anchor's face is placed.
+  Rigid ->
+  MoveRecord
+checkpointed step move name caption origin path (added, removed) anchor (before, after) shown placed =
+  (unturned step move name caption origin StateOnly (Loaded path added removed) (anchor, anchor) before (shown, shown) placed) {theAfter = after}
+
 -- hinge, no moving paper, and the anchor's face held still. 'presented',
 -- 'anchoring' and 'marking' are this, each with its own evidence and kind,
 -- and each changing only its own pair, if any.
@@ -974,6 +1020,7 @@ writtenStates run = alike <$> sequence (zipWith3 write [0 ..] produced titles)
       SweptHinge _ -> "SweptHinge" :: Text
       Presented -> "Presented"
       NoMotion -> "NoMotion"
+      StateOnly -> "StateOnly"
 
 -- | A frame's faces numbered as the frame before it numbered them, when the
 -- two have the same faces, each the same ring; otherwise the frame as it is.
@@ -1066,6 +1113,7 @@ renderRunReport run = concatMap entry (sortOn place entries) ++ stopped
         ++ map resolvedFact (recordResolved r)
         ++ map newCrease (recordNewCreases r)
         ++ ["laid flat again: the paper ends where it began" | recordKind r == Precrease]
+        ++ ["loaded " <> T.pack (show path) <> ": " <> counted (length added) "crease" <> " added, " <> tshow (length removed) <> " removed" | Loaded path added removed <- [recordKind r]]
         ++ ["mark " <> mark <> ": the paper at " <> point (sheetLengths p) | Marking (Name mark) (MaterialPoint p) <- [recordKind r]]
         ++ [ "anchor moved: " <> point (sheetLengths a) <> " to " <> point (sheetLengths b) <> why
              | let (MaterialPoint a, MaterialPoint b) = recordAnchor r,
@@ -1085,6 +1133,7 @@ renderRunReport run = concatMap entry (sortOn place entries) ++ stopped
       (Presented, Presentation (Rotated _ _)) -> "presented: the whole model turned on the page, the same side up; no paper moved"
       (Presented, _) -> "presented: the whole model shown from its other side; no paper moved"
       (NoMotion, _) -> "nothing turned: no paper moved"
+      (StateOnly, _) -> "not checked: the paper was replaced by a file's, and how it got there is not claimed"
     turned = \case
       SweptHinge _ -> True
       _ -> False

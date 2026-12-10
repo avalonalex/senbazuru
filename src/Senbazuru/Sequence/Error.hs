@@ -814,6 +814,16 @@ data MoveFailure
   | -- | @unfold@ of a step whose crease a later move changed, so turning it
     -- back would undo that move too: the crease.
     UnfoldChangedSince EdgeId
+  | -- | @unfold@ of a step made before a @checkpoint@: the checkpoint
+    -- replaced the paper, and the fold is not on the paper there is now.
+    UnfoldAcrossCheckpoint
+  | -- | A @checkpoint@'s file cannot be the paper: not handed to the run,
+    -- or not a crease pattern a run can hold. The path as written.
+    CheckpointRefused FilePath SheetProblem
+  | -- | A @checkpoint@'s file is of another sheet: a point of one outline
+    -- that is not on the other, on the sheet, in sheet lengths. The path
+    -- as written.
+    CheckpointOutlineDiffers FilePath V2
   | -- | A move after a step's first turns paper that an earlier move of the
     -- same step left somewhere else, so it is not where the step's figure,
     -- the state the step starts from, draws it, and its arrow would point at
@@ -1058,6 +1068,9 @@ instance Explain MoveFailure where
     JoinBroken what -> "folding the paper afresh from what the move accepted moved it: " <> what
     NotModelledStop what -> "\"" <> what <> "\" is not modelled, so the run stops here and keeps the moves before it"
     UnfoldChangedSince (EdgeId e) -> "(internal edge " <> tshow e <> ") has been folded again since, so turning it back would undo that fold too"
+    UnfoldAcrossCheckpoint -> "the step to turn back was made before a checkpoint, which replaced the paper, so that fold is not on the paper there is now"
+    CheckpointRefused path problem -> "checkpoint " <> quote (T.pack path) <> ": " <> explain problem
+    CheckpointOutlineDiffers path (V2 x y) -> "checkpoint " <> quote (T.pack path) <> " is of a different sheet: (" <> num x <> ", " <> num y <> ") is on the edge of one and not of the other, and a checkpoint may change the creases but not the paper"
     RepeatNotSymmetric n name what -> "this is not step " <> tshow n <> maybe "" (\(Name written) -> " (" <> written <> ")") name <> " over again: " <> explain what
     MoveLeavesFigure (V2 x y) -> "this move turns the paper at (" <> num x <> ", " <> num y <> ") on the sheet, which an earlier move of the same step left somewhere else, so the step's figure does not show it where the move starts from; start a new step for this move"
     MoveAfterPresentation turned -> "this move comes after " <> quote turned <> " in the same step, and a step may end with one turn over or rotate but go on after none; start a new step for this move"
@@ -1124,7 +1137,7 @@ refusalKinds =
       ["TornAt", "AngleNotAchieved", "LineStopsOnTheModel"],
       -- the run itself
       ["ReanchorNotFlat", "JoinBroken", "MoveLeavesFigure", "RepeatNotSymmetric", "CheckpointOutlineDiffers"],
-      ["UnfoldChangedSince"]
+      ["UnfoldChangedSince", "UnfoldAcrossCheckpoint", "CheckpointRefused"]
     ]
 
 -- | The kind of refusal an error is, by the name @expect refused@ matches it
@@ -1166,6 +1179,9 @@ refusalKindOf =
       ReanchorNotFlat {} -> Just "ReanchorNotFlat"
       JoinBroken {} -> Just "JoinBroken"
       UnfoldChangedSince {} -> Just "UnfoldChangedSince"
+      UnfoldAcrossCheckpoint -> Just "UnfoldAcrossCheckpoint"
+      CheckpointRefused {} -> Just "CheckpointRefused"
+      CheckpointOutlineDiffers {} -> Just "CheckpointOutlineDiffers"
       MoveLeavesFigure {} -> Just "MoveLeavesFigure"
       RepeatNotSymmetric {} -> Just "RepeatNotSymmetric"
       -- How the steps are written, not the paper: no expect refused can

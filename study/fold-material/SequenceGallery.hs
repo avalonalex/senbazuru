@@ -131,6 +131,7 @@ turnOf record = case recordEvidence record of
   NoMotion -> Left $ case recordKind record of
     Marking {} -> "a move that marks a point of paper, which a gallery's page does not draw"
     _ -> "a move that names an anchor, which a gallery's page does not draw"
+  StateOnly -> Left "a checkpoint, which replaces the paper and turns none, so a gallery's page does not draw it"
 
 -- | The page's figures as one FOLD file, a frame each, titled as on the page.
 pageFile :: Gallery -> [(Text, Surface V2)] -> FoldFile

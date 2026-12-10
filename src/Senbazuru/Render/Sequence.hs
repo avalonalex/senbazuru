@@ -494,3 +494,7 @@ turnKind record = case recordKind record of
   Presentation _ -> Nothing
   Anchoring -> Nothing
   Marking _ _ -> Nothing
+  -- A checkpoint's two surfaces are not numbered alike, and nothing is
+  -- claimed of how the paper got from one to the other: a new figure, and
+  -- no arrow.
+  Loaded {} -> Nothing

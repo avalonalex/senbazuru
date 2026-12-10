@@ -2064,8 +2064,38 @@ sheet "examples/crane.fold": folded by its own angles, the relations given leave
 `start folded { stacking first }` takes the solver's first order and says so in
 the source; an empty block is refused when there is more than one. Under
 `white side up` a relation is still read from the reader's side, which is then
-the other side of the paper. `checkpoint`, which loads folded paper part-way
-through a run, is not run yet.
+the other side of the paper.
+
+A step may replace the paper part-way through a run, with `checkpoint`. It is
+for a stretch of folding the language cannot say yet: fold it by hand or in
+another tool, save the crease pattern, and hand the run the paper as it then
+is.
+
+```text
+step { checkpoint "thirds-valleys.fold" { layers (1/6, 1/2) above (5/6, 1/2) } }
+```
+
+The file is read as a `start folded` sheet is: a crease pattern, folded by its
+own angles, with its layer order chosen by the block's relations, which have to
+leave exactly one. A relation is read from the side the reader is on at that
+step, so after a `turn over` it is the other side of the paper. Three things
+are held across a checkpoint:
+
+- **The sheet.** The file's outline has to be the outline the run holds, or it
+  is refused as `CheckpointOutlineDiffers`. Its creases may be anything; the
+  report counts the stretches of crease added and taken away.
+- **The anchor.** The point of paper held still stays held still, so the model
+  stays where it stood. If that point lies on one of the file's creases the
+  checkpoint is refused, and an `anchor P` in a step before it moves the anchor
+  off the crease.
+- **The view.** A turn-over or rotate made before it is kept.
+
+Nothing is claimed about how the paper got from one state to the other: the
+written state's `senbazuru:assurance` says `StateOnly`, and the page draws a
+new figure with no arrow. The file numbers its paper its own way, so an
+`unfold` of a step made before the checkpoint is refused, and so is a fold
+about the `hinge of` one. A run's page does not yet say in words that a figure
+was loaded.
 
 A fold may run across paper that is already folded, where no crease runs yet.
 The paper under the line is then several layers, and the run creases only
