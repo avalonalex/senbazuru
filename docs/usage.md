@@ -2058,10 +2058,20 @@ to the reader is a mountain on it.
 
 Three things this does not do, each on purpose for now:
 
-- **It does not choose layers by count.** `all layers`, `top N layers` and
-  `top flap` are refused as not run yet (milestone M4, #704). Without them a
-  fold always moves the flap containing its seed, which may be more layers
-  than a book's drawing means, or fewer.
+- **It does not turn several separate pieces of paper in one fold.** `top
+  layer`, `top N layers` and `top flap` choose layers by counting them from
+  the reader's side, and with one of them `moving P` says only which side of
+  the line moves: P may be on a layer that stays, and so may the P of `P to
+  Q`, which then is not brought to Q. Fold a square in half,
+  left over right, and `fold in front [(0.9, 0), (0.9, 1)] top layer moving
+  (0.95, 0.3)` creases and turns the upper layer's loose strip alone. `top 2
+  layers` there is both loose strips, which are joined to each other nowhere
+  on the moving side: two pieces, and the run refuses them as not run yet,
+  saying how many. `top flap` is the fewest layers that turn by themselves.
+  A counted fold `behind` is refused unless it takes every layer, since the
+  layers are counted from the front and would turn through the ones behind.
+  `all layers` is not run yet either (milestone M4, #704). On the flat sheet
+  there is one layer, and the words change nothing.
 - **It does not ask whether the flap is covered before it tries the turn.** A
   layer in the middle of a stack cannot turn through the layers around it,
   and the run refuses it only once the turn is checked, in the library's

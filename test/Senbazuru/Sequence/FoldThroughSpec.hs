@@ -37,11 +37,12 @@ import Senbazuru.Origami.Flap (FlapError (..))
 import Senbazuru.Origami.Flat (Panel (..), Sheet (..), flatSheet)
 import Senbazuru.Origami.Stacking (ruleHolds, rulePairs, stackingRules)
 import Senbazuru.Origami.Surface (surfaceFrame)
+import Senbazuru.Origami.ThroughLayers (SelectLayersError (..))
 import Senbazuru.Sequence.Check (checkSequence)
 import Senbazuru.Sequence.Elaborate (elaborate)
 import Senbazuru.Sequence.Error (MoveFailure (..), SelectionError (..), SequenceError (..))
 import Senbazuru.Sequence.Parse (parseSequence)
-import Senbazuru.Sequence.Record (MaterialPoint (..), MaterialSegment (..), MoveRecord, Run (..), StepCost (..), recordAfter, recordAnchor, recordAngles, recordCost, recordHinge, recordNewCreases, recordPlacement, recordPresentation, recordStep)
+import Senbazuru.Sequence.Record (MaterialPoint (..), MaterialSegment (..), MoveRecord, Run (..), StepCost (..), recordAfter, recordAnchor, recordAngles, recordCost, recordHinge, recordMoving, recordNewCreases, recordPlacement, recordPresentation, recordStep)
 import Senbazuru.Sequence.Run
 import Test.Hspec
 
@@ -257,13 +258,150 @@ spec = describe "a fold through folded paper" $ do
     recordCost flat `shouldBe` StepCost 1 9
     recordCost through `shouldBe` StepCost 1 13
 
-  -- The words that choose layers are later slices of M4. Red if one were
-  -- read as the flap containing the seed.
-  it "still refuses the words that choose layers" $
-    forM_ ["all layers", "top flap", "top 2 layers"] $ \words' ->
-      case onTriangle ["fold in front corner north-east to centre " <> words'] of
-        Left (StepRefused 2 _ _ (MoveNotRunYet what)) -> what `shouldBe` "choosing which layers to fold"
-        other -> expectationFailure ("expected " <> T.unpack words' <> " refused as not run yet, got " <> outcome other)
+  -- @all layers@ is a later slice of M4. Red if it were read as the flap
+  -- containing the seed, or as one of the words below.
+  it "still refuses all layers" $
+    case onTriangle ["fold in front corner north-east to centre all layers"] of
+      Left (StepRefused 2 _ _ (MoveNotRunYet what)) -> what `shouldBe` "\"all layers\""
+      other -> expectationFailure ("expected all layers refused as not run yet, got " <> outcome other)
+
+  -- The words that choose layers by counting them: @top layer@, @top N
+  -- layers@ and @top flap@. Every one starts from __the half__: @edge west
+  -- to edge east@ lays the left half on the right, top side down, so the
+  -- paper lies over x from 1/2 to 1 in two layers. The lower layer is the
+  -- sheet's east half, where it always was. The upper layer is the west
+  -- half mirrored, so the sheet's x = 0.1 lies at x = 0.9. The two are
+  -- joined by the fold at x = 1/2 and lie loose at x = 1.
+  --
+  -- With a layer word, @moving P@ says only which side of the line moves
+  -- (owner decision 99). Every P here is on the lower layer.
+  describe "the words that count layers" $ do
+    -- Near the loose edges, at x = 0.9, the upper layer's strip turns by
+    -- itself. P, at (0.95, 0.3), is on the lower layer, which stays whole:
+    -- the one crease is the upper layer's, at the sheet's x = 0.1, and a
+    -- mountain there since that layer lies top side down. Red if the word
+    -- were dropped and the flap holding P folded, a valley at x = 0.9; if
+    -- layers were counted from behind; if the covered check asked about
+    -- the side turned away from, which refuses this.
+    forM_ ["top layer", "top 1 layers", "top flap"] $ \word ->
+      it ("creases and turns the upper layer alone, whichever layer the seed is on: " <> T.unpack word) $ do
+        run <- right (onHalf ["fold in front " <> loose <> " " <> word <> " moving (0.95, 0.3)"])
+        record <- moveOf 2 run
+        creases record `shouldBe` [((V2 0.1 0, V2 0.1 1), Mountain)]
+        length (facesVertices (surfaceFrame (recordAfter record))) `shouldBe` 3
+        -- The strip lands on the upper layer: the sheet's west edge, which
+        -- lay at x = 1, is now at x = 0.8, and the sheet's east edge has
+        -- not moved. Corner south-west is vertex 0 and south-east vertex 1.
+        landed <- right (frameVertices (surfaceFrame (recordAfter record)))
+        [(grid x, grid y) | V3 x y _ <- take 2 landed] `shouldBe` [(0.8, 0), (1, 0)]
+
+    -- A record keeps a point for the paper that moved, and @unfold@ finds
+    -- that paper again by it. P is on paper that stayed, so the point kept
+    -- is one inside the strip, left of the sheet's x = 0.1. Red if the
+    -- record kept P.
+    it "keeps a point inside the paper that moved, not the seed" $ do
+      run <- right (onHalf ["fold in front " <> loose <> " top layer moving (0.95, 0.3)"])
+      record <- moveOf 2 run
+      [x < 0.1 | (MaterialPoint (V2 x _), _) <- recordMoving record] `shouldBe` [True]
+
+    -- Red if the record of a counted fold could not be turned back: the
+    -- sheet's west edge returns to x = 1.
+    it "unfolds a fold of the top layer" $ do
+      run <- right (runText (preamble "(3/4, 1/8)" ++ ["step { fold in front edge west to edge east }", "step c { fold in front " <> loose <> " top layer moving (0.95, 0.3) }", "step { unfold c }"]))
+      record <- lastOf run
+      landed <- right (frameVertices (surfaceFrame (recordAfter record)))
+      [(grid x, grid y) | V3 x y _ <- take 1 landed] `shouldBe` [(1, 0)]
+
+    -- Anchored on the strip that turns, at the sheet's (0.05, 0.5), the
+    -- fold re-anchors and takes the moving paper afresh. Red if the
+    -- creases just drawn were lost to that second asking: the model must
+    -- stand where it stood.
+    it "turns the same paper when the anchor is on the strip that moves" $ do
+      let folds = ["step { fold in front edge west to edge east }", "step { fold in front " <> loose <> " top layer moving (0.95, 0.3) }"]
+      clear <- right (runText (preamble "(3/4, 1/8)" ++ folds)) >>= moveOf 2
+      record <- right (runText (preamble "(1/20, 1/2)" ++ folds)) >>= moveOf 2
+      creases record `shouldBe` creases clear
+      expected <- shown clear
+      actual <- shown record
+      maximum [abs d | (V3 a b c, V3 x y z) <- zip expected actual, d <- [a - x, b - y, c - z]] `shouldSatisfy` (< 1e-9)
+
+    -- An alignment fold's first argument names the side as @moving P@
+    -- does. Edge east is the lower layer's, which stays; laid on the line
+    -- x = 0.8 the fold line is x = 0.9, and the upper layer's strip turns
+    -- as above. Red if the side were read from the point a record keeps
+    -- for an edge, inside the face beside it: that face is left whole
+    -- here, and its middle is on the far side of the line.
+    it "reads the side from an edge named first, though the edge's own layer stays" $ do
+      record <- right (onHalf ["fold in front edge east to [(0.8, 0), (0.8, 1)] top layer"]) >>= moveOf 2
+      creases record `shouldBe` [((V2 0.1 0, V2 0.1 1), Mountain)]
+
+    -- Near the fold, at x = 0.6, the upper layer's strip is joined to the
+    -- lower layer's through the fold, so one layer cannot turn alone and
+    -- the fewest that can is both: one piece of paper, creased at the
+    -- sheet's x = 0.4 and x = 0.6. Red if a count were not asked whether
+    -- it is still joined to paper that stays, or if top flap took one
+    -- layer whatever it is joined to.
+    it "refuses one layer joined to the next through a fold" $
+      case onHalf ["fold in front " <> joined <> " top layer moving (0.55, 0.3)"] of
+        Left (StepRefused 2 _ _ (SelectLayersRefused SelectionCoupled {})) -> pure ()
+        other -> expectationFailure ("expected a coupled selection, got " <> outcome other)
+    it "takes for top flap the fewest layers that turn by themselves" $ do
+      run <- right (onHalf ["fold in front " <> joined <> " top flap moving (0.55, 0.3)"])
+      record <- moveOf 2 run
+      creases record `shouldBe` [((V2 0.4 0, V2 0.4 1), Mountain), ((V2 0.6 0, V2 0.6 1), Valley)]
+      plain <- right (onHalf ["fold in front " <> joined <> " moving (0.55, 0.3)"]) >>= moveOf 2
+      creases record `shouldBe` creases plain
+
+    -- Layers are counted from the reader and @behind@ turns away from the
+    -- reader, through the lower layer (owner decision 94). Red if what
+    -- covers the chosen layers were not asked, or asked about the side in
+    -- front.
+    it "refuses the top layer folded behind, through the layer under it" $
+      case onHalf ["fold behind " <> loose <> " top layer moving (0.95, 0.3)"] of
+        Left (StepRefused 2 _ _ (SelectLayersRefused FlapCovered {})) -> pure ()
+        other -> expectationFailure ("expected the flap covered, got " <> outcome other)
+
+    -- Both layers at the loose edges are two strips joined to each other
+    -- nowhere on the moving side, and one turn carries one piece (owner
+    -- decision 98). Red if the first piece found were turned and the other
+    -- left creased and lying flat.
+    it "refuses layers that move as two separate pieces, saying how many" $
+      case onHalf ["fold in front " <> loose <> " top 2 layers moving (0.95, 0.3)"] of
+        Left (StepRefused 2 _ _ (MoveNotRunYet what)) -> what `shouldBe` "layers that move as 2 separate pieces of paper, which one turn does not carry together yet,"
+        other -> expectationFailure ("expected two pieces refused as not run yet, got " <> outcome other)
+
+    -- The word needs a side, as a fold with no word does. Red if a layer
+    -- word were let through with no seed.
+    it "asks which side moves when a counted fold does not say" $
+      case onHalf ["fold in front " <> loose <> " top flap"] of
+        -- Corners south-west and south-east both lie on the loose side,
+        -- and beside a word they are one fold, so one is offered; the
+        -- other seed is on the fold's side, where top flap is both layers.
+        -- Red if a seed were offered for each flap of the paper cut
+        -- through every layer, which offers both corners.
+        Left (StepRefused 2 _ _ (Selecting (SeedMissing offered))) -> offered `shouldBe` ["corner south-west", "(3/10, 1/2)"]
+        other -> expectationFailure ("expected a missing seed, got " <> outcome other)
+
+    -- A count reads layers where the line passes through the inside of a
+    -- face. Pre-creased at the sheet's x = 1/4 and x = 3/4 and then folded
+    -- in half, the paper has a crease in both layers along x = 3/4, and
+    -- the line there crosses no face. Red if such a line were passed as
+    -- needing no crease and the word never asked.
+    it "refuses to count layers along a crease both layers have" $
+      case onSquare ["pre-crease in front [(1/4, 0), (1/4, 1)] moving (1/8, 1/2)", "pre-crease in front [(3/4, 0), (3/4, 1)] moving (7/8, 1/2)", "fold in front edge west to edge east", "fold in front [(3/4, 0), (3/4, 1)] top layer moving (7/8, 1/4)"] of
+        Left (StepRefused 4 _ _ (SelectLayersRefused LineAlongACrease {})) -> pure ()
+        other -> expectationFailure ("expected a line along a crease, got " <> outcome other)
+
+    -- The flat sheet is one layer whatever the word, so a counted fold
+    -- there runs as the same fold with no word: here about a crease the
+    -- sheet has, which on folded paper is the refusal above. Red if the
+    -- word were asked on paper with nothing folded.
+    it "runs a counted fold on the flat sheet as the fold with no word" $ do
+      let along word = onSquare ["pre-crease in front [(1/2, 0), (1/2, 1)] moving (1/4, 1/2)", "fold in front [(1/2, 0), (1/2, 1)] " <> word <> "moving (1/4, 1/4)"]
+      plain <- right (along "") >>= moveOf 2 >>= shown
+      forM_ ["top layer ", "top flap ", "top 3 layers "] $ \word -> do
+        counted <- right (along word) >>= moveOf 2 >>= shown
+        counted `shouldBe` plain
   where
     triangle = ["fold in front corner north-west to corner south-east"]
     quarter = ["fold in front edge west to edge east", "fold in front edge north to edge south"]
@@ -273,6 +411,11 @@ spec = describe "a fold through folded paper" $ do
     steps moves = ["step { " <> move <> " }" | move <- moves]
     onSquare moves = runText (preamble "(3/4, 1/8)" ++ steps moves)
     onTriangle moves = onSquare (triangle ++ moves)
+    onHalf moves = onSquare ("fold in front edge west to edge east" : moves)
+    -- Two lines across the half: near its loose edges and near its fold.
+    loose = "[(0.9, 0), (0.9, 1)]"
+    joined = "[(0.6, 0), (0.6, 1)]"
+    grid v = fromIntegral (round (v * 1e9 :: Double) :: Integer) / 1e9 :: Double
 
 runText :: [Text] -> Either SequenceError Run
 runText source = parseSequence "through.foldseq" (T.unlines source) >>= checkSequence >>= runSequence defaultRunSettings M.empty . elaborate
