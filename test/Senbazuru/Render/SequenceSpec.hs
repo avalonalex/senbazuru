@@ -476,9 +476,13 @@ spec = describe "a run's page" . beforeAll runs $ do
     -- written: the second diagonal's moving half is two triangles, whose
     -- centres (1/2, 1/6) and (1/6, 1/2) have the mean (1/3, 1/3), folded
     -- across x + y = 1 to (2/3, 2/3). After the turn-over left to right
-    -- every state is shown mirrored, x going to 1 − x: the south half's three
-    -- faces have the mean y 5/18 and fold to 13/18, and the west half's
-    -- four, at x 1/4 on the sheet, are shown at 3/4 and fold to 1/4. Red if
+    -- every state is shown mirrored, x going to 1 − x. A step's creases
+    -- are drawn together before either move turns, so each half is four
+    -- faces: the south half's have the mean y 1/4 and fold to 3/4, and the
+    -- west half's, at x 1/4 on the sheet, are shown at 3/4 and fold to 1/4.
+    -- (Made one at a time the south half was three faces, with the mean y
+    -- 5/18: an arrow starts at the mean of the faces it moves, so it
+    -- shifts when the paper is cut finer.) Red if
     -- only a step's first pre-crease drew, or the folded pose were not shown
     -- as the figure shows the paper ('displayBefore'), which draws the last
     -- arc from 1/4 to 3/4.
@@ -488,7 +492,7 @@ spec = describe "a run's page" . beforeAll runs $ do
           expected =
             [ [arc (2 / 3) (1 / 3) (1 / 3) (2 / 3), arc (1 / 3) (1 / 3) (2 / 3) (2 / 3)],
               [],
-              [arc 0.5 (5 / 18) 0.5 (13 / 18), arc 0.75 0.5 0.25 0.5],
+              [arc 0.5 0.25 0.5 0.75, arc 0.75 0.5 0.25 0.5],
               []
             ]
           given = map (givenArrows . snd) notes

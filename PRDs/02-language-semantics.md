@@ -339,11 +339,12 @@ Creasing moves no paper, so anchor placement is unchanged, and the record notes 
 move.
 
 *Example* [reasoned, with the areas and vertex means checked by python3 using
-`fractions`; **UNVERIFIED** as runner output]. `sheet square` with no `anchor`
+`fractions`; **run** since N26, [C194](decisions.md#changes-since-draft-v2): the
+runner gives (1/6, 1/2) and then (5/6, 1/2), which `RunSpec` pins]. `sheet square` with no `anchor`
 line has its default anchor at (1/2, 1/2), the centre of its one face. The crane
 opening of [decisions §7](decisions.md#7-examples) has a step `diagonals` whose
 first move creases `[corner south-west, corner north-east]`, through that point,
-and turns the half containing corner south-east. From M4 that step creases both
+and turns the half containing corner south-east. That step creases both
 of its diagonals in one batch (§6.5, [owner decision
 77](decisions.md#9-owner-decisions)), so after creasing the sheet is four
 triangles of area 1/4 meeting at (1/2, 1/2). The first move leaves two of them
@@ -358,9 +359,9 @@ rule above. The stationary north and east triangles tie on area, and the east
 one's vertex mean (5/6, 1/2) is lower. Neither §1's source nor [09
 §2.3](09-testing-and-acceptance.md#23-test-2-authoring-from-sheet-square-m3-and-m4)'s
 authoring test meets this rule: both write `anchor (3/4, 1/4)`, which no crease
-of theirs passes through. Until M4 the runner creases move by move, so on a
-plain square it moves the anchor to (1/3, 2/3) and then to (1/2, 5/6)
-([`RunSpec.hs:305-311`](../test/Senbazuru/Sequence/RunSpec.hs#L305-L311)).
+of theirs passes through. Before N26 the runner creased move by move, and on a
+plain square moved the anchor to (1/3, 2/3) and then to (1/2, 5/6); the same two
+pre-creases written as two steps still do.
 
 ### 2.4 The seven invariants
 
@@ -1031,28 +1032,48 @@ starts from ([D24](decisions.md#d24-states-figures-and-their-numbers),
   - "Fold the corner to the centre, then fold that flap in half" would fail,
     but today it is refused before that, as not run yet: its second fold
     creases folded paper, which waits for M4.
-- **Batching stays inside one step, from M4**
+- **Batching stays inside one step**
   ([D22](decisions.md#d22-figures-holding-several-moves),
   [C16](decisions.md#changes-since-draft-v2); [owner decision
   77](decisions.md#9-owner-decisions),
-  [#646](https://github.com/avalonalex/senbazuru/issues/646)). Consecutive moves
+  [#646](https://github.com/avalonalex/senbazuru/issues/646); built by N26,
+  [C194](decisions.md#changes-since-draft-v2)). Consecutive moves
   of one step whose lines resolve on the step's start state share one
   `creaseAllAlongWith` call, because re-cutting is the cost (AGENTS.md, "A move
-  that changes a pattern"). Until M4 the runner creases move by move, one call
-  for each ([`Run.hs:627`](../src/Senbazuru/Sequence/Run.hs#L627),
-  [`:735`](../src/Senbazuru/Sequence/Run.hs#L735)), and refuses a new crease, as
-  not run yet, once any crease of the paper is folded
-  ([`Run.hs:731-733`](../src/Senbazuru/Sequence/Run.hs#L731-L733)).
+  that changes a pattern"). The moves are then made in order, each finding its
+  creases drawn.
+  - **Which moves share a call.** A run of pre-creases, and the fold after them
+    if there is one, on paper that lies flat. A pre-crease lays its paper flat
+    again, so each of those moves finds the paper where the step's figure shows
+    it, and the line named there is the line it would name in its turn. A fold
+    leaves paper folded, and the move after it creases only the layers that move
+    (§6.3), which cannot be known before the fold is made; so the fold ends the
+    run. Any other move between two of them ends it too, an `expect refused`
+    included, and the copies a `repeat` makes are made one at a time.
+  - **It is only a saving.** If the lines cannot be named on the start state or
+    drawn in one call, or any of the moves is then refused, the moves are made
+    one at a time, so a refusal is always the one they give that way.
   - In the crane opening of [decisions §7](decisions.md#7-examples), step
     `diagonals` creases its two diagonals in one batch. Step `midlines` is another
     batch, because the step "Turn over." lies between the two steps.
   - A batch across steps would show a later step's creases on an earlier
     figure, the backfill [D6](decisions.md#d6-crease-graphs-grow-between-frames)
     rejects.
-  - Batched results must equal creasing move by move, compared by material
-    identity, since edge ids may differ. One difference is visible: a batched
-    move's `recordBefore` can already show a later move's creases of the same step
-    at 0. Each record's `recordNewCreases` still lists only its own.
+  - Batched results equal creasing move by move, compared by material
+    identity, since edge ids may differ: the creases and faces left, and each
+    record's hinge and `recordNewCreases`, which still lists only its own. Four
+    things differ:
+    1. A batched move's `recordBefore` already shows a later move's creases of
+       the same step at 0.
+    2. The anchor can go elsewhere, since the faces an anchor on a new crease
+       chooses among are the faces every crease of the batch leaves (§2.3's
+       example).
+    3. `recordCost` counts fewer refolds: the batch's one creasing refold is
+       counted on its first move.
+    4. A move's arrow can start elsewhere. An arrow starts at the mean of the
+       centres of the faces its move turns, so it shifts when a later move's
+       crease has cut those faces finer: by 1/36 of the sheet's side on the
+       crane's first midline.
 - **Names and evidence.** `unfold` and `repeat` name steps. `sample` belongs to a
   macro move, and `settle` to the step's last moving record. A step's state
   carries the weakest evidence of its moves (§10).
