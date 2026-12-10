@@ -343,7 +343,7 @@ sheetState = sheetStateWith (\letters _ -> Right (map (const 0) letters))
 -- ('foldAnglesOf'), so the run starts from the model the file folds to. It
 -- has no layer order yet; 'chooseStacking' gives it one.
 foldedSheetState :: FoldFile -> Either SheetProblem FoldState
-foldedSheetState = sheetStateWith (\_ planar -> first SheetDoesNotFold (foldAnglesOf planar))
+foldedSheetState = sheetStateWith (\_ planar -> first StartAnglesUnreadable (foldAnglesOf planar))
 
 sheetStateWith :: ([Assignment] -> Frame -> Either SheetProblem [Double]) -> FoldFile -> Either SheetProblem FoldState
 sheetStateWith startAngles file = do
@@ -592,6 +592,10 @@ chooseStacking settings refuse refuseNaming side spec state = do
     (StackingFirst, Just firsts) -> Right firsts
     (Relations _, Just firsts)
       | count == 1 && not capped -> Right firsts
+      -- Cut short with one stacking found, the search does not know of a
+      -- second: that is giving up, not ambiguity. With two found it is
+      -- ambiguous whatever else there is, and the count says "at least".
+      | capped && count < 2 -> Left (refuseChoice (StackingNotSolved given (StackingRefused (GaveUpStacking (budgetGuesses budget)))))
       | null relations -> Left (refuseChoice (SeveralStackings howMany open))
       | otherwise -> Left (refuseChoice (StillAmbiguous howMany open))
   orders <- first (refuseChoice . StackingNotSolved given) (stackingOrders (foldedFrame folded) (M.unions (stackingsForced space : states)))

@@ -604,13 +604,6 @@ stackingWhere budget relations fr = do
         | not (M.null entered) -> atFault relations faces
       result -> result
 
--- | The layer order as @faceOrders@, with the signs FOLD reads them by.
---
--- \"f is above g\" is \"f is on the +z side of g\". FOLD\'s sign is relative to
--- g\'s normal instead, which is +z when g lies top-up and -z when it lies
--- top-down. So the two agree exactly when g is top-up. The normal comes from
--- the same winding paintOrder will read it back with, which is what makes the
--- round trip cancel.
 -- | One stacking of a frame, as the @faceOrders@ to write on it: the pairs a
 -- 'Stackings' settled, with one state of each of its choices. The sign of
 -- each entry is read against the second face's winding, which is why the
@@ -618,6 +611,13 @@ stackingWhere budget relations fr = do
 stackingOrders :: Frame -> M.Map (FaceId, FaceId) Bool -> Either StackingError [FaceOrder]
 stackingOrders fr above = (`ordersFrom` above) <$> analyse fr
 
+-- | The layer order as @faceOrders@, with the signs FOLD reads them by.
+--
+-- \"f is above g\" is \"f is on the +z side of g\". FOLD\'s sign is relative to
+-- g\'s normal instead, which is +z when g lies top-up and -z when it lies
+-- top-down. So the two agree exactly when g is top-up. The normal comes from
+-- the same winding paintOrder will read it back with, which is what makes the
+-- round trip cancel.
 ordersFrom :: Analysis -> Above -> [FaceOrder]
 ordersFrom analysis above =
   [ FaceOrder f g (if fOnTop == faceUp g then Above else Below)

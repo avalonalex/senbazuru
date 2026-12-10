@@ -2054,7 +2054,7 @@ start folded {
 }
 ```
 
-With one of them left out the run is refused, and the refusal counts what is
+With the second of them left out the run is refused, and the refusal counts what is
 left and offers relations that would narrow it:
 
 ```text

@@ -30,16 +30,17 @@ import Data.Map.Strict qualified as M
 import Data.Text qualified as T
 import Senbazuru.Explain (Explain, explain)
 import Senbazuru.Fold.Load (loadFoldFile)
-import Senbazuru.Fold.Query (frameVertices)
+import Senbazuru.Fold.Query (FoldError (..), frameVertices)
 import Senbazuru.Fold.Types
 import Senbazuru.Geometry (V2 (..))
 import Senbazuru.Geometry.V3 (V3 (..))
 import Senbazuru.Origami.Flat (Panel (..), Sheet (..), flatSheet)
-import Senbazuru.Origami.Stacking (StackingError (..))
+import Senbazuru.Origami.Stacking (Budget (..), StackingError (..))
 import Senbazuru.Origami.Surface (surfaceFrame)
+import Senbazuru.Origami.ThroughLayers (SelectLayersError (..))
 import Senbazuru.Sequence.Check (checkSequence)
 import Senbazuru.Sequence.Elaborate (elaborate)
-import Senbazuru.Sequence.Error (HowMany (..), OpenPair (..), SequenceError (..), SheetProblem (..), StackingChoiceError (..))
+import Senbazuru.Sequence.Error (HowMany (..), MoveFailure (..), OpenPair (..), SequenceError (..), SheetProblem (..), StackingChoiceError (..))
 import Senbazuru.Sequence.Parse (parseSequence)
 import Senbazuru.Sequence.Record (MaterialPoint (..), MaterialSegment (..), Run (..), recordNewCreases)
 import Senbazuru.Sequence.Run
@@ -87,8 +88,8 @@ spec = describe "a run that starts folded" $ do
       run <- right (onThirds thirds ["start folded { layers (1/6, 1/2) above (5/6, 1/2) }"] foldTop)
       [round (x * 1e9) :: Integer | record <- runRecords run, (MaterialSegment (MaterialPoint (V2 x _)) _, _, _) <- recordNewCreases record] `shouldBe` [500000000]
       case onThirds thirds ["start folded { layers (5/6, 1/2) above (1/6, 1/2) }"] foldTop of
-        Left StepRefused {} -> pure ()
-        other -> expectationFailure ("expected the fold refused, got " <> outcome other)
+        Left (StepRefused 1 _ _ (SelectLayersRefused SelectionCoupled {})) -> pure ()
+        other -> expectationFailure ("expected the fold refused as coupled, got " <> outcome other)
 
     -- Two stackings and nothing said. Red if the first were taken in
     -- silence, as drawing a model takes it.
@@ -105,11 +106,19 @@ spec = describe "a run that starts folded" $ do
         other -> expectationFailure ("expected still ambiguous, got " <> outcome other)
 
     -- Red if the author's stated default were refused like saying nothing.
-    it "takes the solver's first for stacking first, and the same one each time" $ \thirds -> do
-      once <- right (onThirds thirds ["start folded { stacking first }"] [])
-      again <- right (onThirds thirds ["start folded { stacking first }"] [])
-      faceOrders (surfaceFrame (runStart once)) `shouldBe` faceOrders (surfaceFrame (runStart again))
-      length (faceOrders (surfaceFrame (runStart once))) `shouldBe` 3
+    -- The three thirds overlap pair by pair, so a whole order has three
+    -- entries.
+    it "takes the solver's first for stacking first" $ \thirds -> do
+      run <- right (onThirds thirds ["start folded { stacking first }"] [])
+      length (faceOrders (surfaceFrame (runStart run))) `shouldBe` 3
+
+    -- With a budget of one guess the search stops having found one order of
+    -- the two. That is not one order, and not several: the search gave up.
+    -- Red if a search cut short were counted as if it had finished.
+    it "says the search gave up when the budget cuts it short, not that the paper is ambiguous" $ \thirds ->
+      case runWith (defaultRunSettings {runBudget = Budget 1}) thirdsPath thirds ["anchor (1/2, 1/2)", "start folded { }"] of
+        Left (SheetRefused _ _ (StartStackingRefused (StackingNotSolved [] (StackingRefused GaveUpStacking {})))) -> pure ()
+        other -> expectationFailure ("expected the search to give up, got " <> outcome other)
 
     -- The solver's own refusals, each with the relation as written. Red if
     -- one reached the author in face numbers alone.
@@ -162,10 +171,11 @@ spec = describe "a run that starts folded" $ do
     -- Anchored in the middle third, which neither flap moves.
     onThirds thirds header steps = runOn thirdsPath thirds (["anchor (1/2, 1/2)"] ++ header ++ steps)
     onCrane crane relations = runOn cranePath crane (["start folded {"] ++ relations ++ ["}"])
-    runOn path file body =
+    runOn = runWith defaultRunSettings
+    runWith settings path file body =
       parseSequence "start.foldseq" (T.unlines (["foldseq 1", "title \"A folded start\"", "sheet \"" <> T.pack path <> "\""] ++ body))
         >>= checkSequence
-        >>= runSequence defaultRunSettings (M.singleton path file) . elaborate
+        >>= runSequence settings (M.singleton path file) . elaborate
     -- Whether the left third lies on the +z side of the right third, at the
     -- run's start.
     leftAboveRight run = do

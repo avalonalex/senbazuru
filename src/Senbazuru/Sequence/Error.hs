@@ -513,6 +513,9 @@ data SheetProblem
   | -- | The sheet, laid flat, makes no surface to write as the run's first
     -- state.
     SheetNoSurface SurfaceError
+  | -- | @start folded@ keeps the file's angles, and they cannot be read: an
+    -- array of the wrong length, or an angle that is not a number.
+    StartAnglesUnreadable FoldingError
   | -- | @start folded@ kept the file's angles, and no one stacking of the
     -- folded paper could be chosen: why.
     StartStackingRefused StackingChoiceError
@@ -544,6 +547,7 @@ instance Explain SheetProblem where
     SheetUnreadable err -> explain err
     SheetDoesNotFold err -> "laid flat, it will not fold: " <> explain err
     SheetNoSurface err -> "laid flat, it makes no surface: " <> explain err
+    StartAnglesUnreadable err -> "\"start folded\" keeps its fold angles, and they cannot be read: " <> explain err
     StartStackingRefused err -> "folded by its own angles, " <> explain err
     NoRoomForAnchor -> "no face has a point clear of its outline by the sheet's tolerance, a billionth of its diagonal, to hold the anchor"
 
