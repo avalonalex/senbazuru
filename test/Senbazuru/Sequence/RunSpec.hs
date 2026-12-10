@@ -71,6 +71,7 @@ running = describe "running a sequence" $ do
       SweptHinge turn -> sweepOutcome (flapCheck turn) `shouldBe` SweepClear
       Presented -> expectationFailure "the blintz turns nothing over"
       NoMotion -> expectationFailure "the blintz names no anchor"
+      StateOnly -> expectationFailure "the blintz holds no checkpoint"
 
   -- E2's second half: what each move cost, as counted work, set from a
   -- reviewed run (decisions C89). Each corner, and the reopening, sweeps its

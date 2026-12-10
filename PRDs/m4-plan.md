@@ -51,6 +51,7 @@ direction. The owner asked for M4 on 2026-12-05.
 | 2026-12-09 | **N16 built** ([#704](https://github.com/avalonalex/senbazuru/issues/704), [C189](decisions.md#changes-since-draft-v2)): `top layer`, `top N layers` and `top flap` run in the runner, where the chosen layers move as one piece of paper. It was built before N15, which the plan had it wait on: the two share only the reading of `moving P`, which the owner decided with Q4 ([decisions 98 and 99](decisions.md#9-owner-decisions)). With a word the seed says which side moves; the layers are `selectLayers`' count from the reader's side, asked `uncoupled` and then `uncovered`, and the paper that turns is the paper beside the creases just drawn (`Resolve.flapsBeside`). The record keeps a point inside that paper, since the seed may be on a layer that stays. **Several pieces are refused as not run yet, naming how many**, and that is common: on the half fold, both layers at the loose edges are two pieces. `all layers` is refused by name. On the flat sheet the words change nothing. `examples/traditional-crane.foldseq` still stops at step 4, a macro, before any layer word |
 | 2026-12-09 | **N15 built** ([#704](https://github.com/avalonalex/senbazuru/issues/704), [C190](decisions.md#changes-since-draft-v2)): `all layers` runs, where the paper it moves is one piece. It chooses every face the fold line crosses, so a layer that already has a crease along the line is not chosen again, and it counts nothing, so a line along a crease of some layers is not the refusal a count gives ([owner decision 93](decisions.md#9-owner-decisions)). The paper that turns is the paper beside every crease along the line, new or old, on the side named ([owner decision 99](decisions.md#9-owner-decisions)). It may turn `behind`, since nothing that stays lies over all of the paper. Several pieces are refused as for a count ([owner decision 98](decisions.md#9-owner-decisions)): on the half fold, a corner folded through both layers is two |
 | 2026-12-10 | **N19 built in part: `start folded`** ([#705](https://github.com/avalonalex/senbazuru/issues/705), [C191](decisions.md#changes-since-draft-v2)); `checkpoint` is left for a second pull request. A header's `start folded` keeps the file's angles as `foldAnglesOf` reads them, folds, and chooses the one stacking its relations leave (`Run.chooseStacking`, over `stackingWhere`), writing it on the working pattern. **The crane with 02 §7's two relations starts with its tail tucked**: all eight tail faces above the file's faces 27 and 65 and below 29 and 66, found in the run's frame by their corners since a run numbers faces otherwise. Either relation alone is `StillAmbiguous`, three left; none is `SeveralStackings`, five. Under `white side up` a relation goes to the solver turned round. `StartFoldedNotRunYet` is gone; the refusals are `SheetRefused … (StartStackingRefused …)`. The whole crane start takes under a second |
+| 2026-12-10 | **N19 built, its second half: `checkpoint`** ([#705](https://github.com/avalonalex/senbazuru/issues/705), [C192](decisions.md#changes-since-draft-v2)). A step's `checkpoint "path" { … }` replaces the working pattern with the file's key frame, folded by its own angles and stacked by `chooseStacking`, which now takes its three refusals as arguments so the header and a step each say their own place. The sheet's outline must match (`CheckpointOutlineDiffers`), the anchor and the presentation are kept, and the record is `Loaded` with evidence `StateOnly`, the first record whose two surfaces are not numbered alike. An `unfold` of a step made before it is `UnfoldAcrossCheckpoint`. **Not built: the page's note for a loaded figure**, which touches `Render.Sequence` and waits for M3's S40 as `repeat`'s does |
 
 **Next action:** the gate is built, so [PRD 12](12-prd-folding-by-hand.md)'s P1
 no longer waits on M4. **Q2 is decided** ([owner decision 93](decisions.md#9-owner-decisions)),
@@ -58,15 +59,15 @@ and N10 and N12 are built, the stricter coupling rule is kept ([owner decision 9
 the covered check is `uncovered`, as 02 writes it ([owner decision 94](decisions.md#9-owner-decisions)), so
 `top N` folded `behind` is refused unless N takes every layer, and the runner slices have to call it, since `selectLayers` takes no direction. In the runner lane N16 is built, for layers that move as one piece (owner decisions 98 and 99); N15
 is built too, on the same terms; turning several pieces in one fold is a slice not yet in the table; and N13 needs Q3; N4 is built, so N26 waits only on its runner
-slices, and N7 is built, which ends the cover-and-orders lane. N17
-and N18 are built, so N19 is unblocked. N20 and N21
-are built, so N24 now waits only on N19. N23 is built, so N25 waits only
+slices, and N7 is built, which ends the cover-and-orders lane. N17,
+N18 and N19 are built, which ends the stacking lane. N20 and N21
+are built, so N24 waits on nothing. N23 is built, so N25 waits only
 on M3's S40. The owner has listed `slow tests`
 in `main`'s required checks (2026-12-07), so a pull request opened before
 [#718](https://github.com/avalonalex/senbazuru/pull/718) merged has to take
 `main` in before that check can report. One at a time in
 `Origami/ThroughLayers.hs`, where every slice listed for it is now built, and in
-`Sequence/Run.hs`, where N15, N16, N19 and N26 do. N22 is built, so of the
+`Sequence/Run.hs`, where N26 does; N15, N16 and N19 are built. N22 is built, so of the
 close only N23 to N26 are left; N22 added `Told` to `runStep`, `runMove` and
 `makeMove`, which the next slice in `Run.hs` rebases over.
 
@@ -147,7 +148,7 @@ the change that would make its test fail, as
 | --- | --- | --- | --- |
 | **N17** | L12: `stackingWhere`, with `RelationOnOneFace`, `RelationNotOverlapping`, `RelationsContradict` | `stackingWhere b []` differs from `stackingSpace b` on a `StackingSpec` fixture; crane, solver sense: (9, 27) leaves other than 3 states; (9, 27) with (29, 8) leaves other than the one tucked state; (27, 10) reads as `Unstackable` | N0 |
 | **N18** | `StackingChoiceError` in `Sequence.Error`: `StillAmbiguous`, `SeveralStackings` | an `expect refused` of either kind does not match | N17 |
-| **N19** | `start folded`: the file's angles, then relations or `stacking first`; `StartFoldedNotRunYet` goes. *Built.* Then `checkpoint`, reusing it, with `CheckpointOutlineDiffers`. *Not built yet* | crane with N0's relations writes other than the tucked orders; one relation dropped is not `StillAmbiguous` | N18 |
+| **N19** | `start folded`: the file's angles, then relations or `stacking first`; `StartFoldedNotRunYet` goes. *Built.* Then `checkpoint`, reusing it, with `CheckpointOutlineDiffers`. *Built* | crane with N0's relations writes other than the tucked orders; one relation dropped is not `StillAmbiguous` | N18 |
 
 ### Tests and CI
 

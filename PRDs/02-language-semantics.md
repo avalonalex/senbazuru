@@ -1378,6 +1378,13 @@ That is why the hinge turns are compared too: the recipe turns edges 8 and 9 bot
   ([D6](decisions.md#d6-crease-graphs-grow-between-frames)). The record carries the
   added and removed creases. `start folded` is the header's equivalent for the first
   state.
+- **As built** ([C192](decisions.md#changes-since-draft-v2)). A checkpoint is the
+  only move of its step, or it is refused as `CheckpointNotAlone`. The file is a crease
+  pattern, as a sheet is; a folded form is refused. The anchor is kept and must lie
+  inside one face of the file's paper. The file numbers its own vertices, edges and
+  faces, so an `unfold` of a step made before the checkpoint is refused
+  (`UnfoldAcrossCheckpoint`) and `hinge of` such a step names no hinge. The page's
+  figure carries no note saying it was loaded yet.
 
 ### `not modelled "inside reverse fold"`
 
@@ -1693,6 +1700,7 @@ lives in `Sequence.Error` with its `Explain` instance, which is also where
 | `MoveAfterPresentation` | `MoveFailure`, with no kind for `expect refused` to name ([C154](decisions.md#changes-since-draft-v2)) | §6.5, owner decision 78: a move after a turn-over or rotate in the same step | the move; the turn-over or rotate as written; "start a new step" |
 | `RepeatNotSymmetric`, `CheckpointOutlineDiffers` | `MoveFailure` | §9 | the first differing crease, hinge turn or outline point. `RepeatNotSymmetric` as built ([C179](decisions.md#changes-since-draft-v2)): the step repeated, by number and name, and one of a mirror line that is a point, a side of the sheet's outline with the stretch it is carried onto, a crease the step folded with the stretch it is carried onto, or a crease the copy folded that is no image; points on the sheet in sheet lengths, as `MoveLeavesFigure` holds its point |
 | `UnfoldChangedSince` | `MoveFailure` | §6.4: a later move changed a crease the unfold would turn back | the crease's material segment |
+| `UnfoldAcrossCheckpoint`, `CheckpointRefused` | `MoveFailure` ([C192](decisions.md#changes-since-draft-v2)) | §9: an `unfold` of a step made before a checkpoint; a checkpoint's file that was not handed to the run or is not a crease pattern a run can hold | the path as written and the sheet's own refusal. `CheckpointOutlineDiffers` as built holds the path and one outline point on the sheet in sheet lengths |
 | `NotModelled` | `MoveFailure`, reaching the CLI through `runRefusal` from a run that returned `Right` | §9 | the quoted text |
 | `RefusalNotRaised`, `RefusedDifferently` | `MoveFailure` | §9; no kind, so not expectable ([owner decision 50](decisions.md#9-owner-decisions)) | the kinds |
 | `NoRoute` | `PoseError` | `recordPoseAt` on a route-less record | the evidence value |

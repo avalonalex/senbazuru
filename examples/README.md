@@ -335,6 +335,10 @@ both outer thirds lie on the middle one and either may be on top, so it is the
 smallest sheet with two layer orders, which is what `StartFoldedSpec` needs to
 show a relation choosing between them.
 
+`test/fixtures/thirds-halved.fold` is ours too, written by hand: the same 3 by
+3 square with one valley crease, at x = 1.5. `CheckpointSpec` loads it over the
+thirds as a checkpoint, a pattern of the same sheet with other creases.
+
 ```bash
 stack test --ta='--match "growing"'
 ```

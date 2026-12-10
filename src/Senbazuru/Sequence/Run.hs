@@ -22,7 +22,8 @@
 -- @anchor P@, which holds other paper still from then on and moves none;
 -- @mark A = P@, which pins the point of paper P names on the sheet and moves
 -- none; @repeat@, the named steps over again, mirrored or turned if it says
--- so; and @expect refused@. Every other move is refused as not run yet,
+-- so; @checkpoint@, which replaces the paper with a file's ('loadCheckpoint');
+-- and @expect refused@. Every other move is refused as not run yet,
 -- naming itself, rather than skipped.
 --
 -- An @expect refused K { move }@ runs its move against the current state and
@@ -229,6 +230,9 @@ module Senbazuru.Sequence.Run
     defaultRunSettings,
     runSequence,
 
+    -- * Comparing two patterns of one sheet
+    coveredBy,
+
     -- * The turn a turn-over makes, from "Senbazuru.Sequence.Record"
     turnOverAbout,
   )
@@ -301,7 +305,12 @@ data FoldState = FoldState
     -- | The sheet's faces in its own order, wound anticlockwise: the order
     -- an anchor named in the header reorders from, once, so that every face
     -- but the anchor's keeps the sheet's numbering.
-    theSheetFaces :: ![[VertexId]]
+    theSheetFaces :: ![[VertexId]],
+    -- | The step and move of the last @checkpoint@, if there has been one.
+    -- A checkpoint replaces the paper, so a record made before it numbers
+    -- paper the run no longer holds, and an @unfold@ or a @hinge of@ must
+    -- not read it.
+    theLoadedAt :: !(Maybe (Int, Int))
   }
   deriving stock (Eq, Show)
 
@@ -379,7 +388,8 @@ sheetStateWith startAngles file = do
         thePlacement = identity,
         theFold = Nothing,
         theRefolds = 0,
-        theSheetFaces = faces
+        theSheetFaces = faces,
+        theLoadedAt = Nothing
       }
   where
     flat (V3 x y _) = V2 x y
@@ -457,7 +467,7 @@ runSequence settings sheets elaborated = do
   let header = elaboratedHeader elaborated
   (start, startSurface) <- startOf settings sheets header
   let numbered = zip [1 ..] (elaboratedSteps elaborated)
-      told = Told (IM.fromList numbered) (M.fromList [(name, n) | (n, step) <- numbered, Just name <- [elaboratedName step]]) []
+      told = Told (IM.fromList numbered) (M.fromList [(name, n) | (n, step) <- numbered, Just name <- [elaboratedName step]]) [] sheets
       go progress = \case
         [] -> Right (progress, Nothing)
         step : rest ->
@@ -492,7 +502,11 @@ data Progress = Progress !FoldState ![MoveRecord] !(Map Name [MoveRecord]) ![Exp
 data Told = Told
   { toldSteps :: !(IM.IntMap ElaboratedStep),
     toldNumbers :: !(Map Name Int),
-    toldRecords :: [MoveRecord]
+    toldRecords :: [MoveRecord],
+    -- | Every file the run was handed, by the path the source wrote: a
+    -- @checkpoint@ finds its paper here. The sequence's too, and it never
+    -- changes.
+    toldFiles :: !(Map FilePath FoldFile)
   }
 
 -- | The state the header describes: its sheet, laid flat, anchored at its
@@ -528,7 +542,7 @@ startOf settings sheets header = do
   -- Folded paper has layers, and the header says which order they lie in.
   stacked <- case begin of
     StartFlat -> Right anchored
-    StartFolded spec -> chooseStacking settings (SheetRefused at path) (ResolveRefused InHeader startAt) (hSide header) spec anchored
+    StartFolded spec -> chooseStacking settings (SheetRefused at path . SheetDoesNotFold) (SheetRefused at path . StartStackingRefused) (ResolveRefused InHeader startAt) (hSide header) spec anchored
   (started, folded) <- first (SheetRefused at path . SheetDoesNotFold) (foldNow stacked)
   surface <- first (SheetRefused at path . SheetNoSurface) (surfaceFromFolded folded)
   -- White side up starts with a turn-over left-right (G3), about the sheet's
@@ -554,9 +568,12 @@ startOf settings sheets header = do
 -- what is left. @stacking first@ takes the solver's first and says so in
 -- the source. A search the budget cut short has found at least what it
 -- counted, and is never called one.
-chooseStacking :: RunSettings -> (SheetProblem -> SequenceError) -> (Text -> ResolveProblem -> SequenceError) -> Side -> StackingSpec -> FoldState -> Either SequenceError FoldState
-chooseStacking settings refuse refuseNaming side spec state = do
-  (folding, folded) <- first (refuse . SheetDoesNotFold) (foldNow state)
+--
+-- The header's @start folded@ and a step's @checkpoint@ both come here, so
+-- the three refusals are handed in: each says its own place.
+chooseStacking :: RunSettings -> (FoldingError -> SequenceError) -> (StackingChoiceError -> SequenceError) -> (Text -> ResolveProblem -> SequenceError) -> Side -> StackingSpec -> FoldState -> Either SequenceError FoldState
+chooseStacking settings refuseFold refuseChoice refuseNaming side spec state = do
+  (folding, folded) <- first refuseFold (foldNow state)
   let relations = case spec of
         Relations written -> written
         StackingFirst -> []
@@ -567,8 +584,7 @@ chooseStacking settings refuse refuseNaming side spec state = do
     fa <- naming (materialPoint flat a >>= regionFace flat)
     fb <- naming (materialPoint flat b >>= regionFace flat)
     pure (GivenRelation (words' relation) (case side of ColouredUp -> (fa, fb); WhiteUp -> (fb, fa)))
-  let refuseChoice = refuse . StartStackingRefused
-      budget = runBudget settings
+  let budget = runBudget settings
   space <- first (refuseChoice . StackingNotSolved given) (stackingWhere budget (map relationGiven given) (foldedFrame folded))
   let (count, capped) = stateCount space
       howMany = if capped then AtLeast count else Exactly count
@@ -600,6 +616,129 @@ chooseStacking settings refuse refuseNaming side spec state = do
       | otherwise -> Left (refuseChoice (StillAmbiguous howMany open))
   orders <- first (refuseChoice . StackingNotSolved given) (stackingOrders (foldedFrame folded) (M.unions (stackingsForced space : states)))
   pure folding {theWorking = (theWorking folding) {faceOrders = orders}, theFold = Nothing}
+
+-- | @checkpoint "path" { … }@: the paper is replaced by the file's key
+-- frame, folded by its own angles as a @start folded@ sheet is
+-- ('foldedSheetState'), with its layer order chosen the same way
+-- ('chooseStacking'). PRDs\/02-language-semantics.md, §9.
+--
+-- A checkpoint is for a stretch of folding the language cannot yet say: the
+-- author folds it by hand, or in another tool, and hands the run the paper
+-- as it then is. So nothing is claimed about how the paper got there, the
+-- record's evidence is 'StateOnly', and a page draws a new figure with no
+-- arrow.
+--
+-- What has to hold across it:
+--
+-- * __The same sheet.__ The file's outline, on the sheet, is the outline the
+--   run holds ('outlineDiffers'). Its creases may be anything: a checkpoint
+--   may add creases and take them away.
+-- * __The same anchor.__ The point of paper held still stays held still, so
+--   the model stays where it stood. It has to lie inside one face of the
+--   new paper, as any anchor does; on one of the file's creases it is
+--   refused, and an @anchor P@ before the checkpoint moves it.
+-- * __The same view.__ The presentation is kept, and a relation is read
+--   from the side the reader is on now.
+--
+-- Nothing else crosses: the file's vertices, edges and faces are numbered
+-- its own way, so the state says where the paper was replaced
+-- ('theLoadedAt') and no later move reads a record made before it.
+loadCheckpoint :: RunSettings -> Here -> Map FilePath FoldFile -> FoldState -> Surface V2 -> FilePath -> StackingSpec -> Either SequenceError Made
+loadCheckpoint settings place files state surface path spec = do
+  let refuse = refusedAt place . CheckpointRefused path
+      naming = resolvingAt place
+  file <- maybe (Left (refuse SheetNotLoaded)) Right (M.lookup path files)
+  laid <- first refuse (foldedSheetState file)
+  let old = theWorking state
+      new = theWorking laid
+      room = toleranceOf (IM.elems (materialPoints old))
+  case outlineDiffers room old new of
+    Just p -> Left (refusedAt place (CheckpointOutlineDiffers path (maybe p (`inSheetLengths` p) (boxFromPoints (IM.elems (materialPoints old))))))
+    Nothing -> Right ()
+  -- The anchor's face goes first, as a header's anchor's does.
+  (folding, folded) <- first (refusedAt place . FoldingRefused) (foldNow laid)
+  let MaterialPoint m = theAnchor state
+  flat <- first (naming "the anchor") (flatState folded)
+  FaceId face <- first (naming "the anchor") (regionFace flat m)
+  let chosen = take 1 (drop face (facesVertices new))
+      held =
+        folding
+          { theWorking = new {facesVertices = chosen ++ filter (`notElem` chosen) (theSheetFaces laid)},
+            theAnchor = theAnchor state,
+            thePresentation = thePresentation state,
+            thePlacement = thePlacement state,
+            theFold = Nothing,
+            theRefolds = theRefolds state + theRefolds folding,
+            theLoadedAt = Just (placeStep place, placeMove place)
+          }
+      side = case frontOf held of
+        TowardPlusZ -> ColouredUp
+        TowardMinusZ -> WhiteUp
+  stacked <- chooseStacking settings (refusedAt place . FoldingRefused) (refusedAt place . ChoosingStacking) naming side spec held
+  (loaded, refolded) <- first (refusedAt place . FoldingRefused) (foldNow stacked)
+  after <- first (refusedAt place . JoinBroken . ("the checkpoint's paper makes no surface: " <>) . explain) (surfaceFromFolded refolded)
+  let creases frame = [(a, b) | ((a, b), 2) <- sidesOf frame]
+      missingFrom others = [MaterialSegment (MaterialPoint a) (MaterialPoint b) | (a, b) <- others]
+      added = missingFrom [s | s <- creases new, not (coveredBy room (creases old) s)]
+      removed = missingFrom [s | s <- creases old, not (coveredBy room (creases new) s)]
+  Right (Made loaded [refoldsSince state loaded (checkpointed (placeStep place) (placeMove place) (placeName place) (placeCaption place) (placeOrigin place) path (added, removed) (theAnchor state) (surface, after) (thePresentation state) (thePlacement state))] [])
+
+-- | Whether a stretch lies wholly along the stretches given: every part of
+-- it on one of them. The two patterns cut their creases at different
+-- places, so one stretch may be covered by several end to end, and one
+-- only partly covered is not covered. A stretch that merely crosses it
+-- covers a point of it and no length, which is why the middle alone cannot
+-- be asked.
+coveredBy :: Double -> [(V2, V2)] -> (V2, V2) -> Bool
+coveredBy room others (a, b) = reaches 0 (sort spans)
+  where
+    len = norm (b ^-^ a)
+    along p = dot (p ^-^ a) (b ^-^ a) / len
+    -- Each other stretch lying on this one's line, as the part of this one
+    -- it runs along, in lengths from the first end.
+    spans = [(min (along c) (along d), max (along c) (along d)) | (c, d) <- others, onLine c, onLine d]
+    onLine p = norm ((p ^-^ a) ^-^ (along p / len) *^ (b ^-^ a)) <= room
+    reaches t = \case
+      _ | t >= len - room -> True
+      (from, to) : rest
+        | from <= t + room -> reaches (max t to) rest
+      _ -> False
+
+-- | A record made before the last checkpoint: it numbers paper the run no
+-- longer holds.
+replacedSince :: FoldState -> MoveRecord -> Bool
+replacedSince state record = maybe False ((recordStep record, recordMoveIndex record) <) (theLoadedAt state)
+
+-- | Every edge of a pattern's faces as a stretch on the sheet, with how many
+-- faces run along it: one for the sheet's own edge, two for a crease.
+sidesOf :: Frame -> [((V2, V2), Int)]
+sidesOf frame =
+  [ ((a, b), n)
+    | ((u, v), n) <- M.toList (M.fromListWith (+) [((min u v, max u v), 1 :: Int) | ring <- facesVertices frame, (u, v) <- zip ring (drop 1 ring ++ take 1 ring)]),
+      Just a <- [at u],
+      Just b <- [at v]
+  ]
+  where
+    material = materialPoints frame
+    at (VertexId i) = IM.lookup i material
+
+-- | Whether two patterns are of one sheet: a point of one's outline that is
+-- not on the other's, or 'Nothing' when the outlines are the same.
+--
+-- An outline is the edges one face runs along and no second. The two
+-- patterns cut theirs at different places, wherever their own creases reach
+-- the edge, so corners are not compared with corners: every end and every
+-- middle of one's edges has to lie on an edge of the other's, both ways
+-- round. Take a square against the same square with one corner cut
+-- straight across: both ends of the cut lie on the square's sides, so read
+-- from the cut sheet by ends alone the two agree. Either the cut's middle
+-- or, read the other way, the square's missing corner shows the
+-- difference; both are asked, so that neither reading is leaned on alone.
+outlineDiffers :: Double -> Frame -> Frame -> Maybe V2
+outlineDiffers room one other = listToMaybe (strays one other ++ strays other one)
+  where
+    outline frame = [s | (s, 1) <- sidesOf frame]
+    strays from onto = [p | (a, b) <- outline from, p <- [a, 0.5 *^ (a ^+^ b), b], not (any (\s -> distanceToSegment s p <= room) (outline onto))]
 
 -- | Where a step leaves a run: going on, or stopped at a @not modelled@
 -- move with everything made before it, the step's own earlier moves included.
@@ -666,6 +805,15 @@ data Here = Here
 runMove :: RunSettings -> Here -> Map Name [MoveRecord] -> Told -> Figure -> FoldState -> Surface V2 -> Core -> Either SequenceError Made
 runMove settings place named told figure state surface core = do
   maybe (Right ()) (Left . refusedAt place . MoveAfterPresentation) (figurePresented figure)
+  -- A checkpoint is a step by itself: after another move of its step, or
+  -- with a move after it, the step's one figure would have to show two
+  -- papers. The copies of a repeat are moves of one step, so they are held
+  -- to this too.
+  let isCheckpoint = case core of
+        CoreCheckpoint {} -> True
+        _ -> False
+      loadedHere = fmap fst (theLoadedAt state) == Just (placeStep place)
+  when (loadedHere || (isCheckpoint && figureMovedOn figure)) (Left (refusedAt place CheckpointNotAlone))
   made@(Made _ records _) <- makeMove settings place named told figure state surface core
   when (figureMovedOn figure) $
     case [p | r <- records, Just p <- [leavesFigure figure state surface r]] of
@@ -692,7 +840,10 @@ makeMove settings place named told figure state surface = \case
   -- A pre-crease is the fold, checked over its whole path, laid flat again:
   -- one move and one record, its crease left without a direction.
   CorePrecrease sense line layers seed -> moved <$> foldMove settings place named state Precrease sense ToFlat line layers seed
-  CoreUnfold names -> moved <$> foldM (undoOne settings place) (state, []) (reverse (concat [M.findWithDefault [] name named | name <- names]))
+  CoreUnfold names -> do
+    let earlier = concat [M.findWithDefault [] name named | name <- names]
+    when (any (replacedSince state) earlier) (Left (refusedAt place UnfoldAcrossCheckpoint))
+    moved <$> foldM (undoOne settings place) (state, []) (reverse earlier)
   -- The inner move runs against this state, and must be refused as the kind
   -- given; it leaves the state as it was and no record, since it moved no
   -- paper. A refusal with no kind, such as a move not run yet, is passed on
@@ -746,6 +897,7 @@ makeMove settings place named told figure state surface = \case
   -- side stays, by eighths of a turn (owner decision 10).
   CoreRotate eighths turning -> present (Rotated eighths turning) (eighthTurnsAbout ((case turning of Anticlockwise -> 1; Clockwise -> -1) * eighths))
   CoreRepeat from to isometry -> repeatSteps settings place named told figure state surface from to isometry
+  CoreCheckpoint path spec -> loadCheckpoint settings place (toldFiles told) state surface path spec
   other -> Left (refusedAt place (MoveNotRunYet (moveWords other)))
   where
     moved (st, records) = Made st records []
@@ -824,7 +976,7 @@ foldMove settings place named arriving kind sense amount line layers seed = do
   -- rotate or an anchor in the same step turns no paper and has no hinge,
   -- as the checker counts. The resolver asks for it wherever it stands,
   -- alone or inside another line, and lays it where the paper now lies.
-  let hingeNamed name = case filter turnedPaper (M.findWithDefault [] name named) of
+  let hingeNamed name = case filter (not . replacedSince given) (filter turnedPaper (M.findWithDefault [] name named)) of
         [earlier] -> Right (concatMap (piecesNow (theWorking given) (surfaceFrame (recordBefore earlier))) (concatMap snd (recordHinge earlier)))
         records -> Left (HingeOfNotOneMove name (length records))
       turnedPaper record = case recordKind record of
@@ -833,6 +985,7 @@ foldMove settings place named arriving kind sense amount line layers seed = do
         Presentation _ -> False
         Anchoring -> False
         Marking {} -> False
+        Loaded {} -> False
   foldAt <- first (resolvingAt place (prettyLine line)) (foldLine (runNearMissBand settings) hingeNamed seen line)
   let towardIn st = case sense of
         ValleyFold -> frontOf st

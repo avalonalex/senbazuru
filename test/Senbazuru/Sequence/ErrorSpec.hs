@@ -375,6 +375,7 @@ noKind =
     "RefusalNotRaised",
     "RefusedDifferently",
     "MoveAfterPresentation",
+    "CheckpointNotAlone",
     -- The library's refusals of choosing layers, creasing through them and
     -- carrying their order, all but LineStopsOnTheModel: the runner's own
     -- fault, or a face that is not convex, which is a gap in the library.
@@ -473,6 +474,10 @@ moveSamples =
     CreasingRefused NoVertices,
     JoinBroken "",
     UnfoldChangedSince (EdgeId 0),
+    UnfoldAcrossCheckpoint,
+    CheckpointNotAlone,
+    CheckpointRefused "base.fold" SheetNotLoaded,
+    CheckpointOutlineDiffers "base.fold" (V2 0 0.5),
     MoveLeavesFigure (V2 (1 / 6) (1 / 3)),
     RepeatNotSymmetric 2 (Just "wing") (CreaseNotCarried (V2 1 0.5, V2 0.5 0) (V2 0.5 1, V2 1 0.5)),
     MoveAfterPresentation "turn over left-right",
