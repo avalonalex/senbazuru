@@ -131,11 +131,13 @@ import Data.List (groupBy)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NE
 import Data.Maybe (mapMaybe)
+import Senbazuru.Diagram.Fan (isFanned, withoutFaultyFans)
 import Senbazuru.Diagram.Layout (Grid)
-import Senbazuru.Diagram.Page (FittedPage, Height, Page, PageFitError, fitPage)
-import Senbazuru.Diagram.Style (ArrowKind (..), Theme)
+import Senbazuru.Diagram.Page (FittedPage (..), Height, Page, PageFitError, fitPage, pageTransform)
+import Senbazuru.Diagram.Style (ArrowKind (..), Layering (..), Theme (..))
 import Senbazuru.Explain (Explain (..))
 import Senbazuru.Fold.Types (EdgeId (..), FaceId (..), Frame (..), VertexId (..))
+import Senbazuru.Geometry (Transform (..), V2 (..))
 import Senbazuru.Geometry.V3 (V3 (..), modelHair)
 import Senbazuru.Geometry.VectorSpace (dot, norm, (*^), (^+^), (^-^))
 import Senbazuru.Origami.Stacking (Budget)
@@ -219,7 +221,21 @@ runPage theme budget grid view height page run = do
   states <- first RunRefused (writtenStates run)
   notes <- first RunRefused (notesFor run states)
   figures <- first (RunRefused . refused states) (stepFigures theme budget view notes)
-  first PageDoesNotFit (fitPage theme grid height page figures)
+  fitted <- first PageDoesNotFit (fitPage theme grid height page figures)
+  case fitted of
+    -- A fanning theme's figures are checked at the scale the page has just
+    -- given them, the first moment it is known, and any with a face fanned
+    -- inside out or across itself is drawn laid flat instead
+    -- ("Senbazuru.Diagram.Fan"; owner decision 79). A figure and its
+    -- unfanned twin take the same room, so the second fitting lays the
+    -- page out as the first did and the scale asked about is the scale
+    -- drawn at.
+    Just page'
+      | any (isFanned . fst) figures -> do
+          plain <- first (RunRefused . refused states) (stepFigures theme {themeLayers = LaidFlat} budget view notes)
+          let V2 scale _ = tScale (pageTransform (fittedPage page') (fittedDiagram page'))
+          first PageDoesNotFit (fitPage theme grid height page (withoutFaultyFans (abs scale) figures plain))
+    _ -> pure fitted
   where
     -- The page counts places in the list it was given, which are the states'
     -- numbers, since 'notesFor' keeps every one in order.

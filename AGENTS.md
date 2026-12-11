@@ -387,7 +387,10 @@ write.
   (`Origami.Visible`) and `paintOrder` remains for paper in the air. Whether a
   face is *nearer* depends on which way its normal points relative to the
   viewer; miss it and a model seen from behind comes out inside out.
-  `Origami.Layers`.
+  `Origami.Layers`. The offset view and a fanned figure are the two pictures
+  that do paint whole faces a layer at a time, a layer's fill over the lines
+  of the layer below, and so the two that refuse or fall back on a twist.
+  `Render.CreasePattern`.
 - **Two facts about rings that bite elsewhere.** A ring can carry an edge of no
   length, wherever folding brought two corners together; anything asking which
   side of an edge a point is on has to skip it. And a stretch lying along a

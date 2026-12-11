@@ -15,7 +15,7 @@ import Data.Text qualified as T
 import Senbazuru.Diagram
 import Senbazuru.Diagram.Layout (defaultGrid)
 import Senbazuru.Diagram.Page (FittedPage (..), Height (..), fitPage)
-import Senbazuru.Diagram.Style (ArrowKind (..), Layering (..), Notation (..), Theme (..), arrowFor, defaultTheme, withKind)
+import Senbazuru.Diagram.Style (ArrowKind (..), Layering (..), Notation (..), Theme (..), arrowFor, defaultTheme, fanned, withKind)
 import Senbazuru.Fold.Load (decodeFile, decodeFoldFile, encodeFoldFile, renderLoadError)
 import Senbazuru.Fold.Query (renderFoldError)
 import Senbazuru.Fold.Types (FoldFile (..), Frame (..), allFrames, soleFrame)
@@ -31,6 +31,7 @@ import Senbazuru.Render.Svg
 import Test.Golden (goldenText)
 import Test.Hspec
 import Test.QuickCheck
+import Test.Slow (slow)
 
 -- | Render a fixture as a crease pattern, with a fixed page so the output does
 -- not depend on defaults changing.
@@ -981,6 +982,20 @@ spec = do
     it "renders the crane after folding it" $
       renderFolded topDown "test/fixtures/crane.fold"
         >>= goldenText "test/golden/crane-folded.svg"
+
+    -- The crane again, fanned: each corner of its paper drawn toward the
+    -- lower left by 1.5 page units for each sheet over it, counting at most
+    -- six (PRDs/06 §10). The picture that shows what a fan is for and what
+    -- it costs on a deep model. Read rasterised before it was kept: the
+    -- outline of crane-folded.svg where nothing lies over it, and fine
+    -- lines spreading to the lower left under the wings and the body, where
+    -- the sheets are stacked. Red if a buried sheet were drawn at the
+    -- model's own weight, which turns those lines into black bands. Slow
+    -- with the other crane-sized fixtures.
+    slow $
+      it "renders the crane fanned" $
+        renderFoldedWith (defaultTheme {themeLayers = fanned}) topDown "test/fixtures/crane.fold"
+          >>= goldenText "test/golden/crane-folded-fanned.svg"
 
     -- The claim the `fold` verb turns on, and the reason its acceptance
     -- criterion is stated in bytes: a folded shape written out as FOLD and read
