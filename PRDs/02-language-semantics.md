@@ -1051,8 +1051,15 @@ starts from ([D24](decisions.md#d24-states-figures-and-their-numbers),
     run. Any other move between two of them ends it too, an `expect refused`
     included, and the copies a `repeat` makes are made one at a time.
   - **It is only a saving.** If the lines cannot be named on the start state or
-    drawn in one call, or any of the moves is then refused, the moves are made
-    one at a time, so a refusal is always the one they give that way.
+    drawn in one call, or any of the moves is then refused, all of the moves are
+    made one at a time, so a refusal is always the one they give that way. Each
+    line is named again when its move's turn comes, and must be the line it was
+    drawn along, so a typed point is still refused as a near miss of a vertex an
+    earlier move of the step made. *One case is let through that move by move
+    refuses* [ran]: a typed point that is an end of its own new crease, such as
+    one on the sheet's edge, is found as that crease's vertex and is not measured
+    against a vertex 5/10000 of the sheet away that an earlier move of the step
+    made.
   - In the crane opening of [decisions §7](decisions.md#7-examples), step
     `diagonals` creases its two diagonals in one batch. Step `midlines` is another
     batch, because the step "Turn over." lies between the two steps.
@@ -1061,7 +1068,7 @@ starts from ([D24](decisions.md#d24-states-figures-and-their-numbers),
     rejects.
   - Batched results equal creasing move by move, compared by material
     identity, since edge ids may differ: the creases and faces left, and each
-    record's hinge and `recordNewCreases`, which still lists only its own. Four
+    record's hinge and `recordNewCreases`, which still lists only its own. Five
     things differ:
     1. A batched move's `recordBefore` already shows a later move's creases of
        the same step at 0.
@@ -1074,6 +1081,11 @@ starts from ([D24](decisions.md#d24-states-figures-and-their-numbers),
        centres of the faces its move turns, so it shifts when a later move's
        crease has cut those faces finer: by 1/36 of the sheet's side on the
        crane's first midline.
+    5. The seed of an edge-to-edge fold can be elsewhere, for the same reason:
+       it is chosen beside the longest piece of the first edge (§6.3), and a
+       later move's crease may have cut that edge. On the crane's first midline
+       the report names the paper at (1/4, 1/4) where move by move it names
+       (1/2, 1/4). The paper that moves is the same.
 - **Names and evidence.** `unfold` and `repeat` name steps. `sample` belongs to a
   macro move, and `settle` to the step's last moving record. A step's state
   carries the weakest evidence of its moves (§10).

@@ -509,19 +509,60 @@ precreasing = describe "a pre-crease" $ do
         records -> expectationFailure ("expected two records, got " <> show (length records))
 
   -- Creasing together is only a saving, so where it cannot be done the
-  -- moves are made one at a time and say what they say then. A step's
-  -- second pre-crease along a line that leaves the paper is refused, and
-  -- the refusal is the one it gets as a step of its own, at its own move.
-  -- Red if a failure of the creasing together were shown, or a step that
-  -- cannot be creased together stopped running.
-  it "gives the refusal the moves give one at a time when they cannot be creased together" $ do
-    let diagonal = move (FoldAndUnfold ValleyFold (Segment (CornerOf SouthWest) (CornerOf NorthEast)) FlapOfFirstArgument (Just (CornerOf SouthEast)))
-        onTheLine = move (FoldAndUnfold ValleyFold (Segment (CornerOf SouthEast) (CornerOf NorthWest)) FlapOfFirstArgument (Just Centre))
-        refusal = either (\err -> (refusalKindOf err, T.drop (T.length "step N") (explain err))) (const (Nothing, "ran"))
-        asOne = refusal (onSquare (step_ "Both." (diagonal >> onTheLine)))
-        apart = refusal (onSquare (step_ "One." diagonal >> step_ "Other." onTheLine))
-    fst asOne `shouldSatisfy` isJust
-    fst asOne `shouldBe` fst apart
+  -- moves are made one at a time. Here the first pre-crease names the paper
+  -- it moves by the point (1/4, 1/2), which lies on the second's crease:
+  -- with both drawn that point is in no one face, and creased together the
+  -- step would be refused. Made one at a time the point is inside the west
+  -- half when it is asked, and the step runs. Each record then counts its
+  -- own creasing, ten refolds, where creased together the second counts
+  -- nine. Red if a failure of the creasing together were shown, or the
+  -- moves after it were not made as they are alone.
+  it "makes the moves one at a time when they cannot be creased together" $ do
+    let upright = move (FoldAndUnfold ValleyFold (Segment (MidpointOfEdge South) (MidpointOfEdge North)) FlapOfFirstArgument (Just (at (1 / 4) (1 / 2))))
+        level = move (FoldAndUnfold ValleyFold (LineOnto (EdgeOf South) (EdgeOf North) Nothing) FlapOfFirstArgument Nothing)
+    asOne <- right (onSquare (step_ "Both midlines." (upright >> level)))
+    apart <- right (onSquare (step_ "One." upright >> step_ "Other." level))
+    map recordCost (runRecords asOne) `shouldBe` [StepCost 1 10, StepCost 1 10]
+    case (runRecords asOne, runRecords apart) of
+      ([first', second'], [_, after']) -> do
+        [() | (ends, _, _) <- creasesOn (recordBefore first'), all (\(_, y) -> abs (y - 0.5) < 1e-9) ends] `shouldBe` []
+        creasesOn (recordAfter second') `shouldBe` creasesOn (recordAfter after')
+      (ours, theirs) -> expectationFailure ("expected two records each, got " <> show (length ours, length theirs))
+
+  -- A typed point close to a vertex, and not on it, is refused as a near
+  -- miss, and that has to hold for a vertex an earlier move of the step
+  -- made: the two diagonals make one at the centre, and the third line is
+  -- typed from 5/10000 of the sheet beside it. The line is named again when
+  -- its move's turn comes, on the paper as it then is, and the refusal is
+  -- the one the three give as three steps. Red if a line were named only on
+  -- the paper the step started from.
+  it "still refuses a typed point near a vertex an earlier move of the step made" $ do
+    let one = move (FoldAndUnfold ValleyFold (Segment (CornerOf SouthWest) (CornerOf NorthEast)) FlapOfFirstArgument (Just (CornerOf SouthEast)))
+        other = move (FoldAndUnfold ValleyFold (Segment (CornerOf SouthEast) (CornerOf NorthWest)) FlapOfFirstArgument (Just (CornerOf SouthWest)))
+        beside = move (FoldAndUnfold ValleyFold (Segment (at (5005 / 10000) (1 / 2)) (CornerOf SouthEast)) FlapOfFirstArgument (Just (CornerOf SouthWest)))
+        kindOf = either refusalKindOf (const Nothing)
+        asOne = kindOf (onSquare (step_ "All three." (one >> other >> beside)))
+        apart = kindOf (onSquare (step_ "One." one >> step_ "Other." other >> step_ "Beside." beside))
+    asOne `shouldSatisfy` isJust
+    asOne `shouldBe` apart
+
+  -- The first move of those creased together may have nothing to draw: on
+  -- the blintz, corner south-east's crease is one the sheet has. The two
+  -- diagonals after it are still drawn before it turns, through the centre,
+  -- where the anchor is, so it is that first move that has to take the
+  -- anchor off them, and that counts the creasing's refold. Red if only a
+  -- move with a crease of its own were given the creased paper's anchor to
+  -- settle.
+  it "takes the anchor off creases drawn together when the first move draws none" $ do
+    run <- right . onBlintz . step_ "A corner, then both diagonals." $ do
+      move (FoldAndUnfold ValleyFold (Onto (CornerOf SouthEast) Centre) FlapOfFirstArgument Nothing)
+      move (FoldAndUnfold ValleyFold (Segment (CornerOf SouthWest) (CornerOf NorthEast)) FlapOfFirstArgument (Just (CornerOf SouthEast)))
+      move (FoldAndUnfold ValleyFold (Segment (CornerOf SouthEast) (CornerOf NorthWest)) FlapOfFirstArgument (Just (CornerOf SouthWest)))
+    map (length . recordNewCreases) (runRecords run) `shouldBe` [0, 1, 1]
+    forM_ (runRecords run) $ \record -> do
+      let (_, MaterialPoint (V2 x y)) = recordAnchor record
+      min (abs (x - y)) (abs (x + y - 1)) `shouldSatisfy` (> 0.1)
+    map (costRefolds . recordCost) (take 1 (runRecords run)) `shouldBe` [10]
 
   -- On the blintz, corner south-east's crease is one the sheet has, a
   -- mountain. Pre-creasing along it draws nothing new and leaves it a
