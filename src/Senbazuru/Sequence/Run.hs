@@ -756,31 +756,38 @@ data Outcome = Going Progress | Stopped Progress RunStop
 -- printed as, and is the one refusal that ends a run without failing it: an
 -- @expect refused@ around it passes it on, since it names no paper.
 runStep :: RunSettings -> Told -> Progress -> (Int, ElaboratedStep) -> Either SequenceError Outcome
-runStep settings script (Progress state done named expected surface outcomes) (n, step) = go state [] [] (zip [1 ..] (elaboratedMoves step))
+runStep settings script (Progress state done named expected surface outcomes) (n, step) = go (0 :: Int) state [] [] (zip [1 ..] (elaboratedMoves step))
   where
     -- Read only by a repeat, so the list is turned round only for one.
     told = script {toldRecords = reverse done}
     here = Here n (elaboratedName step) (elaboratedCaption step)
-    go st made got = \case
+    -- The count is of moves still to be made one at a time, after a try at
+    -- creasing them together failed.
+    go alone st made got = \case
       [] -> Right (Going (progress st made got (outcome st made : outcomes)))
       -- Moves that can be creased together are, and then made in order. If
-      -- that fails anywhere, for any reason, the first of them is made by
-      -- itself, as below, so a refusal is always the one the moves give
-      -- made one at a time ('creaseTogether').
+      -- that fails anywhere, for any reason, all of them are made one at a
+      -- time, as below, so a refusal is always the one the moves give made
+      -- that way ('creaseTogether'). All of them, and not only the first:
+      -- trying the rest together again after each would sweep the same
+      -- moves over and over.
       moves
-        | Just (group, rest) <- creasedTogether st moves,
-          Right (st', made', got') <- together st made got group ->
-            go st' made' got' rest
+        | alone == 0,
+          Just (group, rest) <- creasedTogether st moves ->
+            case together st made got group of
+              Just (st', made', got') -> go 0 st' made' got' rest
+              Nothing -> go (length group) st made got moves
       (i, CoreMove origin core) : rest -> case runMove settings (here i origin) named told (Figure state surface (presentedIn made) (i > 1) Nothing) st (after made) core of
         Left (StepRefused _ _ at (NotModelledStop what)) -> Right (Stopped (progress st made got outcomes) (RunStop n (elaboratedName step) (elaboratedCaption step) at what))
         Left err -> Left err
-        Right (Made st' records refused) -> go st' (made ++ records) (got ++ refused) rest
-    together st made got group = do
-      (creased, drawn) <- creaseTogether settings here named st group
-      let one (s, m, g) (i, CoreMove origin core) = do
-            Made s' records refused <- runMove settings (here i origin) named told (Figure state surface (presentedIn m) (i > 1) (IM.lookup i drawn)) s (after m) core
-            Right (s', m ++ records, g ++ refused)
-      foldM one (creased, made, got) group
+        Right (Made st' records refused) -> go (max 0 (alone - 1)) st' (made ++ records) (got ++ refused) rest
+    together st made got group = case creaseTogether settings here named st group of
+      Right (Just (creased, drawn)) ->
+        let one (s, m, g) (i, CoreMove origin core) = do
+              Made s' records refused <- runMove settings (here i origin) named told (Figure state surface (presentedIn m) (i > 1) (IM.lookup i drawn)) s (after m) core
+              Right (s', m ++ records, g ++ refused)
+         in either (const Nothing) Just (foldM one (creased, made, got) group)
+      _ -> Nothing
     progress st made got = Progress st (reverse made ++ done) (maybe named (\name -> M.insert name made named) (elaboratedName step)) (reverse got ++ expected) (after made)
     -- Where the paper is once the step is done: its last record's end, or
     -- where it was, for a step that made none.
@@ -861,8 +868,11 @@ data Figure = Figure
 -- beside it in its step, before any of them turned paper: the fold line as
 -- it was named on the paper the step started from, the stretches of it
 -- that were creased, on the sheet, and the letter they were given; and the
--- refolds the drawing cost, on the first move of those drawn together and 0
--- on the rest, so that a record's cost still counts every refold.
+-- refolds the drawing cost, on the first of the moves and 0 on the rest, so
+-- that a record's cost still counts every refold. A move of the run with
+-- nothing to draw, its line along creases the paper has or that an earlier
+-- move of the run draws, has one too, with no stretches: it meets the same
+-- paper, and may be the one that has to take the anchor off a crease.
 data Drawn = Drawn
   { drawnLine :: !FoldLine,
     drawnChords :: ![(V2, V2)],
@@ -898,8 +908,9 @@ creasedTogether state moves
 
 -- | Draw the new creases of several moves of one step in one call, before
 -- any of them turns paper (PRDs\/02-language-semantics.md, §6.5; decisions
--- D22, owner decision 77): the state creased, and for each move that had
--- creases to draw, what was drawn for it.
+-- D22, owner decision 77): the state creased, and for each move what was
+-- drawn for it. 'Nothing' if fewer than two of the moves have a crease to
+-- draw, when there is nothing to save.
 --
 -- __Why.__ Each new crease hands the whole pattern back to be cut and
 -- traced ("Senbazuru.Fold.Creasing"), and then the runner folds it afresh.
@@ -909,7 +920,8 @@ creasedTogether state moves
 -- __What it must not change.__ The moves are then made in order, each
 -- finding its creases drawn ('creaseAcross'), and the paper they leave is
 -- the paper they leave made one at a time, crease for crease and face for
--- face on the sheet. Three things do differ, and are meant to:
+-- face on the sheet. These do differ, and are meant to
+-- (PRDs\/02-language-semantics.md, §6.5, lists them for an author):
 --
 -- * A move's 'recordBefore' already shows the creases of the moves after
 --   it, lying flat.
@@ -918,6 +930,9 @@ creasedTogether state moves
 -- * The anchor can go elsewhere. Made one at a time, the first diagonal of
 --   a square leaves two triangles for the anchor to move to; drawn with the
 --   second, it leaves four, and the anchor moves to one of those.
+-- * A point the runner chooses in a face, such as the seed of an
+--   edge-to-edge fold or where an arrow starts, is chosen among faces cut
+--   finer.
 --
 -- A move whose creases an earlier move of the run draws is given none: it
 -- finds them there when its turn comes, as it does made one at a time.
@@ -925,9 +940,8 @@ creasedTogether state moves
 -- __A refusal here is never shown.__ The caller makes the moves one at a
 -- time if this or anything after it fails, so a line that cannot be named
 -- on the step's first paper, or two lines that cannot be drawn in one call,
--- costs only the saving. Fewer than two moves with a crease to draw is
--- refused the same way: there is nothing to save.
-creaseTogether :: RunSettings -> (Int -> Origin -> Here) -> Map Name [MoveRecord] -> FoldState -> [(Int, CoreMove)] -> Either SequenceError (FoldState, IM.IntMap Drawn)
+-- costs only the saving.
+creaseTogether :: RunSettings -> (Int -> Origin -> Here) -> Map Name [MoveRecord] -> FoldState -> [(Int, CoreMove)] -> Either SequenceError (Maybe (FoldState, IM.IntMap Drawn))
 creaseTogether settings here named state group = do
   aims <- traverse aim group
   let room = toleranceOf (IM.elems (materialPoints (theWorking state)))
@@ -935,8 +949,8 @@ creaseTogether settings here named state group = do
       -- Each move's chords, less those a move before it draws.
       mine before chords = [c | c <- chords, not (any (any (same c)) before)]
       wanted = [(place, i, at, mine [earlier | (_, _, _, earlier, _) <- take k aims] chords, letter) | (k, (place, i, at, chords, letter)) <- zip [0 ..] aims]
-  case [w | w@(_, _, _, chords, _) <- wanted, not (null chords)] of
-    drawing@((place, leading, _, _, _) : _ : _) -> do
+  case (wanted, [w | w@(_, _, _, chords, _) <- wanted, not (null chords)]) of
+    ((place, leading, _, _, _) : _, drawing@(_ : _ : _)) -> do
       (creased, _) <- first (refusedAt place . CreasingRefused) (creaseAllAlongWith AtRest [(a, b, letter) | (_, _, _, chords, letter) <- drawing, (a, b) <- chords] (theWorking state))
       (faces, holds, inside) <- anchorFaces place (theAnchor state) creased
       -- The anchor's face goes first, as for one crease. On a crease the
@@ -949,11 +963,8 @@ creaseTogether settings here named state group = do
           | otherwise -> Left (anchorOnNoFace place)
       (next, _) <- first (refusedAt place . FoldingRefused) (foldNow state {theWorking = creased {facesVertices = ordered}, theFold = Nothing})
       let spent = theRefolds next - theRefolds state
-      Right (next, IM.fromList [(i, Drawn at chords letter (if i == leading then spent else 0)) | (_, i, at, chords, letter) <- drawing])
-    (place, _, _, _, _) : _ -> Left (refusedAt place (JoinBroken "fewer than two moves have a crease to draw"))
-    [] -> case aims of
-      (place, _, _, _, _) : _ -> Left (refusedAt place (JoinBroken "no move has a crease to draw"))
-      [] -> Right (state, IM.empty)
+      Right (Just (next, IM.fromList [(i, Drawn at chords letter (if i == leading then spent else 0)) | (_, i, at, chords, letter) <- wanted]))
+    _ -> Right Nothing
   where
     aim (i, CoreMove origin core) = do
       let place = here i origin
@@ -1256,11 +1267,14 @@ turnsToward sense st = case sense of
     TowardMinusZ -> TowardPlusZ
 
 -- | Where a fold is aimed: the paper folded and named, the fold line where
--- the paper now lies, and the letter its new creases take. If the creases
--- were drawn with the rest of the step's, the line is the one named then,
--- on the paper the step started from, and is not named again: named now, a
--- typed point would be measured for a near miss against the vertices the
--- step's other creases added, which the author never saw.
+-- the paper now lies, and the letter its new creases take.
+--
+-- If the creases were drawn with the rest of the step's, the line is still
+-- named here, on the paper as it now is, and has to be the line named then:
+-- an earlier move of the step may have added a vertex that a typed point is
+-- a near miss of, which made one at a time refuses, and so must this. A
+-- line that cannot be named now, or is another line, refuses, and the
+-- step's moves are made one at a time.
 aimOf :: RunSettings -> Here -> Map Name [MoveRecord] -> FoldState -> MoveKind -> Sense -> Line -> Maybe Drawn -> Either SequenceError (FoldState, Folded, FlatState, FoldLine, Assignment)
 aimOf settings place named arriving kind sense line drawn = do
   (given, found) <- first (refusedAt place . FoldingRefused) (foldNow arriving)
@@ -1281,7 +1295,10 @@ aimOf settings place named arriving kind sense line drawn = do
         Anchoring -> False
         Marking {} -> False
         Loaded {} -> False
-  foldAt <- maybe (first (resolvingAt place (prettyLine line)) (foldLine (runNearMissBand settings) hingeNamed seen line)) (Right . drawnLine) drawn
+  foldAt <- first (resolvingAt place (prettyLine line)) (foldLine (runNearMissBand settings) hingeNamed seen line)
+  let room = toleranceOf (IM.elems (materialPoints (theWorking given)))
+      sameLine (FoldLine o d) (FoldLine o' d') = abs (cross2 d d') <= room * norm d * norm d' && abs (cross2 d (o' ^-^ o)) <= room * norm d
+  unless (all (sameLine foldAt . drawnLine) drawn) (Left (refusedAt place (JoinBroken "the line is not the one its creases were drawn along with the rest of the step's")))
   -- A fold's new crease is lettered by its sense, seen from +z of the paper
   -- as it arrives, which on the flat sheet is the coloured side; a
   -- pre-crease's has no direction, since a later move may fold it either way
