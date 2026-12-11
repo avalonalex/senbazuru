@@ -27,7 +27,8 @@ the checks do not certify collisions between checkpoints.
 > lines, two-sided paper, opened-out stacks, fold arrows, step-by-step pages, a
 > flat-foldability checker, a 3D export, the `.cp` and `.opx` readers, and the
 > first authoring verbs. Checked intermediate folds and exported sequences work
-> today. A general vocabulary for writing instructions, arbitrary fold-motion
+> today, and a folding sequence can be written down and run. The named moves
+> of a diagram book, arbitrary fold-motion
 > solving, and operations to spread wings or inflate bodies are still ahead.
 > [Roadmap](#roadmap) · [everything that works, at length](docs/tour.md)
 
@@ -158,8 +159,8 @@ the reasoning.
 
 ## Current limits and future work
 
-- **Automatically turn a crease pattern into instructions.** The project is
-  building a vocabulary so a person can author a sequence; a general sequence
+- **Automatically turn a crease pattern into instructions.** The project
+  has a vocabulary so a person can author a sequence; a general sequence
   solver remains outside its scope ([why](docs/notes/no-sequence-solver.md)).
 - **Spread wings or inflate a body.** These are future goals, including the
   traditional waterbomb balloon. A connected mesh lets us represent the paper,
@@ -227,9 +228,11 @@ with every open issue tiered by how hard it is.
    turns a flap about a crease it has; turns the model over and round; and
    repeats steps mirrored or turned. A quarter fold written this way from a
    plain square gives the creases and coordinates of the hand-authored
-   `examples/quarter-fold-steps.fold`. What is missing is the named moves a
-   book uses (rabbit ear, petal, collapse), which fold several creases at
-   once: a source can name them and `run` refuses them as not run yet. Not a
+   `examples/quarter-fold-steps.fold`. What is missing is mostly the named
+   moves a book uses (rabbit ear, petal, collapse), which fold several
+   creases at once: a source can name them and `run` refuses them as not run
+   yet. It refuses a few smaller things the same way, such as layers that
+   move as several separate pieces; [usage](docs/usage.md) lists them. Not a
    sequence *solver*; see above.
    → [huzita-hatori](docs/notes/huzita-hatori.md),
    [round-trips](docs/notes/round-trips.md)

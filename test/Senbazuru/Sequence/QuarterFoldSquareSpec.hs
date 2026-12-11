@@ -141,16 +141,14 @@ spec = describe "test 2: the quarter fold from a plain square" . beforeAll build
     [length (unmatched (tHair t) fixed state) | (fixed, state) <- zip (tFixture t) ours] `shouldBe` [0, 0, 0]
     map counts (otherFrames theirs) `shouldBe` replicate 3 (9, 12, 4)
 
-  -- Each item changes one written state by hand and names the rules that
-  -- then fail. 09 §2.3's "red when" column, on the runner's own output.
   -- Test 2's page (09 §2.3): the page `run -o x.svg` writes of this source,
   -- at run's defaults, so the bytes are the CLI's. Read rasterised. Figure 1
   -- is the whole square with a mountain line up the middle and an arrow from
   -- the left half to the right with a hollow half head, since the half goes
   -- behind. Figure 2 is the half sheet, a valley line across it and a
-  -- solid-headed arrow from the top half down. Figure 3 is the quarter, a
-  -- quarter of figure 1's size. Under each is its step's caption, and under
-  -- figure 3 the closing. Red if a fold lost its line or its arrow, a head
+  -- solid-headed arrow from the top half down. Figure 3 is the quarter, half
+  -- of figure 1's width and height. Below each is its step's caption, and
+  -- below figure 3 the closing. Red if a fold lost its line or its arrow, a head
   -- were the other kind, or the folded figures were drawn at figure 1's
   -- size.
   --
@@ -162,6 +160,8 @@ spec = describe "test 2: the quarter fold from a plain square" . beforeAll build
     fitted <- either (fail . T.unpack . explain) pure (runPage defaultTheme defaultBudget (defaultGrid defaultTheme) defaultView HeightToFit defaultPage {pageTitle = runTitle run} run) >>= maybe (fail "no page") pure
     goldenText "test/golden/quarter-fold-square-steps.svg" (renderSvg (fittedPage fitted) (fittedDiagram fitted))
 
+  -- Each item changes one written state by hand and names the rules that
+  -- then fail. 09 §2.3's "red when" column, on the runner's own output.
   describe "the rules refuse" $ do
     -- Step 2 creasing only the layer that stays: the west half's crease
     -- along y = 1/2 is gone, the border it cut is one edge again, and the
