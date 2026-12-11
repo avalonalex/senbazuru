@@ -330,7 +330,9 @@ T1–T2 true on all three.
 
 **When it lands.** Test 2's source and rules landed with N23 of the
 [M4 plan](m4-plan.md) ([C181](decisions.md#changes-since-draft-v2)); its page
-golden is N25, M4's last. As first written: test 2 and its new reviewed golden land in M4, after M3 has
+golden, `quarter-fold-square-steps.svg`, landed with N25, M4's last
+([C197](decisions.md#changes-since-draft-v2)), drawn from the run's records
+and unfanned, since it landed before M3's fanned layers. As first written: test 2 and its new reviewed golden land in M4, after M3 has
 merged: the later of the two ([D16](decisions.md#d16-testing-and-acceptance),
 [decisions §8](decisions.md#8-milestones),
 [C49](decisions.md#changes-since-draft-v2)). From a bare square, step 2 creases

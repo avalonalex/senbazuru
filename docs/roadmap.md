@@ -268,12 +268,15 @@ pieces of work.
    study mesh/refinement and glTF face-lifting implementations are removed.
    [The design note](notes/connected-paper-surface.md) separates this
    representation change from the bending and opening controls that follow.
-2. **A vocabulary of folds** ([#60](https://github.com/avalonalex/senbazuru/issues/60)). The first move exists, `crease`
-   and `crease --folded`, with the mountain/valley alternation through the
-   layers right. The done-when — reproduce `examples/quarter-fold-steps.fold`
-   from a written scheme — is not met. What stands in the way is a decision,
-   [#97](https://github.com/avalonalex/senbazuru/issues/97), on how a scheme is written down, before the second move
-   [#95](https://github.com/avalonalex/senbazuru/issues/95) and the flap rotation [#54](https://github.com/avalonalex/senbazuru/issues/54).
+2. **A vocabulary of folds** ([#60](https://github.com/avalonalex/senbazuru/issues/60)). *Updated 2026-12-10.* The
+   vocabulary exists, as a `.foldseq` source that `run` folds move by move
+   ([usage](usage.md)). The done-when is met: a quarter fold written from a
+   plain square reproduces `examples/quarter-fold-steps.fold`'s creases and
+   coordinates (`QuarterFoldSquareSpec`), and its page is a golden. The
+   work was done by milestones, M1 to M4 of
+   [the design's record](../PRDs/decisions.md#8-milestones), and the order
+   this section used to give (#97, then #95 and #54) is replaced by them.
+   What follows is M5, the named moves that fold several creases at once.
 3. **Folding in three dimensions** ([#55](https://github.com/avalonalex/senbazuru/issues/55)).
    The studies now have verified intermediate square/waterbomb collapse,
    rabbit-ear and bird-petal states. The contact study checks entire intervals
@@ -1006,10 +1009,12 @@ checked coupled angles.
    Sliding contact and general coupled-angle solving remain later work.
 2. [#93](https://github.com/avalonalex/senbazuru/issues/93), the sweep, to learn what actually breaks before deciding what
    the next roadmap edit says. File the fixes it finds as small fixtures.
-3. [#96](https://github.com/avalonalex/senbazuru/issues/96) then [#97](https://github.com/avalonalex/senbazuru/issues/97): read what the 2026 papers use as their
-   vocabulary, then decide the scheme format. Only then [#95](https://github.com/avalonalex/senbazuru/issues/95),
-   [#94](https://github.com/avalonalex/senbazuru/issues/94) and [#36](https://github.com/avalonalex/senbazuru/issues/36), which give a written scheme its arrows and
-   captions.
+3. The written sequence, by the milestones of
+   [the design's record](../PRDs/decisions.md#8-milestones), which replaced
+   the order first written here ([#96](https://github.com/avalonalex/senbazuru/issues/96), [#97](https://github.com/avalonalex/senbazuru/issues/97), and only then [#95](https://github.com/avalonalex/senbazuru/issues/95), [#94](https://github.com/avalonalex/senbazuru/issues/94) and
+   [#36](https://github.com/avalonalex/senbazuru/issues/36)). As of 2026-12-10: M1, M2 and M4 are built, M3's step pages
+   lack only fanned layers ([#644](https://github.com/avalonalex/senbazuru/issues/644)) and its closing slices, and M5, the
+   named moves, is next.
 4. [#98](https://github.com/avalonalex/senbazuru/issues/98), a release, once the sweep says the tool survives real files.
 5. General fold-angle work, starting with [#52](https://github.com/avalonalex/senbazuru/issues/52) and [#53](https://github.com/avalonalex/senbazuru/issues/53), which
    produce the numbers [#55](https://github.com/avalonalex/senbazuru/issues/55) will be tested against.
