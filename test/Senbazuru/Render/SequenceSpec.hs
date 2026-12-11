@@ -739,7 +739,8 @@ spec = describe "a run's page" . beforeAll runs $ do
 
   -- The two pages that pin what a run's page is (S37 of #643, 09's E7, and
   -- #94's done-when): each the page run -o x.svg writes at run's defaults,
-  -- so the bytes are the CLI's, and each was written by the CLI and read
+  -- unfanned, which is the default until S40 (#644) fans a run's page and
+  -- these become the pages --no-fan writes; so the bytes are the CLI's, and each was written by the CLI and read
   -- rasterised before it was kept. Neither run has a pre-crease, a turn-over
   -- or a mark, which their own tests and diagonal-precrease-steps.svg hold.
   describe "the page a run writes, pinned (E7, #94)" $ do
@@ -767,8 +768,9 @@ spec = describe "a run's page" . beforeAll runs $ do
 
     -- What the two pages are for, said of the notes so a reader need not
     -- diff bytes: the blintz's five captions on figures 1 to 5 and none on
-    -- 6, the quarter's two and then its closing line.
-    it "puts each step's caption under the figure it starts from, and the closing under the last" $ \r -> do
+    -- 6, the quarter's two and then its closing line. Which figure a
+    -- caption belongs to, that is; where it is drawn is the goldens'.
+    it "gives each step's caption to the figure it starts from, and the closing to the last" $ \r -> do
       let captions run = map (noteCaption . snd) <$> right (stepNotes run)
       b <- captions (blintzRun r)
       map isJust b `shouldBe` [True, True, True, True, True, False]
