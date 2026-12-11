@@ -184,6 +184,7 @@ module Senbazuru.Sequence.Record
     recordSense,
     recordUnfolds,
     recordsOfOneMove,
+    recordMark,
     presentationAxis,
     recordCost,
     recordAngles,
@@ -569,6 +570,15 @@ recordSense :: MoveRecord -> Maybe Sense
 recordSense record = case originWritten (theOrigin record) of
   Fold sense _ _ _ _ -> Just sense
   FoldAndUnfold sense _ _ _ -> Just sense
+  _ -> Nothing
+
+-- | The point a @mark@'s record names: its name as written and the point of
+-- paper it pins, where that paper lay on the sheet. 'Nothing' for every
+-- other move. For a reader that labels the point, such as a run's page,
+-- which wants the two as plain values and not the language's names.
+recordMark :: MoveRecord -> Maybe (Text, V2)
+recordMark record = case theKind record of
+  Marking (Name mark) (MaterialPoint point) -> Just (mark, point)
   _ -> Nothing
 
 -- | Whether two records are of one move as written: the same place in the

@@ -141,7 +141,7 @@ import Senbazuru.Geometry.VectorSpace (dot, norm, (*^), (^+^), (^-^))
 import Senbazuru.Origami.Stacking (Budget)
 import Senbazuru.Origami.Step (Motion (..), motionsAcross)
 import Senbazuru.Render.Camera (View)
-import Senbazuru.Render.Steps (Arrows (..), FoldLines (..), PresentationChange (..), StepError (..), StepNote, noteArrows, noteCaption, noteFoldLines, noteLayers, notePresentation, silentNote, stepFigures)
+import Senbazuru.Render.Steps (Arrows (..), FoldLines (..), PresentationChange (..), StepError (..), StepNote, noteArrows, noteCaption, noteFoldLines, noteLayers, noteMarks, notePresentation, silentNote, stepFigures)
 import Senbazuru.Sequence.Error (SequenceError (..))
 import Senbazuru.Sequence.Record
   ( MoveKind (..),
@@ -161,6 +161,7 @@ import Senbazuru.Sequence.Record
     recordFoldedPose,
     recordHinge,
     recordKind,
+    recordMark,
     recordMoving,
     recordSense,
     recordStep,
@@ -271,9 +272,23 @@ notesFor run states = traverse noted (zip states (map stateStep (drop 1 states) 
               noteArrows = if null arrows then NoArrows else GivenArrows arrows,
               noteFoldLines = if null foldLines then NoFoldLines else GivenFoldLines foldLines,
               notePresentation = stepPresentation . recordsOf =<< leaving,
-              noteLayers = stepLayers . recordsOf =<< leaving
+              noteLayers = stepLayers . recordsOf =<< leaving,
+              noteMarks = maybe [] marksBy (stateStep st)
             }
         )
+    -- Every point marked by the step that ended at a state, or by a step
+    -- before it, in the order marked: a mark names a point of paper, which
+    -- stays that point of paper however it is folded afterwards, so it is
+    -- on every figure from its step's onward, and the page labels it where
+    -- its paper shows ("Senbazuru.Render.Steps", @markLabels@). The start
+    -- has none: it is the paper before any step.
+    --
+    -- By the state's step and not the step leaving it, unlike everything
+    -- else in a note: an arrow shows what is about to happen on the figure
+    -- it starts from, and a mark is a fact about the paper, true once its
+    -- step is done. A step stopped at @not modelled@ wrote no state, so its
+    -- marks are on no figure, as its arrows are not.
+    marksBy n = [marked | record <- runRecords run, recordStep record <= n, Just marked <- [recordMark record]]
     recordsOf n = [record | record <- runRecords run, recordStep record == n]
 
 -- | The paper one step's records moved, for the figure the step starts
