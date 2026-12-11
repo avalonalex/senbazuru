@@ -8,11 +8,13 @@ the stack shows its layers as a fan of edges. The move is a fixed length *on the
 page*, while the figure is drawn at whatever scale its page gives it, so some of
 fanning's faults depend on the scale: 9 page units, the largest move, is nothing
 beside a face 100 units across and can turn a face 5 units across inside out.
-Nothing draws a fanned figure yet; this note measures the rule
+This note measured the rule
 ([06 §10](../../PRDs/06-prd-step-diagrams.md#10-layers-fanned-from-their-folds)
 and its [Risks](../../PRDs/06-prd-step-diagrams.md#risks)) before
 [#639](https://github.com/avalonalex/senbazuru/issues/639) and
-[#644](https://github.com/avalonalex/senbazuru/issues/644) build it.
+[#644](https://github.com/avalonalex/senbazuru/issues/644) built it. It is
+built now: a theme asking `FannedBy` draws one, and the guard this note
+argues for is `Senbazuru.Diagram.Fan`.
 
 ## What is measured
 
@@ -192,5 +194,9 @@ Every measured number above comes from `stack run senbazuru-material-study --
 numbers are quoted from #637, and 06's from 06 Risks as it read before S9
 rewrote it; the traditional crane's refusal comes from `stack run senbazuru --
 run examples/traditional-crane.foldseq -o crane.svg`. The move's step and cap
-are a copy of 06 R-06-25 in `study/fold-material/FanFaults.hs`, which #644
-re-runs on the shipped rule.
+are a copy of 06 R-06-25 in `study/fold-material/FanFaults.hs`. The shipped
+rule, `Senbazuru.Diagram.Style.fanned`, is held to the first table's crane
+rows, from above and from below at all eight sizes, by
+`Senbazuru.Render.FannedSpec`, which counts the faults of the figure the
+library draws with `Senbazuru.Diagram.Fan.fanFaults`. The other rows and
+tables have not been re-run on it.

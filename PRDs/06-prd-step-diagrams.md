@@ -539,7 +539,7 @@ then.
   point of it near the vertex.
 - **R-06-25.** A fanned figure draws each vertex min(count, 6) × 1.5 page units
   toward the page's lower left, (−1, +1)/√2 in page axes, since page y grows
-  downwards (the cap and the step **SKETCH**). Arrows, fold-here lines, `Symbol`s,
+  downwards (the cap and the step **SKETCH**; built as `Style.fanned` by S38, [C202](decisions.md#changes-since-draft-v2)). Arrows, fold-here lines, `Symbol`s,
   `Label`s and captions are placed on true positions and are not fanned.
 - **R-06-26.** A figure is drawn unfanned, and the page is still drawn (R-06-3),
   when it is not flat, has no face orders, is seen edge-on, or when its fan counts

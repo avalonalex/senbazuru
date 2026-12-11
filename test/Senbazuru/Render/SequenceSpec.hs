@@ -17,13 +17,14 @@ import Data.Maybe (isJust)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Senbazuru.Diagram (ArrowHead (..), ArrowPath (..), Diagram (..), Glyph (..), Shape (..), Stroke (..))
+import Senbazuru.Diagram.Fan (FanFaults (..), fanFaults)
 import Senbazuru.Diagram.Layout (Grid (..), defaultGrid, gridOf)
-import Senbazuru.Diagram.Page (FittedPage (..), Height (..), Page (..), PageFitError (..), defaultPage, fitPage)
-import Senbazuru.Diagram.Style (ArrowKind (..), Theme (..), defaultTheme)
+import Senbazuru.Diagram.Page (FittedPage (..), Height (..), Page (..), PageFitError (..), defaultPage, fitPage, pageTransform)
+import Senbazuru.Diagram.Style (ArrowKind (..), Theme (..), defaultTheme, fanned)
 import Senbazuru.Fold.Load (loadFoldFile, readSequenceText)
 import Senbazuru.Fold.Query (FoldError (..), frameVertices)
 import Senbazuru.Fold.Types (FoldFile (..), Frame (..))
-import Senbazuru.Geometry (V2 (..))
+import Senbazuru.Geometry (Transform (..), V2 (..))
 import Senbazuru.Geometry.Rigid (identity)
 import Senbazuru.Geometry.V3 (V3 (..), modelSpan)
 import Senbazuru.Origami.Folding (foldFrameWith)
@@ -777,6 +778,54 @@ spec = describe "a run's page" . beforeAll runs $ do
       take 1 b `shouldBe` [Just "Fold the south-east corner behind, to the centre."]
       q <- captions (quarterRun r)
       q `shouldBe` [Just "Fold the left half behind, onto the right.", Just "Fold the top half down in front, onto the bottom.", Just "Folded into quarters."]
+
+  -- A run's page under a fanning theme. Nothing asks for one yet: run draws
+  -- with the default theme until S40 (#644) makes a fan its default. What is
+  -- held here is that runPage is ready for it.
+  describe "a run's page under a fanning theme (owner decisions 66 and 79)" $ do
+    let fanning = defaultTheme {themeLayers = fanned}
+        drawnOn fitted = diagramShapes (fittedDiagram fitted)
+        fanCount fitted = length [() | Fanned _ <- drawnOn fitted]
+        pageOf theme page run = right (runPage theme defaultBudget grid defaultView HeightToFit page run) >>= maybe (fail "no page") pure
+
+    -- The helmet's first figure is a crease pattern and is never fanned; the
+    -- folded ones are. The arrows, numbers and captions are the default
+    -- theme's, shape for shape: a fan moves paper and nothing else
+    -- (R-06-25). Red if the theme never reached the figures, or a fan moved
+    -- an arrow with the paper under it. Fold-here lines are plain lines, as
+    -- the unfanned paper's creases are, so they are not told apart here;
+    -- S40's test of the page run draws by default holds them.
+    it "fans the folded figures and leaves every mark where it was" $ \r -> do
+      fannedPage <- pageOf fanning defaultPage (helmetRun r)
+      plainPage <- pageOf defaultTheme defaultPage (helmetRun r)
+      fanCount fannedPage `shouldSatisfy` (> 0)
+      fanCount plainPage `shouldBe` 0
+      let marks fitted = [s | s <- drawnOn fitted, case s of Arrow _ -> True; Label {} -> True; Symbol {} -> True; Offset _ _ -> True; _ -> False]
+      marks fannedPage `shouldBe` marks plainPage
+      marks fannedPage `shouldSatisfy` (not . null)
+
+    -- The guard, figure by figure. A move is a length on the page, so on a
+    -- page small enough a face with corners moved by different amounts is
+    -- drawn inside out (docs/notes/fan-faults.md). The helmet's turn only
+    -- under about 4 page units for each sheet length, far below any page a
+    -- reader would ask for, so the page here is made absurdly small to get
+    -- there. At its scale some folded figures have such a face and some do
+    -- not: the page fans exactly the ones that do not, and draws the others
+    -- laid flat. Red if runPage fanned without asking the scale it had just
+    -- worked out, or gave up the whole page's fan for one figure's fault.
+    it "draws a figure laid flat where the page's scale would turn a face inside out, and only that figure" $ \r -> do
+      let tiny = defaultPage {pageWidth = 14, pageHeight = 14, pageMargin = 1}
+          bare run = run {runSteps = [outcome {outcomeCaption = Nothing} | outcome <- runSteps run], runClosing = Nothing}
+          fansIn d = length [() | Fanned _ <- diagramShapes d]
+      fannedPage <- pageOf fanning tiny (bare (helmetRun r))
+      let V2 scale _ = tScale (pageTransform (fittedPage fannedPage) (fittedDiagram fannedPage))
+      figures <- map fst <$> (right . stepFigures fanning defaultBudget defaultView =<< right (stepNotes (bare (helmetRun r))))
+      let sound = [d | d <- figures, fanFaults scale d == FanFaults 0 0]
+      (length (filter ((> 0) . fansIn) figures), length (filter ((> 0) . fansIn) sound)) `shouldSatisfy` (\(fannedFigures, kept) -> kept > 0 && kept < fannedFigures)
+      fanCount fannedPage `shouldBe` sum (map fansIn sound)
+      -- At the default size every figure is sound, and all are fanned.
+      fullPage <- pageOf fanning defaultPage (helmetRun r)
+      fanCount fullPage `shouldBe` sum (map fansIn figures)
 
   describe "fold-here lines along each hinge (owner decision 74)" $ do
     -- The done-when's lines, read off each note and not off the drawn page,

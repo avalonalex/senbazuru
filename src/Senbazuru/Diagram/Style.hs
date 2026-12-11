@@ -90,6 +90,8 @@ module Senbazuru.Diagram.Style
     buriedEdge,
     layerStep,
     towardDeeperPaper,
+    fanned,
+    fanMove,
 
     -- * Palette
     ink,
@@ -221,8 +223,7 @@ data Theme = Theme
 --
 -- One field with a constructor per picture, rather than a field per picture,
 -- because the pictures exclude one another. The offset view moves each layer
--- whole, one step further than the layer over it; a fanned figure, which
--- arrives as a third constructor with the code that draws it, moves each
+-- whole, one step further than the layer over it; a fanned figure moves each
 -- corner of the paper on its own, by how many sheets lie over that corner.
 -- Two fields would let a theme ask for both, and some function would have to
 -- pick one without saying so.
@@ -240,7 +241,41 @@ data Layering
     -- @OffsetBy 0@ draws the paper where it is, as 'LaidFlat' does, and so
     -- does any distance 'layerStep' refuses.
     OffsetBy !Double
+  | -- | A step in page units and a cap: a flat-folded figure is /fanned/
+    -- (docs\/glossary.md), each corner of the paper drawn the step toward the
+    -- page's lower left ('towardDeeperPaper') for each sheet lying over it
+    -- there, counting no more sheets than the cap. A fold's two faces share
+    -- its corners, so a fold stays one line, where the offset view draws it
+    -- twice. See 'fanMove', and 'fanned' for the step and the cap senbazuru
+    -- uses.
+    --
+    -- A cap because a count is not bounded by anything a reader can use: the
+    -- crane has corners under fifteen sheets, and a corner moved fifteen
+    -- steps is off its own figure. Past the cap the sheets are drawn where
+    -- the cap's are, which says "many".
+    FannedBy !Double !Int
   deriving stock (Eq, Show)
+
+-- | The fan senbazuru draws: 1.5 page units for each sheet, counting at most
+-- 6, so no corner moves more than 9. The one place the two numbers are
+-- written, so that a run's page and a flag asking for a fan cannot draw two
+-- different ones. Both were chosen by the decision record rather than by the
+-- owner (PRDs\/decisions.md, C121), on a prototype of the helmet and crane.
+fanned :: Layering
+fanned = FannedBy 1.5 6
+
+-- | How far, in page units and __page axes__, a fanning theme draws a corner
+-- with this many sheets over it from where it lies: the step for each sheet
+-- up to the cap, along 'towardDeeperPaper'. 'Nothing' for a theme that does
+-- not fan, and for a step that is not a length or a cap below one, each of
+-- which would fan nothing or throw the paper nowhere, for the reasons
+-- 'layerStep' refuses the like.
+fanMove :: Theme -> Maybe (Int -> V2)
+fanMove theme = case themeLayers theme of
+  FannedBy step cap
+    | isNaN step || isInfinite step || step <= 0 || cap < 1 -> Nothing
+    | otherwise -> Just (\count -> (step * fromIntegral (max 0 (min cap count))) *^ towardDeeperPaper)
+  _ -> Nothing
 
 -- | A conservative default modelled on printed instruction books.
 defaultTheme :: Theme
@@ -392,6 +427,8 @@ towardDeeperPaper = V2 (negate diagonal) diagonal
 layerStep :: Theme -> Maybe V2
 layerStep theme = case themeLayers theme of
   LaidFlat -> Nothing
+  -- A fan moves corners, not layers: it has no step between two layers.
+  FannedBy _ _ -> Nothing
   OffsetBy step
     | isNaN step || isInfinite step || step <= 0 -> Nothing
     | otherwise -> Just (step *^ away)

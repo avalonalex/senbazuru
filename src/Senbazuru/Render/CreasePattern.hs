@@ -91,9 +91,45 @@
 -- the stack alone, are the offset view's. The painting is a separate function,
 -- @paintLayers@, which is told how to move each layer and refuses nothing. A
 -- picture that paints the same stack a layer at a time but moves it some other
--- way can share the painter without inheriting the refusals. Moving whole
--- layers is all it can be told so far: a fan, which moves each point by its
--- own amount (PRDs\/06, R-06-27), needs more from it than a layer's number.
+-- way can share the painter without inheriting the refusals, and the fanned
+-- figure of the next section does.
+--
+-- == The fanned figure
+--
+-- The offset view answers "what is under here" and pays for it: every fold
+-- becomes two lines, one per layer, and the model no longer looks like
+-- itself. A step figure wants less. A theme whose @themeLayers@ is
+-- 'Senbazuru.Diagram.Style.FannedBy' draws a flat-folded model /fanned/:
+-- each corner of the paper is drawn toward the page's lower left by a step
+-- for each sheet lying over it there, its /fan count/
+-- ('Senbazuru.Origami.Visible.fanCounts'), so the edges of a stack spread
+-- like a hand of cards while paper with nothing over it stays exactly where
+-- it lies. A fold's two faces share its corners, so they move together and
+-- the fold stays one line.
+--
+-- It is painted by the offset view's painter, a layer at a time and in two
+-- weights, for the same reasons. What differs is only where a point is put:
+-- the offset view moves a whole layer by its number, and a fan moves each
+-- point by its own amount, so the painter is handed a @Placing@, the three
+-- ways a piece of a layer gets onto the page, and does not know which
+-- picture it is painting. A corner moves by its own count. A point partway
+-- along an edge, which is where a visible stretch of line can end, moves by
+-- a mix of the edge's two ends' moves, weighted by where it lies between
+-- them, so it stays on the line drawn between the moved ends.
+--
+-- Unlike the offset view, __a fan is never refused__. It is a way of
+-- drawing a figure more clearly, on pages of many figures, and one figure
+-- that cannot be fanned must not cost the page. So wherever it cannot be
+-- had the figure is drawn as it would have been with no fan: paper in the
+-- air, no layer order, seen edge on, corners whose cover cannot be counted,
+-- a twist, a concave face.
+--
+-- One fault it cannot see from here. A move is a fixed length on the page
+-- and a face is whatever size the page makes it, so a small enough face
+-- with corners moved by different amounts is drawn inside out, or crossing
+-- itself. Whether that happens depends on a scale this module never knows;
+-- "Senbazuru.Diagram.Fan" asks it of a finished drawing, once a page has
+-- one.
 --
 -- This module is deliberately short. All it does is choose between those and
 -- join pieces that are each tested on their own: "Senbazuru.Fold.Query" for
@@ -117,9 +153,9 @@ where
 import Data.IntMap.Strict qualified as IM
 import Data.List (nub, sortOn)
 import Data.Map.Strict qualified as M
-import Data.Maybe (fromMaybe, mapMaybe)
+import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Text (Text)
-import Senbazuru.Diagram (ArrowPath, Colour, Diagram (..), Shape (..), Stroke, diagramWithExtent)
+import Senbazuru.Diagram (ArrowPath, Colour, Diagram (..), Fan (..), FanPoint (..), Shape (..), Stroke, diagramWithExtent)
 import Senbazuru.Diagram.Style
   ( ArrowKind,
     Notation (..),
@@ -127,6 +163,7 @@ import Senbazuru.Diagram.Style
     Theme (..),
     arrowFor,
     buriedEdge,
+    fanMove,
     foldLineStroke,
     layerStep,
     strokeFor,
@@ -144,16 +181,16 @@ import Senbazuru.Fold.Query
     frameVertices,
     ringEdges,
   )
-import Senbazuru.Fold.Types (Assignment (..), FaceId (..), Frame (..))
+import Senbazuru.Fold.Types (Assignment (..), FaceId (..), Frame (..), VertexId (..))
 import Senbazuru.Geometry (V2 (..), boxFromPoints, boxSize, norm, (^-^))
 import Senbazuru.Geometry.V3 (V3 (..), hasRelief)
-import Senbazuru.Geometry.VectorSpace ((*^))
+import Senbazuru.Geometry.VectorSpace ((*^), (^+^))
 import Senbazuru.Origami.Flat (FlatError (..))
 import Senbazuru.Origami.Layers (layerDepths, layerOf, paintOrder, showsTopSide)
 import Senbazuru.Origami.Stacking (Budget, defaultBudget, layerOrderFor)
 import Senbazuru.Origami.Step (Motion (..))
 import Senbazuru.Origami.Surface (Surface, surfaceFrame)
-import Senbazuru.Origami.Visible (Region (..), SheetEdge (..), VisibleEdge (..), VisibleForm (..), visibleForm)
+import Senbazuru.Origami.Visible (EdgeSpan (..), Region (..), SheetEdge (..), VisibleEdge (..), VisibleForm (..), fanCounts, visibleForm)
 import Senbazuru.Render.Camera (Basis, SeenFrom (..), View (..), basisForward, isometric, project, seenFrom, topDown, turnedBy)
 import Senbazuru.Render.Projected (projectedForm)
 
@@ -248,14 +285,67 @@ picture theme budget notation basis fr = case (notation, themePaper theme) of
         -- fallback here draws the layers on top of one another, which is the
         -- one picture the reader has said is no use to them.
         Just step -> steppedApart step colours orders
-        Nothing -> case visibleForm (seenFromAbove basis) fr orders of
-          Right seen -> Right (whatIsVisible theme notation colours basis seen)
-          -- Open convex panels first try projected visibility. Other unsupported
-          -- geometry keeps the older whole-face fallback.
-          Left (PaperInTheAir _) -> spatial colours orders (backToFront colours orders)
-          Left (ConcaveFace _) -> backToFront colours orders
-          Left (FlatRefused err) -> Left err
+        -- A fan is tried next, and unlike the offset view it falls back:
+        -- it is a clearer drawing of a figure, not a different picture the
+        -- reader asked for, so a figure it cannot draw is drawn laid flat.
+        Nothing -> do
+          fan <- maybe (pure Nothing) (fannedOut colours orders) (fanMove theme)
+          maybe (laidFlat colours orders) pure fan
   where
+    laidFlat colours orders = case visibleForm (seenFromAbove basis) fr orders of
+      Right seen -> Right (whatIsVisible theme notation colours basis seen)
+      -- Open convex panels first try projected visibility. Other unsupported
+      -- geometry keeps the older whole-face fallback.
+      Left (PaperInTheAir _) -> spatial colours orders (backToFront colours orders)
+      Left (ConcaveFace _) -> backToFront colours orders
+      Left (FlatRefused err) -> Left err
+
+    -- The fanned figure, or 'Nothing' where there is none to draw and the
+    -- figure is laid flat instead. See the module header for what a fan is
+    -- and why it never refuses.
+    --
+    -- Each line is one of the cases. Seen edge on, the paper is a line and
+    -- has no side to count sheets from. 'fanCounts' declines paper that is
+    -- not flat, and corners where the sheets over them have no order or run
+    -- in a circle. 'visibleForm' declines a concave face. 'layerDepths'
+    -- declines a stack with no layer to paint each face in, though on the
+    -- twists tried 'fanCounts' has declined first. And a
+    -- stretch of the model's own line that follows no edge of the file has
+    -- no two ends to take its move from.
+    --
+    -- The move is taken by the corner's id and never by where it lies:
+    -- folding brings several corners to one point, each under a different
+    -- number of sheets, and telling those apart is the whole of the picture.
+    fannedOut colours orders moveFor
+      | seenFrom basis == EdgeOn = pure Nothing
+      | otherwise = case (fanCounts (seenFromAbove basis) fr orders, visibleForm (seenFromAbove basis) fr orders) of
+          (Right counts, Right seen)
+            | all (isJust . sheetEdgeSpan) (formSheetEdges seen) -> do
+                faces <- frameFaces fr
+                creases <- frameCreases fr
+                pure $ case layerDepths towardsViewer faces orders of
+                  Right depths -> Just (paintLayers theme notation colours towardsViewer (fannedPlacing basis (moveOfCorner counts) (layerOfEdge faces depths)) faces creases depths (Just seen))
+                  Left _ -> Nothing
+          _ -> pure Nothing
+      where
+        -- The latest layer among the faces with an edge between two
+        -- vertices, either way round; 0 for an edge of no face.
+        layerOfEdge faces depths =
+          let depthOf = layerOf depths
+              key (VertexId a) (VertexId b) = (min a b, max a b)
+              byEdge =
+                M.fromListWith
+                  max
+                  [ (key a b, depthOf (faceId f))
+                    | f <- faces,
+                      let vs = faceVertexIds f,
+                      (a, b) <- zip vs (drop 1 vs <> take 1 vs)
+                  ]
+           in \a b -> M.findWithDefault 0 (key a b) byEdge
+        moveOfCorner counts =
+          let byId = IM.fromList [(v, moveFor count) | (VertexId v, count) <- counts]
+           in \(VertexId v) -> IM.findWithDefault (V2 0 0) v byId
+
     withCreases fills = (fills <>) <$> everyCrease
 
     towardsViewer = towardsViewerOf basis
@@ -297,7 +387,7 @@ picture theme budget notation basis fr = case (notation, themePaper theme) of
       faces <- frameFaces fr
       creases <- frameCreases fr
       depths <- layerDepths towardsViewer faces orders
-      let paint = paintLayers theme notation colours basis (\d -> Offset (fromIntegral d *^ step)) faces creases depths
+      let paint = paintLayers theme notation colours towardsViewer (steppedPlacing basis step) faces creases depths
       case visibleForm (seenFromAbove basis) fr orders of
         Right seen -> Right (paint (Just seen))
         -- No visible form to be had -- paper in the air, or a face the region
@@ -319,10 +409,79 @@ creaseLine c = (creaseAssignment c, creaseStart c, creaseEnd c)
 stretchLine :: VisibleEdge -> (Assignment, V3, V3)
 stretchLine e = (visibleAssignment e, visibleFrom e, visibleTo e)
 
--- | A stack painted a layer at a time, from the bottom up, each layer moved by
--- what @move@ makes of its number. The offset view hands it
--- @'Offset' (layer × step)@. Nothing here looks at what @move@ does, so a
--- picture moving whole layers by other amounts could be painted by it too.
+-- | The three ways a piece of a layer gets onto the page, each told the
+-- layer's number: an area of paper made of some faces, a crease of the
+-- frame, and a stretch of the model's own visible line with the sheet and
+-- edge it belongs to. 'paintLayers' decides what is painted and in what
+-- order; this decides where.
+--
+-- Three functions rather than one from a finished shape, which is what the
+-- offset view alone would need, because a fan has to know /which corner/ a
+-- point is. A finished shape holds positions, and folding lays several
+-- corners on one position.
+data Placing = Placing
+  { placeFill :: Int -> Colour -> [Face] -> Shape,
+    placeCrease :: Int -> Stroke -> Crease -> Shape,
+    placeStretch :: Int -> Stroke -> SheetEdge -> Shape,
+    -- | The layer a stretch is painted with, given its own sheet's. The
+    -- offset view's is the sheet's. A fan's can be later: see
+    -- 'fannedPlacing'.
+    placeStretchLayer :: Int -> SheetEdge -> Int
+  }
+
+-- | The offset view's: everything of layer @d@ where it lies, the whole of it
+-- drawn @d@ steps across the page.
+steppedPlacing :: Basis -> V2 -> Placing
+steppedPlacing basis step =
+  Placing
+    { placeFill = \d colour group -> nudged d (fill basis colour group),
+      placeCrease = \d stroke c -> nudged d (Polyline stroke [project basis (creaseStart c), project basis (creaseEnd c)]),
+      placeStretch = \d stroke e -> nudged d (Polyline stroke [project basis (visibleFrom (sheetEdgeLine e)), project basis (visibleTo (sheetEdgeLine e))]),
+      placeStretchLayer = const
+    }
+  where
+    nudged d = Offset (fromIntegral d *^ step)
+
+-- | A fan's: each point where it lies, drawn its own move across the page,
+-- whatever its layer. A corner's move is its own; an end of a stretch takes
+-- a mix of the moves of the two ends of the edge it lies along, by how far
+-- along it is, so it stays on the line drawn between them.
+--
+-- @spanStart@ is where the stretch's first point lies along the edge, from
+-- @spanFrom@, and @spanEnd@ its second: the weights @1 - t@ and @t@ are that
+-- way round because @t@ is 0 at @spanFrom@. A stretch with no edge of its
+-- own is drawn where it lies; 'picture' draws no fan for a model that has
+-- one, so this is only what makes the function total.
+--
+-- A stretch is painted with the later of its own sheet's layer and the
+-- layers of the faces its edge bounds in the file (@edgeLayer@). A fold seen
+-- with nothing over it has a face on each side, the two do not overlap, and
+-- so neither is the nearer: the stretch is given to one of them by no rule.
+-- Where that is the lower, the other face's fill is painted afterwards along
+-- the very same line and covers half its width. The offset view steps the
+-- two faces apart and does not show it; a fan leaves both where they lie.
+fannedPlacing :: Basis -> (VertexId -> V2) -> (VertexId -> VertexId -> Int) -> Placing
+fannedPlacing basis moveOf edgeLayer =
+  Placing
+    { placeFill = \_ colour group ->
+        Fanned (FanFill colour [zipWith cornerAt (faceVertexIds f) (faceCorners f) | f <- group]),
+      placeCrease = \_ stroke c ->
+        Fanned (FanLine stroke [cornerAt (creaseFrom c) (creaseStart c), cornerAt (creaseTo c) (creaseEnd c)]),
+      placeStretch = \_ stroke e ->
+        let line = sheetEdgeLine e
+            along t = case sheetEdgeSpan e of
+              Just across -> ((1 - t across) *^ moveOf (spanFrom across)) ^+^ (t across *^ moveOf (spanTo across))
+              Nothing -> V2 0 0
+         in Fanned (FanLine stroke [FanPoint (project basis (visibleFrom line)) (along spanStart), FanPoint (project basis (visibleTo line)) (along spanEnd)]),
+      placeStretchLayer = \d e -> maybe d (\across -> max d (edgeLayer (spanFrom across) (spanTo across))) (sheetEdgeSpan e)
+    }
+  where
+    cornerAt v p = FanPoint (project basis p) (moveOf v)
+
+-- | A stack painted a layer at a time, from the bottom up, each piece put on
+-- the page by the 'Placing' it is handed. The offset view hands it one that
+-- moves a whole layer by its number, and a fanned figure one that moves each
+-- point by its own amount. Nothing here looks at where a piece is put.
 --
 -- @depths@ is each face's layer, from 'layerDepths'. With a visible form, the
 -- stack is drawn fine and the model goes over it at full weight; without one
@@ -334,14 +493,15 @@ paintLayers ::
   Theme ->
   Notation ->
   Paper ->
-  Basis ->
-  (Int -> Shape -> Shape) ->
+  -- | Which way the viewer is, for which side of the paper a face shows.
+  V3 ->
+  Placing ->
   [Face] ->
   [Crease] ->
   [(FaceId, Int)] ->
   Maybe VisibleForm ->
   [Shape]
-paintLayers theme notation colours basis move faces creases depths visible = case visible of
+paintLayers theme notation colours towardsViewer placing faces creases depths visible = case visible of
   -- What the model would look like without the offset, laid over the stack
   -- at full weight, each stretch at the offset of the sheet whose edge it
   -- is. That is the whole of the design: the reader sees the drawing they
@@ -361,7 +521,7 @@ paintLayers theme notation colours basis move faces creases depths visible = cas
   -- as the model, which is what the offset view did before it could tell.
   Nothing -> wholeStack
   where
-    towardsViewer = towardsViewerOf basis
+    topSide = showsTopSide towardsViewer
     byId = IM.fromList [(unFaceId (faceId f), f) | f <- faces]
     depthOf = layerOf depths
     deepest = maximum (0 : map snd depths)
@@ -413,7 +573,7 @@ paintLayers theme notation colours basis move faces creases depths visible = cas
     creasesByLayer =
       IM.fromListWith
         (flip (<>))
-        [ (d, [creaseLine c])
+        [ (d, [c])
           | c <- sortOn (creaseOrder . creaseAssignment) creases,
             d <- nub (layersOf c)
         ]
@@ -430,9 +590,9 @@ paintLayers theme notation colours basis move faces creases depths visible = cas
     -- different depths. That holds for a model folded flat, which is the
     -- only kind this variant is used for.
     mergedFills d =
-      [ fill basis colour group
+      [ placeFill placing d colour group
         | (colour, side) <- [(paperFront colours, True), (paperBack colours, False)],
-          let group = [f | f <- facesAt d, showsTopSide towardsViewer f == side],
+          let group = [f | f <- facesAt d, topSide f == side],
           not (null group)
       ]
 
@@ -444,7 +604,7 @@ paintLayers theme notation colours basis move faces creases depths visible = cas
     -- away the depth order 'layerDepths' put them in, and the nearer one
     -- stops covering the further one.
     separateFills d =
-      [ fill basis (if showsTopSide towardsViewer f then paperFront colours else paperBack colours) [f]
+      [ placeFill placing d (if topSide f then paperFront colours else paperBack colours) [f]
         | f <- facesAt d
       ]
 
@@ -452,8 +612,10 @@ paintLayers theme notation colours basis move faces creases depths visible = cas
     -- sheet, then whatever of the model itself belongs to it. All three
     -- move together, and a later layer's paper covers all three, which is
     -- what keeps a sheet from drawing its lines over the sheet above it.
-    layer fills ink' model d =
-      map (move d) (fills d <> mapMaybe (ink' basis) (linesAt d) <> model d)
+    layer fills strokeOf model d =
+      fills d
+        <> [placeCrease placing d stroke c | c <- linesAt d, Just stroke <- [strokeOf (creaseAssignment c)]]
+        <> [placeStretch placing d stroke e | (stroke, e) <- model d]
 
     -- Every sheet, drawn fine. What survives of a layer is the sliver the
     -- layer above does not cover, and at the model's own line weight a
@@ -461,10 +623,10 @@ paintLayers theme notation colours basis move faces creases depths visible = cas
     -- than to a stack -- so the stack is drawn as a stack is engraved,
     -- and the drawing proper goes over the top of it.
     stacked model =
-      concatMap (layer mergedFills (edgeWith (buriedEdge theme notation)) model) [0 .. deepest]
+      concatMap (layer mergedFills (buriedEdge theme notation) model) [0 .. deepest]
 
     wholeStack =
-      concatMap (layer separateFills (edgeWith (strokeFor theme notation)) (const [])) [0 .. deepest]
+      concatMap (layer separateFills (strokeFor theme notation) (const [])) [0 .. deepest]
 
     -- The stretches of the model's own drawing that belong to sheet @d@,
     -- bucketed in one pass for the reason the creases are.
@@ -476,12 +638,12 @@ paintLayers theme notation colours basis move faces creases depths visible = cas
     modelByLayer seen =
       IM.fromListWith
         (flip (<>))
-        [ (maybe 0 depthOf nearest, [shape])
-          | SheetEdge nearest e _ <- sortOn (creaseOrder . visibleAssignment . sheetEdgeLine) (formSheetEdges seen),
+        [ (placeStretchLayer placing (maybe 0 depthOf (sheetEdgeFace e)) e, [(stroke, e)])
+          | e <- sortOn (creaseOrder . visibleAssignment . sheetEdgeLine) (formSheetEdges seen),
             -- A stretch with paper on neither side belongs to no sheet --
             -- it is a crease bounding nothing -- so it is drawn where the
             -- paper is.
-            Just shape <- [edgeOf theme notation basis (stretchLine e)]
+            Just stroke <- [strokeFor theme notation (visibleAssignment (sheetEdgeLine e))]
         ]
 
 -- | Is the viewer on the @+z@ side of the model?

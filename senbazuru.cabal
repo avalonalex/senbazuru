@@ -159,6 +159,7 @@ library
   exposed-modules:
     Senbazuru.Diagram
     Senbazuru.Diagram.Layout
+    Senbazuru.Diagram.Fan
     Senbazuru.Diagram.Page
     Senbazuru.Diagram.Style
     Senbazuru.Explain
@@ -501,6 +502,7 @@ test-suite senbazuru-test
     Senbazuru.Origami.VisibleSpec
     Senbazuru.Render.CameraSpec
     Senbazuru.Render.CreasePatternSpec
+    Senbazuru.Render.FannedSpec
     Senbazuru.Render.GltfSpec
     Senbazuru.Render.ProjectedSpec
     Senbazuru.Render.SequenceSpec
