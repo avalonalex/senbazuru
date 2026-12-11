@@ -442,9 +442,8 @@ spec = describe "a run's page" . beforeAll runs $ do
     -- a ring of corners on the figure (06 §1, 'noteLayers'), for a page
     -- that will draw paper hidden under other paper (#48). Nothing draws it
     -- yet. The blintz's first step folds corner south-east to the centre,
-    -- and the paper it turns is that corner's triangle. Red if the faces
-    -- were looked up by the written state's numbers, or the paper that
-    -- stays were given.
+    -- and the paper it turns is that corner's triangle. Red if the paper
+    -- that stays were given, or the paper where the move left it.
     it "says which paper a step is about to move, as rings on its figure" $ \r -> do
       notes <- right (stepNotes (blintzRun r))
       let near (V3 x y z) (V3 x' y' z') = maximum (map abs [x - x', y - y', z - z']) <= 1e-12
@@ -457,7 +456,9 @@ spec = describe "a run's page" . beforeAll runs $ do
 
     -- A pre-crease turns paper too, there and back, and says which. Its
     -- diagonal runs from the south-west corner to the north-east, and the
-    -- paper it moves is the south-east triangle.
+    -- paper it moves is the south-east triangle. Red too if the faces were
+    -- looked up by the written state's numbers: that state is the plain
+    -- square, one face, and the record's creased paper has two.
     it "says which paper a pre-crease moves" $ \r -> do
       notes <- right (stepNotes (diagonalRun r))
       case map (noteLayers . snd) (take 1 notes) of

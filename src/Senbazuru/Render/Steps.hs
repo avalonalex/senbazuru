@@ -237,7 +237,11 @@ data StepNote = StepNote
     noteMarks :: ![(Text, V2)],
     -- | The paper the step starting from this figure is about to move, if a
     -- note knows it: each face of it as a ring of corners, in the frame's
-    -- own coordinates, where it lies on this figure.
+    -- own coordinates, where it lies on this figure. A face two moves of
+    -- the step both turn is listed once for each, so the rings are a list of
+    -- what each move turns and not a set of faces. A run's notes have one
+    -- case that is not on the figure, an unfold turning back folds that
+    -- share paper ("Senbazuru.Render.Sequence", @stepLayers@).
     --
     -- __Carried, and drawn by nothing yet.__ It is what a page needs to
     -- show paper that is about to move and is hidden under other paper,

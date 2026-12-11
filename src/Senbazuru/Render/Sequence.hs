@@ -287,14 +287,19 @@ notesFor run states = traverse noted (zip states (map stateStep (drop 1 states) 
 -- the first move of a step starts from the figure's state, and a later move
 -- is refused unless the paper it turns still lies where the figure draws it.
 -- One case is not on the figure: an @unfold@ that turns back several folds
--- leaves a record for each, and each after the first starts from paper the
--- one before has already turned. Its rings are given as its record has them,
+-- leaves a record for each, and where two of them turn the same paper, the
+-- later starts from paper the earlier has already turned. Folds turned back
+-- on paper they do not share are all on the figure. Its rings are given as
+-- its record has them,
 -- and whatever comes to draw them (#48) has that to settle, as 'stepArrows'
 -- settled it for arrows by reading an unfold's records together.
 --
 -- A face's corners are read from the record's own paper, by the numbers its
 -- faces have there: a record's faces are numbered by its own crease
 -- pattern, which is not the numbering of the state the run wrote.
+--
+-- The rings are listed move by move, so a face two moves of the step both
+-- turn appears once for each.
 stepLayers :: [MoveRecord] -> Maybe [[V3]]
 stepLayers records = case concatMap rings records of
   [] -> Nothing
