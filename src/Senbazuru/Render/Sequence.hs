@@ -9,7 +9,8 @@
 -- draws them and fits them to a page with their captions
 -- ("Senbazuru.Diagram.Page"). The first is the channel that carries what a
 -- run knows and its file does not (the arrows and fold-here lines of each
--- move, of the kind it was written as, so far; marks to come), so it is a
+-- move, of the kind it was written as, and the mark for a turn-over or a
+-- rotate, so far; mark labels to come), so it is a
 -- function of
 -- its own that a test can hold to the file a run writes; the second is the one
 -- composition that @run -o x.svg@ calls and the golden tests call
@@ -140,28 +141,31 @@ import Senbazuru.Geometry.VectorSpace (dot, norm, (*^), (^+^), (^-^))
 import Senbazuru.Origami.Stacking (Budget)
 import Senbazuru.Origami.Step (Motion (..), motionsAcross)
 import Senbazuru.Render.Camera (View)
-import Senbazuru.Render.Steps (Arrows (..), FoldLines (..), StepError (..), StepNote, noteArrows, noteCaption, noteFoldLines, silentNote, stepFigures)
+import Senbazuru.Render.Steps (Arrows (..), FoldLines (..), PresentationChange (..), StepError (..), StepNote, noteArrows, noteCaption, noteFoldLines, notePresentation, silentNote, stepFigures)
 import Senbazuru.Sequence.Error (SequenceError (..))
 import Senbazuru.Sequence.Record
   ( MoveKind (..),
     MoveRecord,
+    Presenting (..),
     Run (..),
     Sense (..),
     StepOutcome (..),
+    Turning (..),
     WrittenState (..),
     displayAfter,
     displayBefore,
     displayedFrame,
+    presentationAxis,
     recordAfter,
     recordBefore,
     recordFoldedPose,
     recordHinge,
     recordKind,
-    recordMoveIndex,
     recordSense,
     recordStep,
     recordStepName,
     recordUnfolds,
+    recordsOfOneMove,
     writtenStates,
   )
 
@@ -264,10 +268,34 @@ notesFor run states = traverse noted (zip states (map stateStep (drop 1 states) 
               -- and no lines 'NoFoldLines', so a figure with nothing to say
               -- is the one @render --steps@ draws of its state.
               noteArrows = if null arrows then NoArrows else GivenArrows arrows,
-              noteFoldLines = if null foldLines then NoFoldLines else GivenFoldLines foldLines
+              noteFoldLines = if null foldLines then NoFoldLines else GivenFoldLines foldLines,
+              notePresentation = stepPresentation . recordsOf =<< leaving
             }
         )
     recordsOf n = [record | record <- runRecords run, recordStep record == n]
+
+-- | The turn-over or rotate of one step's records, as the mark its starting
+-- figure draws for it (PRDs\/06-prd-step-diagrams.md, §2): the turn the
+-- author wrote, about the line the runner turned about
+-- ('presentationAxis').
+--
+-- A rotate counts eighths of a turn anticlockwise, so one written clockwise
+-- is negative. The sign is the author's, and not the shorter way round:
+-- @3\/8 turn clockwise@ and @5\/8 turn anticlockwise@ leave the model the
+-- same, and the page draws the one that was written.
+--
+-- A step holds one such move at most, and it is its last (owner decision
+-- 78), so the first found is the only one. Where a fold comes before it in
+-- the step, the axis runs through the middle of the model as that fold left
+-- it, which need not lie on the figure, the paper before the fold. The mark
+-- is still the right one, and the page stands a turn-over loop whose line
+-- misses the figure under the figure's middle (@turnOverMark@).
+stepPresentation :: [MoveRecord] -> Maybe PresentationChange
+stepPresentation records = case [(turn, axis) | record <- records, Presentation turn <- [recordKind record], Just axis <- [presentationAxis record]] of
+  (TurnedOver _, (point, direction)) : _ -> Just (PageTurnedOver point direction)
+  (Rotated eighths Anticlockwise, (point, _)) : _ -> Just (PageRotated eighths point)
+  (Rotated eighths Clockwise, (point, _)) : _ -> Just (PageRotated (negate eighths) point)
+  [] -> Nothing
 
 -- | The arrows of one step's records, in the order its moves were written:
 -- for each move that turned paper, an arrow for each piece of paper that
@@ -317,7 +345,15 @@ notesFor run states = traverse noted (zip states (map stateStep (drop 1 states) 
 stepArrows :: [MoveRecord] -> Either SequenceError [(ArrowKind, V3, V3)]
 stepArrows records = concat <$> traverse moveArrows moves
   where
-    moves = mapMaybe NE.nonEmpty (groupBy (\a b -> recordMoveIndex a == recordMoveIndex b) records)
+    -- Only an unfold's records are read together. A place in a step is not
+    -- enough to say two records are one move's: a @repeat@ makes every
+    -- move of the steps it copies under its own place, so a copied fold and
+    -- the copied fold after it share one, and read together they would
+    -- draw one arrow from the first's paper to where the second left it.
+    -- Each copy keeps the move it was written as, and an unfold's records
+    -- all keep the one unfold.
+    moves = mapMaybe NE.nonEmpty (groupBy oneUnfold records)
+    oneUnfold a b = recordUnfolds a && recordUnfolds b && recordsOfOneMove a b
 
     moveArrows :: NonEmpty MoveRecord -> Either SequenceError [(ArrowKind, V3, V3)]
     moveArrows move@(start :| _) = case (turnKind start, reached) of

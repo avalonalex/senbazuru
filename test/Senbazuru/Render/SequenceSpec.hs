@@ -31,7 +31,7 @@ import Senbazuru.Origami.Step (Motion (..), motionsAcross)
 import Senbazuru.Origami.Surface (surfaceFromFolded)
 import Senbazuru.Render.Camera (View (..), bottomUp, defaultView, frontOn, topDown)
 import Senbazuru.Render.Sequence
-import Senbazuru.Render.Steps (Arrows (..), FoldLines (..), StepNote, noteArrows, noteCaption, noteFoldLines, silentNote, stepFigures, stepPage)
+import Senbazuru.Render.Steps (Arrows (..), FoldLines (..), PresentationChange (..), StepNote, noteArrows, noteCaption, noteFoldLines, notePresentation, silentNote, stepFigures, stepPage)
 import Senbazuru.Render.Svg (renderSvg)
 import Senbazuru.Sequence.Build
 import Senbazuru.Sequence.Check (checkSequence)
@@ -40,7 +40,7 @@ import Senbazuru.Sequence.Error (SequenceError (..))
 import Senbazuru.Sequence.Parse (parseSequence)
 import Senbazuru.Sequence.Record (MoveKind (..), Run (..), StepOutcome (..), WrittenState (..), displayAfter, displayBefore, recordKind, recordMoveIndex, recordStep, writtenStates)
 import Senbazuru.Sequence.Run (defaultRunSettings, runSequence, sheetState, workingPattern)
-import Senbazuru.Sequence.Syntax (Amount (..), Compass (..), Corner (..), Layers (..), Line (..), Move (..), Name (..), PageAxis (..), Point (..), RefusalKind (..), Sense (..), Sequence (..), Turning (..))
+import Senbazuru.Sequence.Syntax (Amount (..), Compass (..), Corner (..), Isometry (..), Layers (..), Line (..), Move (..), Name (..), PageAxis (..), Point (..), RefusalKind (..), Sense (..), Sequence (..), Turning (..))
 import Senbazuru.Sequence.Write (noFileHeader, writeSequence)
 import Test.Golden (goldenText)
 import Test.Hspec
@@ -114,6 +114,17 @@ data Runs = Runs
     -- both diagonals pre-creased in one step, the paper turned over left to
     -- right, and both midlines pre-creased in one step.
     diagonalsRun :: Run,
+    -- | The quarter fold after a step that turns the sheet three eighths of
+    -- a turn, written clockwise and written anticlockwise.
+    threeClockwiseRun :: Run,
+    threeAnticlockwiseRun :: Run,
+    -- | The quarter fold's first fold and a turn-over, left to right, in
+    -- one step, then its second fold.
+    foldThenTurnRun :: Run,
+    -- | A plain square: a corner folded behind to the centre and the sheet
+    -- turned a quarter turn, in one step, then that step repeated, turned a
+    -- quarter turn about the centre.
+    repeatedTurnRun :: Run,
     -- | Built by hand: the blintz's sheet laid flat, as a run starts it, as
     -- state 0, a step that writes it again, two steps that write no state,
     -- and a step that writes the crane folded, with no layer order, so
@@ -160,6 +171,10 @@ runs = do
     <*> ran diagonalSource
     <*> ran behindDiagonal
     <*> ran diagonals
+    <*> ran (eighths 3 Clockwise)
+    <*> ran (eighths 3 Anticlockwise)
+    <*> ran foldThenTurn
+    <*> ran repeatedTurn
     <*> pure (Run Nothing laid identity craneSteps [] [] Nothing Nothing)
   where
     quarterWith second = sequenceOf (seqHeader quarterFold) $ do
@@ -187,6 +202,15 @@ runs = do
       step_ "Turn the sheet a quarter turn." (rotate 2 Clockwise)
       step_ "Fold the left half behind, onto the right." west
       step_ "Fold the top half down in front, onto the bottom." north
+    eighths k turning = sequenceOf (seqHeader quarterFold) $ do
+      step_ "Turn the sheet." (rotate k turning)
+      step_ "Fold the left half behind, onto the right." west
+    foldThenTurn = sequenceOf (seqHeader quarterFold) $ do
+      step_ "Fold the left half behind, onto the right, and turn the model over." (west >> turnOver LeftRight)
+      step_ "Fold the top half down in front, onto the bottom." north
+    repeatedTurn = sequenceOf square $ do
+      flap <- step "c1" "Fold a corner behind, and turn the sheet." (fold behind (cornerOf SouthEast `onto` centre) >> rotate 2 Anticlockwise)
+      step_ "And the next corner." (repeatSteps flap Nothing (Just (TurnedQuarters 1 Centre)))
     turned = sequenceOf (seqHeader quarterFold) $ do
       step_ "Fold the left half behind, onto the right." west
       step_ "Turn the model over." (turnOver TopBottom)
@@ -335,6 +359,84 @@ spec = describe "a run's page" . beforeAll runs $ do
     it "holds runs whose records are shown turned, so the displays are tested" $ \r -> do
       let shownTurned run = [() | record <- runRecords run, recordKind record == Turn, displayBefore record /= identity || displayAfter record /= identity]
       map (null . shownTurned) [blintzRun r, quarterRun r, anchoredRun r, rotatedRun r, turnedRun r] `shouldBe` [True, True, False, False, False]
+
+    -- A turn-over or a rotate moves no paper, so its two states draw alike
+    -- and nothing but the run's record says the reader turned the model.
+    -- The figure its step starts from carries the mark (06 §2; #36's first
+    -- done-when, from a run's records).
+    --
+    -- The turn-over is top to bottom, so about the line across the page
+    -- through the middle of the model as the figure shows it: the half
+    -- sheet, whose middle is (3/4, 1/2). Red if no mark were given, if it
+    -- went on the figure after the turn, if the axis were the left-right
+    -- one, or if the point were the middle of the whole sheet.
+    it "puts a turn-over's loop on the figure its step starts from, about the runner's axis" $ \r -> do
+      notes <- right (stepNotes (turnedRun r))
+      map (notePresentation . snd) notes `shouldBe` [Nothing, Just (PageTurnedOver (V3 0.75 0.5 0) (V3 1 0 0)), Nothing, Nothing]
+      -- The same line the runner turned about: turning the figure's state
+      -- a half turn about it gives the next state, vertex for vertex.
+      case notes of
+        [_, (shown, _), (turnedOver, _), _] -> do
+          from <- right (frameVertices shown)
+          to <- right (frameVertices turnedOver)
+          maximum (zipWith (\(V3 x y z) (V3 x' y' z') -> maximum (map abs [x - x', (1 - y) - y', z + z'])) from to) `shouldSatisfy` (<= 1e-12)
+        other -> expectationFailure ("expected four figures, got " <> show (length other))
+
+    -- A rotate counts eighths anticlockwise, and the mark is the turn as
+    -- written: 3/8 clockwise is -3 and not the +5 that leaves the model the
+    -- same. Red if the sign were dropped, swapped, or taken the shorter way
+    -- round.
+    it "gives a rotate its eighths as written, clockwise negative" $ \r -> do
+      let marks run = map (notePresentation . snd) <$> stepNotes run
+          middle = V3 0.5 0.5 0
+      marks (threeClockwiseRun r) `shouldBe` Right [Just (PageRotated (-3) middle), Nothing, Nothing]
+      marks (threeAnticlockwiseRun r) `shouldBe` Right [Just (PageRotated 3 middle), Nothing, Nothing]
+      marks (rotatedRun r) `shouldBe` Right [Just (PageRotated (-2) middle), Nothing, Nothing, Nothing]
+
+    -- A step may fold and then turn the model over (owner decision 78: the
+    -- turn ends the step). Its starting figure carries both, the fold's
+    -- arrow and the loop. The loop's line runs through the middle of the
+    -- folded half, x = 3/4, as the fold left it, which is on the figure,
+    -- the whole sheet, though not through its middle. Red if a step's turn
+    -- were read only from a step of one move, or the fold's arrow were
+    -- dropped where the step also turns.
+    it "carries both the fold's arrow and the loop on a step that folds and then turns" $ \r -> do
+      notes <- right (stepNotes (foldThenTurnRun r))
+      map (notePresentation . snd) notes `shouldBe` [Just (PageTurnedOver (V3 0.75 0.5 0) (V3 0 1 0)), Nothing, Nothing]
+      map (map (\(kind, _, _) -> kind) . givenArrows . snd) notes `shouldBe` [[MountainArrow], [ValleyArrow], []]
+
+    -- A repeat makes every move of the step it copies under its own place
+    -- in its step, so the copied fold and the copied rotate after it share
+    -- one. Each still draws as its own move: the copy's figure has the
+    -- rotate's mark and one arrow, as long as the original's, the same fold
+    -- a quarter turn round. Red if records sharing a place were read as one
+    -- move, as they were (the review of #745): the arrow then ran from the
+    -- fold's paper to where the rotate left it, a stub in the middle of the
+    -- sheet.
+    it "draws a repeated step's fold and its turn each as its own move" $ \r -> do
+      notes <- right (stepNotes (repeatedTurnRun r))
+      map (notePresentation . snd) notes `shouldBe` [Just (PageRotated 2 (V3 0.5 0.5 0)), Just (PageRotated 2 (V3 0.5 0.5 0)), Nothing]
+      case map (map (\(_, a, b) -> modelSpan [a, b]) . givenArrows . snd) notes of
+        [[original], [copy], []] -> do
+          original `shouldSatisfy` (> 0.1)
+          abs (copy - original) `shouldSatisfy` (<= 1e-9)
+        other -> expectationFailure ("expected one arrow on each of the first two figures, got " <> show other)
+
+    -- What the page draws of them: a loop on the turn-over's figure and no
+    -- mark elsewhere, a rotate mark on the rotate's. Red if the note's mark
+    -- never reached the page, or a rotate drew a loop.
+    it "draws the loop and the rotate mark on a run's page" $ \r -> do
+      let glyphsOf run = do
+            notes <- right (stepNotes run)
+            figures <- either (fail . show) pure (stepFigures defaultTheme defaultBudget defaultView notes)
+            pure [[drawn | Offset _ (Symbol _ _ _ glyph) <- diagramShapes fig, Just drawn <- [markOf glyph]] | (fig, _) <- figures]
+          markOf = \case
+            TurnOverLoop {} -> Just ("loop" :: String)
+            RotateMark eighths -> Just ("rotate " <> show eighths)
+            _ -> Nothing
+      glyphsOf (turnedRun r) `shouldReturn` [[], ["loop"], [], []]
+      glyphsOf (foldThenTurnRun r) `shouldReturn` [["loop"], [], []]
+      glyphsOf (threeClockwiseRun r) `shouldReturn` [["rotate -3"], [], []]
 
     -- The kind is the move's as written: the blintz's corners are folded
     -- behind, mountains, and its last step unfolds; the quarter fold is one

@@ -1970,11 +1970,11 @@ stack run -- run blintz.foldseq > blintz.fold
   `step 2 (quarter): the page cannot draw the state it ends at: …`.
 
   The page draws the paper, the figure numbers, the captions, the fold
-  arrows and the fold-here lines, and nothing else yet. Not drawn so far:
-  - the loop and the mark a book draws for
-    turning the model over or round, a change of
-    [presentation](glossary.md#fold-sequences); and the labels of points a
-    source names with `mark` (#643);
+  arrows, the fold-here lines, and the loop or the mark for turning the model
+  over or round, a change of
+  [presentation](glossary.md#fold-sequences), and nothing else yet. Not drawn
+  so far:
+  - the labels of points a source names with `mark` (#643);
   - layers fanned apart, so that sheets stacked by a fold show side by side
     (#644);
   - the mark for a `repeat` of earlier steps, on a run's page (#643): the
@@ -2171,7 +2171,12 @@ diagonal fold and then its first corner, written as one step, are refused, and
 its two steps run. And a step may end with one `turn over` or `rotate`, and any
 move after one in the same step is refused as `MoveAfterPresentation`. Either
 way the message ends "start a new step for this move". A fold then a turn-over
-is one step; a turn-over then a fold is two.
+is one step; a turn-over then a fold is two. The page draws the turn on
+the figure its step starts from: for a `turn over`, the
+[turn-over loop](glossary.md#origami) beside the figure, and for a `rotate`
+the rotate mark above it, a ring holding the fraction as written, its arrow
+head pointing the way the model turns. A step that folds and then turns over
+has both its fold's arrow and the loop.
 
 `repeat NAME` does a named step again, and `repeat A..B` the steps from A to
 B, the unnamed ones between them too. A book writes "repeat steps 3 and 4 on
