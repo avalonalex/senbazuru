@@ -131,7 +131,7 @@ import Data.List (groupBy)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NE
 import Data.Maybe (mapMaybe)
-import Senbazuru.Diagram.Fan (isFanned, withoutFaultyFans)
+import Senbazuru.Diagram.Fan (FanFaults (..), fanFaults, withoutFaultyFans)
 import Senbazuru.Diagram.Layout (Grid)
 import Senbazuru.Diagram.Page (FittedPage (..), Height, Page, PageFitError, fitPage, pageTransform)
 import Senbazuru.Diagram.Style (ArrowKind (..), Layering (..), Theme (..))
@@ -229,12 +229,14 @@ runPage theme budget grid view height page run = do
     -- ("Senbazuru.Diagram.Fan"; owner decision 79). A figure and its
     -- unfanned twin take the same room, so the second fitting lays the
     -- page out as the first did and the scale asked about is the scale
-    -- drawn at.
+    -- drawn at. A page with no fault is the first fitting, and its
+    -- figures are not drawn a second time.
     Just page'
-      | any (isFanned . fst) figures -> do
+      | let V2 scale _ = tScale (pageTransform (fittedPage page') (fittedDiagram page')),
+        any (\(d, _) -> fanFaults (abs scale) d /= FanFaults 0 0) figures -> do
           plain <- first (RunRefused . refused states) (stepFigures theme {themeLayers = LaidFlat} budget view notes)
-          let V2 scale _ = tScale (pageTransform (fittedPage page') (fittedDiagram page'))
-          first PageDoesNotFit (fitPage theme grid height page (withoutFaultyFans (abs scale) figures plain))
+          let V2 scale' _ = tScale (pageTransform (fittedPage page') (fittedDiagram page'))
+          first PageDoesNotFit (fitPage theme grid height page (withoutFaultyFans (abs scale') figures plain))
     _ -> pure fitted
   where
     -- The page counts places in the list it was given, which are the states'

@@ -98,8 +98,8 @@ withoutRepeats tolerance = closeUp . go
       | norm (b ^-^ a) <= tolerance = go (a : rest)
       | otherwise = a : go (b : rest)
     go rest = rest
-    closeUp ps = case ps of
-      a : _ : _ | norm (last ps ^-^ a) <= tolerance -> init ps
+    closeUp ps = case (ps, reverse ps) of
+      (a : _ : _, z : others) | norm (z ^-^ a) <= tolerance -> reverse others
       _ -> ps
 
 -- | Two sides of a ring cross, or lie along one line over more than the

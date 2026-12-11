@@ -230,7 +230,6 @@
     <path d="M 100 41.205 L 37.077 104.128" stroke="#1a1a1a" stroke-width="0.35"/>
     <path d="M 75.549 32.577 L 28.449 103.067" stroke="#1a1a1a" stroke-width="0.35"/>
     <path d="M 37.077 104.128 L 28.449 103.067" stroke="#1a1a1a" stroke-width="0.35"/>
-    <path d="M 125.317 41.205 L 100 51.691" stroke="#1a1a1a" stroke-width="1"/>
     <path d="M 123.39 31.516 L 125.317 41.205" stroke="#1a1a1a" stroke-width="1"/>
     <path d="M 129.346 64.58 L 134.208 85.899" stroke="#1a1a1a" stroke-width="1"/>
     <path d="M 100 51.691 L 134.208 85.899" stroke="#1a1a1a" stroke-width="1"/>
@@ -252,6 +251,7 @@
     <path d="M 76.61 31.516 L 29.51 102.007" stroke="#1a1a1a" stroke-width="0.35"/>
     <path d="M 39.198 102.007 L 29.51 102.007" stroke="#1a1a1a" stroke-width="0.35"/>
     <path d="M 100 51.691 L 129.864 64.062" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 125.317 41.205 L 100 51.691" stroke="#1a1a1a" stroke-width="1"/>
     <path d="M 125.317 41.205 L 129.864 64.062" stroke="#1a1a1a" stroke-width="1"/>
     <path d="M 39.198 102.007 L 29.51 102.007" stroke="#1a1a1a" stroke-width="1"/>
     <path d="M 76.61 31.516 L 29.51 102.007" stroke="#1a1a1a" stroke-width="1"/>

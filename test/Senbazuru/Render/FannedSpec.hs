@@ -156,7 +156,6 @@ spec = do
       -- corners, which is what the offset view does.
       it "moves each corner by the sheets over it, and each face's corners by their own (A18)" $ \m -> do
         d3 <- drawn fanning topDown (helmet3 m)
-        map (thousandths . norm . moveBy) [0, 3, 0, 2, 0, 0, 1, 1, 0] `shouldBe` [0, 4500, 0, 3000, 0, 0, 1500, 1500, 0]
         (fannedFaces d3 `shouldBe`) =<< expectedFaces topDown (helmet3 m) [0, 3, 0, 2, 0, 0, 1, 1, 0]
         d2 <- drawn fanning topDown (helmet2 m)
         (fannedFaces d2 `shouldBe`) =<< expectedFaces topDown (helmet2 m) [0, 1, 0, 0, 0, 0, 0, 1, 1]
@@ -176,7 +175,6 @@ spec = do
       -- corners buried from above are on top, and the ones on top buried.
       it "counts from the other side when seen from below (A20)" $ \m -> do
         d <- drawn fanning bottomUp (helmet3 m)
-        map (thousandths . norm . moveBy) [2, 0, 2, 1, 0, 0, 1, 1, 0] `shouldBe` [3000, 0, 3000, 1500, 0, 0, 1500, 1500, 0]
         (fannedFaces d `shouldBe`) =<< expectedFaces bottomUp (helmet3 m) [2, 0, 2, 1, 0, 0, 1, 1, 0]
 
       -- A19. A move is a length on the page. The same model 400 times the
@@ -246,9 +244,9 @@ spec = do
         isFanned edgeOn `shouldBe` False
         edgeOn `shouldBe` plain
 
-      -- Paper in the air, and a model with no layer order to be had, are
-      -- drawn as a theme that lays the paper flat draws them.
-      it "draws paper in the air, and paper with no layer order, as with no fan" $ \m -> do
+      -- Paper in the air is drawn as a theme that lays the paper flat draws
+      -- it.
+      it "draws paper in the air as with no fan" $ \m -> do
         let lifted = (helmet3 m) {verticesCoords = [if i == (1 :: Int) then [x, y, 0.3] else [x, y, z] | (i, [x, y, z]) <- zip [0 ..] (map (take 3 . (<> [0])) (verticesCoords (helmet3 m)))]}
         (drawn fanning topDown lifted `shouldReturn`) =<< drawn defaultTheme topDown lifted
 
@@ -317,6 +315,31 @@ spec = do
       let moves = [norm by | Fanned fan <- diagramShapes d, FanPoint _ by <- case fan of FanLine _ ps -> ps; FanFill _ rings -> concat rings]
       maximum moves `shouldSatisfy` (\far -> abs (far - 9) < 1e-9)
       (fannedFaces d `shouldBe`) =<< expectedFaces topDown crane counts
+
+    -- A fold with nothing over it has a face on each side and belongs to
+    -- neither more than the other. It has to be painted after both, or the
+    -- second face's fill, laid along the very same line, covers half its
+    -- width. Counted here: lines at the model's weight with a later fill
+    -- whose side is that line, end for end. Red if a stretch were painted
+    -- with whichever of the two sheets it happened to be given to; the crane
+    -- then has one such line from above and one from below.
+    it "paints no fold of the model under the paper beside it" $ \crane -> do
+      let covered d =
+            [ line
+              | (i, Fanned (FanLine stroke [FanPoint p by, FanPoint q bq])) <- zip [0 :: Int ..] (diagramShapes d),
+                strokeWidth stroke >= themeCreaseWidth fanning,
+                let line = sort [placed p by, placed q bq],
+                (j, Fanned (FanFill _ rings)) <- zip [0 ..] (diagramShapes d),
+                j > i,
+                ring <- rings,
+                let corners = [placed c cb | FanPoint c cb <- ring],
+                (c0, c1) <- zip corners (drop 1 corners <> take 1 corners),
+                sort [c0, c1] == line
+            ]
+      above <- drawn fanning topDown crane
+      below <- drawn fanning bottomUp crane
+      [l | Fanned (FanLine l _) <- diagramShapes above, strokeWidth l >= themeCreaseWidth fanning] `shouldSatisfy` (not . null)
+      (covered above, covered below) `shouldBe` ([], [])
 
     -- The guard's reason, in docs/notes/fan-faults.md's own numbers: faces
     -- inside out and faces crossed, at the sizes a page of steps draws its

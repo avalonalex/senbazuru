@@ -308,7 +308,8 @@ picture theme budget notation basis fr = case (notation, themePaper theme) of
     -- has no side to count sheets from. 'fanCounts' declines paper that is
     -- not flat, and corners where the sheets over them have no order or run
     -- in a circle. 'visibleForm' declines a concave face. 'layerDepths'
-    -- declines a twist, whose flaps have no layer to be painted in. And a
+    -- declines a stack with no layer to paint each face in, though on the
+    -- twists tried 'fanCounts' has declined first. And a
     -- stretch of the model's own line that follows no edge of the file has
     -- no two ends to take its move from.
     --
@@ -323,10 +324,24 @@ picture theme budget notation basis fr = case (notation, themePaper theme) of
                 faces <- frameFaces fr
                 creases <- frameCreases fr
                 pure $ case layerDepths towardsViewer faces orders of
-                  Right depths -> Just (paintLayers theme notation colours towardsViewer (fannedPlacing basis (moveOfCorner counts)) faces creases depths (Just seen))
+                  Right depths -> Just (paintLayers theme notation colours towardsViewer (fannedPlacing basis (moveOfCorner counts) (layerOfEdge faces depths)) faces creases depths (Just seen))
                   Left _ -> Nothing
           _ -> pure Nothing
       where
+        -- The latest layer among the faces with an edge between two
+        -- vertices, either way round; 0 for an edge of no face.
+        layerOfEdge faces depths =
+          let depthOf = layerOf depths
+              key (VertexId a) (VertexId b) = (min a b, max a b)
+              byEdge =
+                M.fromListWith
+                  max
+                  [ (key a b, depthOf (faceId f))
+                    | f <- faces,
+                      let vs = faceVertexIds f,
+                      (a, b) <- zip vs (drop 1 vs <> take 1 vs)
+                  ]
+           in \a b -> M.findWithDefault 0 (key a b) byEdge
         moveOfCorner counts =
           let byId = IM.fromList [(v, moveFor count) | (VertexId v, count) <- counts]
            in \(VertexId v) -> IM.findWithDefault (V2 0 0) v byId
@@ -407,7 +422,11 @@ stretchLine e = (visibleAssignment e, visibleFrom e, visibleTo e)
 data Placing = Placing
   { placeFill :: Int -> Colour -> [Face] -> Shape,
     placeCrease :: Int -> Stroke -> Crease -> Shape,
-    placeStretch :: Int -> Stroke -> SheetEdge -> Shape
+    placeStretch :: Int -> Stroke -> SheetEdge -> Shape,
+    -- | The layer a stretch is painted with, given its own sheet's. The
+    -- offset view's is the sheet's. A fan's can be later: see
+    -- 'fannedPlacing'.
+    placeStretchLayer :: Int -> SheetEdge -> Int
   }
 
 -- | The offset view's: everything of layer @d@ where it lies, the whole of it
@@ -417,7 +436,8 @@ steppedPlacing basis step =
   Placing
     { placeFill = \d colour group -> nudged d (fill basis colour group),
       placeCrease = \d stroke c -> nudged d (Polyline stroke [project basis (creaseStart c), project basis (creaseEnd c)]),
-      placeStretch = \d stroke e -> nudged d (Polyline stroke [project basis (visibleFrom (sheetEdgeLine e)), project basis (visibleTo (sheetEdgeLine e))])
+      placeStretch = \d stroke e -> nudged d (Polyline stroke [project basis (visibleFrom (sheetEdgeLine e)), project basis (visibleTo (sheetEdgeLine e))]),
+      placeStretchLayer = const
     }
   where
     nudged d = Offset (fromIntegral d *^ step)
@@ -432,8 +452,16 @@ steppedPlacing basis step =
 -- way round because @t@ is 0 at @spanFrom@. A stretch with no edge of its
 -- own is drawn where it lies; 'picture' draws no fan for a model that has
 -- one, so this is only what makes the function total.
-fannedPlacing :: Basis -> (VertexId -> V2) -> Placing
-fannedPlacing basis moveOf =
+--
+-- A stretch is painted with the later of its own sheet's layer and the
+-- layers of the faces its edge bounds in the file (@edgeLayer@). A fold seen
+-- with nothing over it has a face on each side, the two do not overlap, and
+-- so neither is the nearer: the stretch is given to one of them by no rule.
+-- Where that is the lower, the other face's fill is painted afterwards along
+-- the very same line and covers half its width. The offset view steps the
+-- two faces apart and does not show it; a fan leaves both where they lie.
+fannedPlacing :: Basis -> (VertexId -> V2) -> (VertexId -> VertexId -> Int) -> Placing
+fannedPlacing basis moveOf edgeLayer =
   Placing
     { placeFill = \_ colour group ->
         Fanned (FanFill colour [zipWith cornerAt (faceVertexIds f) (faceCorners f) | f <- group]),
@@ -444,7 +472,8 @@ fannedPlacing basis moveOf =
             along t = case sheetEdgeSpan e of
               Just across -> ((1 - t across) *^ moveOf (spanFrom across)) ^+^ (t across *^ moveOf (spanTo across))
               Nothing -> V2 0 0
-         in Fanned (FanLine stroke [FanPoint (project basis (visibleFrom line)) (along spanStart), FanPoint (project basis (visibleTo line)) (along spanEnd)])
+         in Fanned (FanLine stroke [FanPoint (project basis (visibleFrom line)) (along spanStart), FanPoint (project basis (visibleTo line)) (along spanEnd)]),
+      placeStretchLayer = \d e -> maybe d (\across -> max d (edgeLayer (spanFrom across) (spanTo across))) (sheetEdgeSpan e)
     }
   where
     cornerAt v p = FanPoint (project basis p) (moveOf v)
@@ -609,7 +638,7 @@ paintLayers theme notation colours towardsViewer placing faces creases depths vi
     modelByLayer seen =
       IM.fromListWith
         (flip (<>))
-        [ (maybe 0 depthOf (sheetEdgeFace e), [(stroke, e)])
+        [ (placeStretchLayer placing (maybe 0 depthOf (sheetEdgeFace e)) e, [(stroke, e)])
           | e <- sortOn (creaseOrder . visibleAssignment . sheetEdgeLine) (formSheetEdges seen),
             -- A stretch with paper on neither side belongs to no sheet --
             -- it is a crease bounding nothing -- so it is drawn where the
