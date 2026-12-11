@@ -126,6 +126,7 @@
 module Senbazuru.Render.Steps
   ( -- * A page of steps
     stepPage,
+    stepPageOn,
     stepFigures,
     StepError (..),
 
@@ -156,14 +157,16 @@ import Data.Maybe (isNothing)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Senbazuru.Diagram (Diagram (..), Glyph (..), Shape (..), glyphReach, solid)
+import Senbazuru.Diagram.Fan (FanFaults (..), fanFaultsOn, withoutFaultyFans)
 import Senbazuru.Diagram.Layout (Grid, gridOf)
-import Senbazuru.Diagram.Style (ArrowKind (..), Theme (..))
+import Senbazuru.Diagram.Page (Page, pageTransform)
+import Senbazuru.Diagram.Style (ArrowKind (..), Layering (..), Theme (..))
 import Senbazuru.Explain (Explain (..), tshow)
 import Senbazuru.Fold.Crossings (withPlanarFaces)
 import Senbazuru.Fold.Faces (toleranceOf)
 import Senbazuru.Fold.Query (FoldError, frameVertices)
 import Senbazuru.Fold.Types (Frame (..))
-import Senbazuru.Geometry (Box (..), V2 (..))
+import Senbazuru.Geometry (Box (..), Transform (..), V2 (..))
 import Senbazuru.Geometry.Polygon (distanceOutside, distanceToSegment, edges, insideRing)
 import Senbazuru.Geometry.V3 (V3 (..))
 import Senbazuru.Geometry.VectorSpace (VectorSpace (..))
@@ -802,6 +805,39 @@ stepPage ::
   Either StepError (Maybe Diagram)
 stepPage theme budget grid view arrows frames =
   gridOf grid . map fst <$> stepFigures theme budget view [(fr, noteFor arrows) | fr <- frames]
+
+-- | 'stepPage' for a page that is known, which a fanning theme needs.
+--
+-- A fanned figure is fit to draw or not by the size its page draws it at
+-- ("Senbazuru.Diagram.Fan"), and 'stepPage' is not told the page. This is,
+-- and asks: the grid is laid out, the page's scale read from it, and each
+-- figure with a face fanned inside out or across itself at that scale is
+-- drawn laid flat instead, a whole figure at a time (owner decision 79). A
+-- figure and its unfanned twin take the same room, so the grid laid out
+-- again is the same grid and the scale asked about is the scale drawn at.
+--
+-- Under a theme that does not fan, and on a page where every fan is sound,
+-- this is 'stepPage' exactly, and nothing is drawn twice.
+stepPageOn ::
+  Page ->
+  Theme ->
+  Budget ->
+  Grid ->
+  View ->
+  Bool ->
+  [Frame] ->
+  Either StepError (Maybe Diagram)
+stepPageOn page theme budget grid view arrows frames = do
+  figures <- draw theme
+  case gridOf grid (map fst figures) of
+    Just laid
+      | fanFaultsOn page laid /= FanFaults 0 0 -> do
+          plain <- draw theme {themeLayers = LaidFlat}
+          let V2 scale _ = tScale (pageTransform page laid)
+          pure (gridOf grid (map fst (withoutFaultyFans (abs scale) figures plain)))
+    laid -> pure laid
+  where
+    draw t = stepFigures t budget view [(fr, noteFor arrows) | fr <- frames]
 
 -- | Which side of the paper a page of these frames shows: the side its one
 -- camera sees, so under @--view bottom@ a page is seen from the opposite side

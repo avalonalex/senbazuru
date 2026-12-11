@@ -148,12 +148,26 @@ format cannot say.
 | `--stacking N[,N...]` | Which layer order to draw, when a model has several: one index per component that has a choice, in the order `info --fold` lists them (default: the first of each) |
 | `--layer-budget N` | How many guesses the layer solver may make in one component before giving up (default `1000`) |
 | `--offset PT` | Draw a folded model's layers this far apart on the page, so a stack that lands on one spot reads as a stack (default `0`, off). Buried sheets are drawn finer than the model, so a small step still reads |
+| `--fan` | Draw a flat folded model *fanned* ([glossary](glossary.md#this-project)): each corner of its paper moved toward the page's lower left, 1.5 page units for each sheet lying over it and at most 6 sheets, so the layers under the top one show while every fold stays one line. Goes with `--fold`, a folded `--frame`, and `--steps` |
 
 Some combinations are refused rather than quietly resolved, because they
 describe different pictures: `--steps` with `--frame`, with `--fold`, or with
-`--stacking`; `--fold` with `--arrows`; and `--arrows` with `--offset`, since an
+`--stacking`; `--fold` with `--arrows`; `--arrows` with `--offset`, since an
 arrow is drawn at the coordinates the paper actually has and `--offset` draws
-every sheet a step away from those.
+every sheet a step away from those; and `--fan` with a nonzero `--offset`, since
+they are two ways of showing the layers and one drawing cannot be both.
+
+`--fan` never refuses a figure. One it cannot fan is drawn as it is without the
+flag: a crease pattern, paper that is not flat, a model seen edge on, one with
+no layer order, and a twist, whose flaps lie in a circle with no bottom one.
+So is a figure the page would draw too small. A corner's move is a length on
+the page whatever the figure's size, so on a small enough figure it carries a
+corner past the others and the face comes out inside out; such a figure is
+drawn unfanned, whole, and on a page of `--steps` the others still fan. A
+larger `--width` and `--height` bring the fan back. Under `--no-fill` the flag
+does nothing, since a wireframe asks for no layer order and a fan is the layer
+order drawn. The reasoning and the measurements are in
+[notes/fan-faults.md](notes/fan-faults.md).
 
 `--steps` with `--view front` or `--view side` draws flat paper edge on, each
 figure a line with no height, and on a page of more than one row the rows

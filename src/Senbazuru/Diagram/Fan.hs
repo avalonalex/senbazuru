@@ -31,6 +31,7 @@
 module Senbazuru.Diagram.Fan
   ( FanFaults (..),
     fanFaults,
+    fanFaultsOn,
     isFanned,
     withoutFaultyFans,
   )
@@ -38,7 +39,8 @@ where
 
 import Data.Maybe (isJust)
 import Senbazuru.Diagram (Diagram (..), Fan (..), FanPoint (..), Shape (..))
-import Senbazuru.Geometry (V2 (..), norm, (^-^))
+import Senbazuru.Diagram.Page (Page, pageTransform)
+import Senbazuru.Geometry (Transform (..), V2 (..), norm, (^-^))
 import Senbazuru.Geometry.Polygon (collinearOverlap, segmentsCross, signedArea)
 import Senbazuru.Geometry.VectorSpace ((^+^))
 
@@ -119,6 +121,15 @@ crosses tolerance ring =
   where
     sides = zip [0 :: Int ..] (zip ring (drop 1 ring <> take 1 ring))
     n = length sides
+
+-- | 'fanFaults' at the scale a page draws the diagram at: the question for
+-- whoever holds a finished page, a single figure or a grid of them. The
+-- scale is the renderer's own ('pageTransform'), so the answer is about the
+-- picture that will be written.
+fanFaultsOn :: Page -> Diagram -> FanFaults
+fanFaultsOn page d = fanFaults (abs scale) d
+  where
+    V2 scale _ = tScale (pageTransform page d)
 
 -- | Whether a drawing has any fanned paper in it.
 isFanned :: Diagram -> Bool
