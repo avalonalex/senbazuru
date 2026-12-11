@@ -31,7 +31,7 @@ import Senbazuru.Origami.Step (Motion (..), motionsAcross)
 import Senbazuru.Origami.Surface (surfaceFromFolded)
 import Senbazuru.Render.Camera (View (..), bottomUp, defaultView, frontOn, topDown)
 import Senbazuru.Render.Sequence
-import Senbazuru.Render.Steps (Arrows (..), FoldLines (..), PresentationChange (..), StepNote, noteArrows, noteCaption, noteFoldLines, notePresentation, silentNote, stepFigures, stepPage)
+import Senbazuru.Render.Steps (Arrows (..), FoldLines (..), PresentationChange (..), StepNote, noteArrows, noteCaption, noteFoldLines, noteLayers, notePresentation, silentNote, stepFigures, stepPage)
 import Senbazuru.Render.Svg (renderSvg)
 import Senbazuru.Sequence.Build
 import Senbazuru.Sequence.Check (checkSequence)
@@ -437,6 +437,66 @@ spec = describe "a run's page" . beforeAll runs $ do
       glyphsOf (turnedRun r) `shouldReturn` [[], ["loop"], [], []]
       glyphsOf (foldThenTurnRun r) `shouldReturn` [["loop"], [], []]
       glyphsOf (threeClockwiseRun r) `shouldReturn` [["rotate -3"], [], []]
+
+    -- A note also says which paper its step is about to move, each face as
+    -- a ring of corners on the figure (06 §1, 'noteLayers'), for a page
+    -- that will draw paper hidden under other paper (#48). Nothing draws it
+    -- yet. The blintz's first step folds corner south-east to the centre,
+    -- and the paper it turns is that corner's triangle. Red if the paper
+    -- that stays were given, or the paper where the move left it.
+    it "says which paper a step is about to move, as rings on its figure" $ \r -> do
+      notes <- right (stepNotes (blintzRun r))
+      let near (V3 x y z) (V3 x' y' z') = maximum (map abs [x - x', y - y', z - z']) <= 1e-12
+          sameCorners ring corners = length ring == length corners && all (\c -> any (near c) ring) corners
+      case map (noteLayers . snd) (take 1 notes) of
+        [Just [ring]] -> ring `shouldSatisfy` (`sameCorners` [V3 0.5 0 0, V3 1 0 0, V3 1 0.5 0])
+        other -> expectationFailure ("expected one ring on the blintz's first figure, got " <> show other)
+      -- The finished model's figure starts no step.
+      map (noteLayers . snd) (drop (length notes - 1) notes) `shouldBe` [Nothing]
+
+    -- A pre-crease turns paper too, there and back, and says which. Its
+    -- diagonal runs from the south-west corner to the north-east, and the
+    -- paper it moves is the south-east triangle. Red too if the faces were
+    -- looked up by the written state's numbers: that state is the plain
+    -- square, one face, and the record's creased paper has two.
+    it "says which paper a pre-crease moves" $ \r -> do
+      notes <- right (stepNotes (diagonalRun r))
+      case map (noteLayers . snd) (take 1 notes) of
+        [Just [ring]] -> sort [(x, y) | V3 x y _ <- ring] `shouldBe` [(0, 0), (1, 0), (1, 1)]
+        other -> expectationFailure ("expected one ring on the pre-crease's figure, got " <> show other)
+
+    -- A step that only turns the model moves no paper, and its figure says
+    -- nothing, where an empty list would claim to know.
+    it "says nothing of the paper on a figure whose step only turns the model" $ \r -> do
+      notes <- right (stepNotes (turnedRun r))
+      map (isJust . noteLayers . snd) notes `shouldBe` [True, False, True, False]
+
+    -- The rings are where the figure draws the paper, which after a rotate
+    -- is not where it lies as folded. The sheet is turned a quarter turn
+    -- clockwise and then its west half is folded: on the figure that half
+    -- is the top one, y from 1/2 to 1. Red if the rings were given as
+    -- folded, x from 0 to 1/2, which is what skipping the record's display
+    -- would give.
+    it "gives the rings as the figure shows the paper, turned with it" $ \r -> do
+      notes <- right (stepNotes (rotatedRun r))
+      case map (noteLayers . snd) notes of
+        [Nothing, Just rings, Just _, Nothing] -> do
+          rings `shouldSatisfy` (not . null)
+          [(x, y) | V3 x y _ <- concat rings, y < 0.5 - 1e-12] `shouldBe` []
+          maximum [x | V3 x _ _ <- concat rings] `shouldSatisfy` (> 1 - 1e-12)
+        other -> expectationFailure ("expected rings on the two folds' figures only, got " <> show (map (fmap length) other))
+
+    -- Nothing reads the rings yet, so a page drawn with them is the page
+    -- drawn without. Red when something starts to draw them, which is the
+    -- moment this test and #48 want to hear about.
+    it "draws the same page with the rings and without" $ \r ->
+      forM_ [blintzRun r, quarterRun r, helmetRun r] $ \run -> do
+        notes <- right (stepNotes run)
+        map (isJust . noteLayers . snd) notes `shouldSatisfy` or
+        let page given = either (fail . show) pure (stepFigures defaultTheme defaultBudget defaultView given)
+        with <- page notes
+        without <- page [(frame, note {noteLayers = Nothing}) | (frame, note) <- notes]
+        with `shouldBe` without
 
     -- The kind is the move's as written: the blintz's corners are folded
     -- behind, mountains, and its last step unfolds; the quarter fold is one
