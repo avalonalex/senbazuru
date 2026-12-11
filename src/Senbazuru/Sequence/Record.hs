@@ -183,6 +183,7 @@ module Senbazuru.Sequence.Record
     recordResolved,
     recordSense,
     recordUnfolds,
+    recordsOfOneMove,
     presentationAxis,
     recordCost,
     recordAngles,
@@ -569,6 +570,16 @@ recordSense record = case originWritten (theOrigin record) of
   Fold sense _ _ _ _ -> Just sense
   FoldAndUnfold sense _ _ _ -> Just sense
   _ -> Nothing
+
+-- | Whether two records are of one move as written: the same place in the
+-- same step, and the same words.
+--
+-- The place alone does not say so. A @repeat@ makes every move of the steps
+-- it copies under its own place, so the records of two copied moves share a
+-- step and a place in it; each keeps the move it is a copy of as the move it
+-- was written as, which tells them apart.
+recordsOfOneMove :: MoveRecord -> MoveRecord -> Bool
+recordsOfOneMove a b = recordStep a == recordStep b && recordMoveIndex a == recordMoveIndex b && originWritten (theOrigin a) == originWritten (theOrigin b)
 
 -- | Whether the move turned an earlier step back: an @unfold@, whose record
 -- names the step it turns back ('ResolvedTurnedBack').

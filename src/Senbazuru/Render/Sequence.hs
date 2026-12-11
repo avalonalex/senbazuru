@@ -161,11 +161,11 @@ import Senbazuru.Sequence.Record
     recordFoldedPose,
     recordHinge,
     recordKind,
-    recordMoveIndex,
     recordSense,
     recordStep,
     recordStepName,
     recordUnfolds,
+    recordsOfOneMove,
     writtenStates,
   )
 
@@ -345,7 +345,15 @@ stepPresentation records = case [(turn, axis) | record <- records, Presentation 
 stepArrows :: [MoveRecord] -> Either SequenceError [(ArrowKind, V3, V3)]
 stepArrows records = concat <$> traverse moveArrows moves
   where
-    moves = mapMaybe NE.nonEmpty (groupBy (\a b -> recordMoveIndex a == recordMoveIndex b) records)
+    -- Only an unfold's records are read together. A place in a step is not
+    -- enough to say two records are one move's: a @repeat@ makes every
+    -- move of the steps it copies under its own place, so a copied fold and
+    -- the copied fold after it share one, and read together they would
+    -- draw one arrow from the first's paper to where the second left it.
+    -- Each copy keeps the move it was written as, and an unfold's records
+    -- all keep the one unfold.
+    moves = mapMaybe NE.nonEmpty (groupBy oneUnfold records)
+    oneUnfold a b = recordUnfolds a && recordUnfolds b && recordsOfOneMove a b
 
     moveArrows :: NonEmpty MoveRecord -> Either SequenceError [(ArrowKind, V3, V3)]
     moveArrows move@(start :| _) = case (turnKind start, reached) of

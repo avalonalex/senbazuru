@@ -1970,11 +1970,11 @@ stack run -- run blintz.foldseq > blintz.fold
   `step 2 (quarter): the page cannot draw the state it ends at: …`.
 
   The page draws the paper, the figure numbers, the captions, the fold
-  arrows and the fold-here lines, and nothing else yet. Not drawn so far:
-  - the loop and the mark a book draws for
-    turning the model over or round, a change of
-    [presentation](glossary.md#fold-sequences); and the labels of points a
-    source names with `mark` (#643);
+  arrows, the fold-here lines, and the loop or the mark for turning the model
+  over or round, a change of
+  [presentation](glossary.md#fold-sequences), and nothing else yet. Not drawn
+  so far:
+  - the labels of points a source names with `mark` (#643);
   - layers fanned apart, so that sheets stacked by a fold show side by side
     (#644);
   - the mark for a `repeat` of earlier steps, on a run's page (#643): the
