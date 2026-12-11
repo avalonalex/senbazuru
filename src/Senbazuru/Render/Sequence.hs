@@ -135,13 +135,13 @@ import Senbazuru.Diagram.Layout (Grid)
 import Senbazuru.Diagram.Page (FittedPage, Height, Page, PageFitError, fitPage)
 import Senbazuru.Diagram.Style (ArrowKind (..), Theme)
 import Senbazuru.Explain (Explain (..))
-import Senbazuru.Fold.Types (EdgeId (..), Frame (..), VertexId (..))
+import Senbazuru.Fold.Types (EdgeId (..), FaceId (..), Frame (..), VertexId (..))
 import Senbazuru.Geometry.V3 (V3 (..), modelHair)
 import Senbazuru.Geometry.VectorSpace (dot, norm, (*^), (^+^), (^-^))
 import Senbazuru.Origami.Stacking (Budget)
 import Senbazuru.Origami.Step (Motion (..), motionsAcross)
 import Senbazuru.Render.Camera (View)
-import Senbazuru.Render.Steps (Arrows (..), FoldLines (..), PresentationChange (..), StepError (..), StepNote, noteArrows, noteCaption, noteFoldLines, notePresentation, silentNote, stepFigures)
+import Senbazuru.Render.Steps (Arrows (..), FoldLines (..), PresentationChange (..), StepError (..), StepNote, noteArrows, noteCaption, noteFoldLines, noteLayers, notePresentation, silentNote, stepFigures)
 import Senbazuru.Sequence.Error (SequenceError (..))
 import Senbazuru.Sequence.Record
   ( MoveKind (..),
@@ -161,6 +161,7 @@ import Senbazuru.Sequence.Record
     recordFoldedPose,
     recordHinge,
     recordKind,
+    recordMoving,
     recordSense,
     recordStep,
     recordStepName,
@@ -269,10 +270,47 @@ notesFor run states = traverse noted (zip states (map stateStep (drop 1 states) 
               -- is the one @render --steps@ draws of its state.
               noteArrows = if null arrows then NoArrows else GivenArrows arrows,
               noteFoldLines = if null foldLines then NoFoldLines else GivenFoldLines foldLines,
-              notePresentation = stepPresentation . recordsOf =<< leaving
+              notePresentation = stepPresentation . recordsOf =<< leaving,
+              noteLayers = stepLayers . recordsOf =<< leaving
             }
         )
     recordsOf n = [record | record <- runRecords run, recordStep record == n]
+
+-- | The paper one step's records moved, for the figure the step starts
+-- from: each face a turn or a pre-crease turned, as a ring of its corners
+-- where the record's paper lay before the move, shown as the figure shows it
+-- ('displayBefore'). 'Nothing' for a step that turned no paper, such as a
+-- turn-over, so a note says nothing where there is nothing to say.
+--
+-- Nothing draws these yet ('noteLayers'). They are in the figure's
+-- coordinates for the same reason an arrow's ends are (see 'stepArrows'):
+-- the first move of a step starts from the figure's state, and a later move
+-- is refused unless the paper it turns still lies where the figure draws it.
+-- One case is not on the figure: an @unfold@ that turns back several folds
+-- leaves a record for each, and each after the first starts from paper the
+-- one before has already turned. Its rings are given as its record has them,
+-- and whatever comes to draw them (#48) has that to settle, as 'stepArrows'
+-- settled it for arrows by reading an unfold's records together.
+--
+-- A face's corners are read from the record's own paper, by the numbers its
+-- faces have there: a record's faces are numbered by its own crease
+-- pattern, which is not the numbering of the state the run wrote.
+stepLayers :: [MoveRecord] -> Maybe [[V3]]
+stepLayers records = case concatMap rings records of
+  [] -> Nothing
+  found -> Just found
+  where
+    rings record
+      | recordKind record `elem` [Turn, Precrease] =
+          let shown = displayedFrame (recordBefore record) (displayBefore record)
+              corners = IM.fromList (zip [0 ..] [V3 x y (case rest of z : _ -> z; [] -> 0) | x : y : rest <- verticesCoords shown])
+              faces = IM.fromList (zip [0 ..] (facesVertices shown))
+           in [ mapMaybe (\(VertexId v) -> IM.lookup v corners) ring
+                | (_, moved) <- recordMoving record,
+                  FaceId f <- moved,
+                  Just ring <- [IM.lookup f faces]
+              ]
+      | otherwise = []
 
 -- | The turn-over or rotate of one step's records, as the mark its starting
 -- figure draws for it (PRDs\/06-prd-step-diagrams.md, §2): the turn the

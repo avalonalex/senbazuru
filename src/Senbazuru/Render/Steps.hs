@@ -136,6 +136,7 @@ module Senbazuru.Render.Steps
     notePresentation,
     noteRepeat,
     noteMarks,
+    noteLayers,
     noteCaption,
     Arrows (..),
     FoldLines (..),
@@ -233,7 +234,20 @@ data StepNote = StepNote
     -- one place are two points ('markLabels'). Drawn as a dot with the name
     -- beside it, and not at all where the paper is hidden, not lying flat,
     -- seen edge on, or without material coordinates.
-    noteMarks :: ![(Text, V2)]
+    noteMarks :: ![(Text, V2)],
+    -- | The paper the step starting from this figure is about to move, if a
+    -- note knows it: each face of it as a ring of corners, in the frame's
+    -- own coordinates, where it lies on this figure.
+    --
+    -- __Carried, and drawn by nothing yet.__ It is what a page needs to
+    -- show paper that is about to move and is hidden under other paper,
+    -- the x-ray lines of #48, and a run knows it where two frames do not:
+    -- a move's record names the faces it turned. The field is here so that
+    -- a run's notes say it once; a page with it and a page without are the
+    -- same page until something reads it. 'Nothing' is a note that does
+    -- not say, as every note built from frames alone is; an empty list
+    -- would say the step moves no paper.
+    noteLayers :: !(Maybe [[V3]])
   }
   deriving stock (Eq, Show)
 
@@ -327,11 +341,11 @@ data PresentationChange
 -- the sheet already has. And @render --steps@ draws its pages from this note,
 -- so a line here would change every arrowed page.
 inferNote :: StepNote
-inferNote = StepNote {noteArrows = InferArrows, noteFoldLines = NoFoldLines, noteCaption = Nothing, notePresentation = Nothing, noteRepeat = Nothing, noteMarks = []}
+inferNote = StepNote {noteArrows = InferArrows, noteFoldLines = NoFoldLines, noteCaption = Nothing, notePresentation = Nothing, noteRepeat = Nothing, noteMarks = [], noteLayers = Nothing}
 
 -- | The paper and nothing else.
 silentNote :: StepNote
-silentNote = StepNote {noteArrows = NoArrows, noteFoldLines = NoFoldLines, noteCaption = Nothing, notePresentation = Nothing, noteRepeat = Nothing, noteMarks = []}
+silentNote = StepNote {noteArrows = NoArrows, noteFoldLines = NoFoldLines, noteCaption = Nothing, notePresentation = Nothing, noteRepeat = Nothing, noteMarks = [], noteLayers = Nothing}
 
 -- | The note 'stepPage' gives every figure: 'inferNote' with arrows asked for,
 -- 'silentNote' without.
