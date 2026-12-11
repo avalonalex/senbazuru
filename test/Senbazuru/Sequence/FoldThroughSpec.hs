@@ -40,10 +40,11 @@ import Senbazuru.Origami.Surface (surfaceFrame)
 import Senbazuru.Origami.ThroughLayers (SelectLayersError (..))
 import Senbazuru.Sequence.Check (checkSequence)
 import Senbazuru.Sequence.Elaborate (elaborate)
-import Senbazuru.Sequence.Error (MoveFailure (..), SelectionError (..), SequenceError (..))
+import Senbazuru.Sequence.Error (MoveFailure (..), SelectionError (..), SequenceError (..), refusalKindOf)
 import Senbazuru.Sequence.Parse (parseSequence)
 import Senbazuru.Sequence.Record (MaterialPoint (..), MaterialSegment (..), MoveRecord, Run (..), StepCost (..), recordAfter, recordAnchor, recordAngles, recordCost, recordHinge, recordMoving, recordNewCreases, recordPlacement, recordPresentation, recordStep)
 import Senbazuru.Sequence.Run
+import Senbazuru.Sequence.Syntax (RefusalKind (..))
 import Test.Hspec
 
 spec :: Spec
@@ -116,14 +117,18 @@ spec = describe "a fold through folded paper" $ do
 
     -- Corner south-west is on the quarter's second layer from the bottom.
     -- Behind it is the bottom layer and in front of it two more, so neither
-    -- way is open. Red if the layer order were not carried across the new
-    -- crease: with nothing said about the layers around it, the corner
-    -- turns.
-    it "stops a middle layer turning through the layers around it" $
+    -- way is open, and each is refused as covered, naming a face in the
+    -- way (02 §6.3, step 4; owner decision 101). Before that decision the
+    -- flap containing a seed was not asked what covers it, and the same two
+    -- turns were stopped later, by the layer order where the turn starts.
+    -- Red if a flap chosen by its seed were not asked, or if the layer
+    -- order were not carried across the new crease, since with nothing said
+    -- about the layers around it the corner is covered by nothing.
+    it "stops a middle layer turning through the layers around it, as covered" $
       forM_ ["in front", "behind"] $ \sense ->
         case onSquare (quarter ++ ["fold " <> sense <> " corner south-west to (3/4, 1/4)"]) of
-          Left (StepRefused 3 _ _ (FlapRefused (FlapEndpointOrder 0 _))) -> pure ()
-          other -> expectationFailure ("expected the turn refused by the layer order, got " <> outcome other)
+          Left err@(StepRefused 3 _ _ (SelectLayersRefused _)) -> (sense, refusalKindOf err) `shouldBe` (sense, Just (RefusalKind "FlapCovered"))
+          other -> expectationFailure (T.unpack sense <> ": expected the turn refused as covered, got " <> outcome other)
 
   -- A pre-crease cuts the corner off the lower half; the diagonal fold then
   -- lays the upper half over it. The fold line runs along that crease on the

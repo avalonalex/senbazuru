@@ -2147,11 +2147,14 @@ Three things this does not do, each on purpose for now:
   has no crease there yet, and turns the paper beside every crease along
   the line on the side named, in front or behind. It is held to one piece
   too. On the flat sheet there is one layer, and the words change nothing.
-- **It does not ask whether the flap is covered before it tries the turn.** A
-  layer in the middle of a stack cannot turn through the layers around it,
-  and the run refuses it only once the turn is checked, in the library's
-  words about the layer order (`FlapEndpointOrder`), which do not say which
-  paper is in the way.
+- **It does not ask what covers a flap that turns about a crease already
+  there.** A layer in the middle of a stack cannot turn through the layers
+  around it. Where the fold makes its crease, the run says so before it
+  tries the turn, as `FlapCovered`, naming a face in the way. That is read
+  from the paper under the fold line, and a fold about a crease the paper
+  has already has none under its line, so such a fold is refused only once
+  the turn is checked, in the library's words about the layer order
+  (`FlapEndpointOrder`), which do not say which paper is in the way.
 - **It does not crease folded paper that has a face that is not
   [convex](glossary.md#geometry).** The library's cutting of a line across a
   face is only right for convex faces, and it says so. A flat sheet with such

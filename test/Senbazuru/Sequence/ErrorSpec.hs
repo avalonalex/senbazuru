@@ -400,7 +400,6 @@ noKind =
     "LayersNotCounted",
     "DepthChangesAlong",
     "NoUncoupledFlap",
-    "FlapCovered",
     "CannotFold",
     "PaperStillInTheAir",
     "FaceNotConvex",

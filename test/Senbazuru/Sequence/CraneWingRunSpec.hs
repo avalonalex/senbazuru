@@ -151,10 +151,14 @@ spec = slow $ beforeAll load $ describe "the crane's wing, lowered by a sequence
   -- The study tries that turn and requires its refusal; the sequence says
   -- so in its source, and the run kept the refusal it expected and got.
   -- Red if the wrong direction ran, or was refused for some other reason.
+  -- The two refusals are of different kinds, and both are right: the study
+  -- calls the library's turn directly and is stopped by the layer order
+  -- where the turn starts, and the runner asks first what covers the paper
+  -- chosen (owner decision 101), which names the face in the way.
   it "expects the turn towards the reader refused, as the study finds it" $ \Fixture {..} -> do
     -- Nothing is asserted of the study's side: 'buildCraneWingWith' fails,
     -- and the fixture with it, unless its own try was refused this way.
-    runExpected run `shouldBe` [ExpectedRefusal 1 1 (RefusalKind "FlapEndpointOrder")]
+    runExpected run `shouldBe` [ExpectedRefusal 1 1 (RefusalKind "FlapCovered")]
 
   -- Owner decision 48: the study's page of the wing at its root is a
   -- golden, and the sequence's page is compared with it. Each is four
