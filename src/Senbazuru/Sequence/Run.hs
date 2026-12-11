@@ -1433,12 +1433,15 @@ creaseAcross place line state folded flat foldAt letter (byWord, turnsTowardAbov
             let every = S.fromList crossed
             asked (uncoupled (seed, picked) along every folded)
             pure every
-        -- Chosen by a word, the layers may lie under paper that stays, on
-        -- the side they would turn towards. A flap chosen by its seed is
-        -- not asked (the plan's Q3).
-        when (isJust byWord) $ do
-          ends <- asked (foldLineAcross along folded)
-          asked (uncovered turnsTowardAbove ends chosen folded)
+        -- The layers chosen may lie under paper that stays, on the side
+        -- they would turn towards, and then they cannot turn that way
+        -- (PRDs\/02-language-semantics.md, §6.3, step 4). Asked however the
+        -- layers were chosen, by a word or as the flap containing the seed
+        -- (owner decision 101): the sweep would refuse such a turn too, as
+        -- a layer order broken where the turn starts, but this refusal
+        -- names the face in the way.
+        ends <- asked (foldLineAcross along folded)
+        asked (uncovered turnsTowardAbove ends chosen folded)
         -- With nothing to crease the library has still folded once, to
         -- check the fold it was handed, before it could say so.
         fromMaybe (state {theRefolds = theRefolds state + 1}, folded, flat, [], []) <$> creaseThrough place line state folded foldAt letter chosen

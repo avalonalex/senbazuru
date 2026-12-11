@@ -923,7 +923,7 @@ start folded {
 
 step wing "Fold the underneath wing away from you until it stands straight out." {
   let wing-root = perpendicular to [corner north-west, midpoint of edge north] through corner north-east
-  expect refused FlapEndpointOrder { fold in front 90° wing-root moving corner north-west }
+  expect refused FlapCovered { fold in front 90° wing-root moving corner north-west }
   fold behind 90° wing-root moving corner north-west
 }
 ```
@@ -976,12 +976,13 @@ rely on.
   ([02's check P](02-language-semantics.md#check-p)). That was Python evidence when
   written, and `selectLayers` has since given the same faces in Haskell
   ([D8](decisions.md#d8-folding-some-layers)).
-- **As run, the kind is `FlapEndpointOrder`** ([C193](decisions.md#changes-since-draft-v2)):
+- **As run, the kind is `FlapCovered`** ([C196](decisions.md#changes-since-draft-v2)):
   the source above is `crane-wing.foldseq`, which runs, and its relations and its
-  turn are checked against the study's wing by `CraneWingRunSpec`. The covered
-  check is asked only of layers chosen by a word, and this fold names its paper
-  by `moving P`, so the kind rests on the [M4 plan](m4-plan.md)'s open question
-  Q3. The next bullet is the prediction this replaced, kept as written.
+  turn are checked against the study's wing by `CraneWingRunSpec`. From N24 to
+  [owner decision 101](decisions.md#9-owner-decisions) it was
+  `FlapEndpointOrder` ([C193](decisions.md#changes-since-draft-v2)), because
+  the covered check was asked only of layers chosen by a word. The next bullet
+  is the prediction, kept as written, and it now holds.
 - **Predicted: the expected kind is `FlapCovered`, not `FlapEndpointOrder`.** The selection
   rule refuses a fold when a stationary face is nearer than the flap on the side it
   turns towards, and it runs before `Flap`'s sweep

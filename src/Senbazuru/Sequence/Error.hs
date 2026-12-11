@@ -143,7 +143,7 @@ import Senbazuru.Origami.Flap (FlapError (..))
 import Senbazuru.Origami.Folding (FoldingError (..))
 import Senbazuru.Origami.Stacking (StackingError (..))
 import Senbazuru.Origami.Surface (SurfaceError)
-import Senbazuru.Origami.ThroughLayers (SelectLayersError, ThroughError (..))
+import Senbazuru.Origami.ThroughLayers (SelectLayersError (FlapCovered), ThroughError (..))
 import Senbazuru.Sequence.Syntax (Compass (..), Corner (..), Name (..), RefusalKind (..), Span (..), exactNumber)
 
 -- | Every way a sequence can be refused: as text, as a sequence before any
@@ -1177,10 +1177,12 @@ refusalKindOf =
       -- The runner's own fault, not the paper's: nothing an author could
       -- expect.
       CreasingRefused {} -> Nothing
-      -- The library reads a seed the runner has already found on the paper,
-      -- on a state it has already found flat, so none of these is reached
-      -- by a valid sequence but through a gap: a face that is not convex,
-      -- which the library does not cut.
+      -- Paper in the way of the layers chosen is a fact about the paper,
+      -- and the one an author expects of a turn the wrong way (the crane's
+      -- wing towards the reader; owner decision 101). The rest have no
+      -- kind: the library reads a seed the runner has already found on the
+      -- paper, on a state it has already found flat.
+      SelectLayersRefused FlapCovered {} -> Just "FlapCovered"
       SelectLayersRefused {} -> Nothing
       ThroughLayersRefused err -> throughKind err
       ReanchorNotFlat {} -> Just "ReanchorNotFlat"

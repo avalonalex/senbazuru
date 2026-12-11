@@ -377,7 +377,7 @@ noKind =
     "MoveAfterPresentation",
     "CheckpointNotAlone",
     -- The library's refusals of choosing layers, creasing through them and
-    -- carrying their order, all but LineStopsOnTheModel: the runner's own
+    -- carrying their order, all but LineStopsOnTheModel and FlapCovered: the runner's own
     -- fault, or a face that is not convex, which is a gap in the library.
     -- Choosing a layer order: the paper is not flat or not sound, or the
     -- runner asked for a stacking by a number that is not there.
@@ -400,7 +400,6 @@ noKind =
     "LayersNotCounted",
     "DepthChangesAlong",
     "NoUncoupledFlap",
-    "FlapCovered",
     "CannotFold",
     "PaperStillInTheAir",
     "FaceNotConvex",

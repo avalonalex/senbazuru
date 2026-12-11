@@ -873,9 +873,14 @@ implement it are [05](05-prd-library-additions.md)'s.
    nearer than a selected face on the side the flap turns towards. This runs before
    `Flap`'s sweep, so a fold asked for in the wrong direction stops here and never
    reaches `Flap`'s own refusals, such as `FlapEndpointOrder`. *As built*, the
-   check is asked only of layers chosen by a word, so the crane's wing, chosen by
-   `moving P`, does reach `Flap`
-   ([C193](decisions.md#changes-since-draft-v2); the [M4 plan](m4-plan.md)'s Q3). One consequence
+   check is asked however the layers were chosen, by a word or as the flap
+   containing the seed ([owner decision 101](decisions.md#9-owner-decisions),
+   [C196](decisions.md#changes-since-draft-v2)), so the crane's wing, chosen by
+   `moving P`, stops here. The check reads the paper under the fold line and
+   no further, so two turns through other paper still reach `Flap`: a fold
+   about a crease already there, which has no paper under its line
+   ([owner decision 97](decisions.md#9-owner-decisions)), and a fold covered
+   by paper that stops short of the line. One consequence
    is meant ([owner decision 94](decisions.md#9-owner-decisions)): `top N layers`
    are counted from the reader and `behind` turns away from the reader, so
    `top N … behind` is refused unless N takes every layer under the line.
@@ -1466,7 +1471,7 @@ That is why the hinge turns are compared too: the recipe turns edges 8 and 9 bot
   ```text
   step wing "Fold the underneath wing away from you until it stands straight out." {
     let wing-root = perpendicular to [corner north-west, midpoint of edge north] through corner north-east
-    expect refused FlapEndpointOrder { fold in front 90° wing-root moving corner north-west }
+    expect refused FlapCovered { fold in front 90° wing-root moving corner north-west }
     fold behind 90° wing-root moving corner north-west
   }
   ```
@@ -1475,14 +1480,14 @@ That is why the hinge turns are compared too: the recipe turns edges 8 and 9 bot
     ([`CraneWing.hs:141-144`](../study/fold-material/CraneWing.hs#L141-L144)): wing B,
     which stays still, lies on wing A's reader side, so wing A cannot turn towards
     the reader. That wing B lies there is inferred (§13).
-  - *As run* ([C193](decisions.md#changes-since-draft-v2)): the runner refuses the
-    turn as `FlapEndpointOrder`, as `CraneWing` does, and `crane-wing.foldseq`
-    expects that. The reasoning below predicted `FlapCovered` and is kept as
-    written. The covered check was never asked: the runner asks it only of
-    layers chosen by a word (`top flap`, `top N layers`, `all layers`), and
-    this fold names its paper by `moving P` alone. Whether it should be asked
-    there too is the [M4 plan](m4-plan.md)'s open question Q3; answered yes,
-    this kind goes back to `FlapCovered`.
+  - *As run* ([C196](decisions.md#changes-since-draft-v2)): the runner refuses the
+    turn as `FlapCovered`, naming face 37 over face 7, and `crane-wing.foldseq`
+    expects that. `CraneWing`, which calls the library's turn directly, is
+    refused as `FlapEndpointOrder`; so was the runner from N24
+    ([C193](decisions.md#changes-since-draft-v2)) until
+    [owner decision 101](decisions.md#9-owner-decisions) had the covered check
+    asked of a flap chosen by its seed as well as of layers chosen by a word.
+    The reasoning below predicted this and is kept as written.
   - *Why `FlapCovered`* (**UNVERIFIED** until M4's runner raises it,
     [C9](decisions.md#changes-since-draft-v2)). §6.3's step 4 refuses the move
     before `Flap` runs. `CraneWing` calls `prepareFlapAlong` directly, with no
@@ -1786,8 +1791,9 @@ From the three results listed after it:
 One more is inferred from test assertions rather than solved: that wing B lies on
 wing A's +z side, so "top 2 from +z" on the crane is wing B
 ([gap-layer-selective-folds](research/gap-layer-selective-folds.md) finding 14 and
-"Unverified"). §9's `expect refused` example rested on it when it named `FlapCovered`; it now names
-`FlapEndpointOrder`, which is what runs ([C193](decisions.md#changes-since-draft-v2)).
+"Unverified"). §9's `expect refused` example rested on it when it named `FlapCovered`, which is what
+runs ([C196](decisions.md#changes-since-draft-v2)): the runner's refusal names a face
+that was not chosen lying over one that was, on the reader's side.
 
 ## 14. Gaps this file raised, and where they were decided
 
