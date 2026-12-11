@@ -1970,11 +1970,10 @@ stack run -- run blintz.foldseq > blintz.fold
   `step 2 (quarter): the page cannot draw the state it ends at: …`.
 
   The page draws the paper, the figure numbers, the captions, the fold
-  arrows, the fold-here lines, and the loop or the mark for turning the model
+  arrows, the fold-here lines, the loop or the mark for turning the model
   over or round, a change of
-  [presentation](glossary.md#fold-sequences), and nothing else yet. Not drawn
-  so far:
-  - the labels of points a source names with `mark` (#643);
+  [presentation](glossary.md#fold-sequences), and the labels of points a
+  source names with `mark`, and nothing else yet. Not drawn so far:
   - layers fanned apart, so that sheets stacked by a fold show side by side
     (#644);
   - the mark for a `repeat` of earlier steps, on a run's page (#643): the
@@ -2242,9 +2241,15 @@ lengths, `mark A: the paper at (1, 0)`. A point off the paper is refused as
 `OffThePaper`, and a typed `(u, v)` near a vertex is the vertex or a near
 miss, as it is in a fold. A point measured where the paper lies now, `meet`, and
 `in face containing S`, which picks one of the layers lying there, are
-refused as not run yet until milestone M4, as is a mark used as a point. A
-run's page does not label a mark yet; the library can, from a step note (#643
-draws a run's marks).
+refused as not run yet until milestone M4, as is a mark used as a point.
+
+A run's page labels a mark with a dot and its name, on every figure from the
+one that draws the state its step ends at, and only where its paper shows:
+under other paper it has no label, and it has one again when a later fold
+brings that paper to the front. The figure the marking step starts from, which
+carries the step's caption, does not have it yet. A figure with any paper
+standing up off the table labels no mark at all, even one in plain view: where
+a point shows is worked out only for a model lying flat.
 
 The flag rules and every line `run` prints are functions of
 `Senbazuru.Sequence.RunPlan`, tested there, since the command line is not.

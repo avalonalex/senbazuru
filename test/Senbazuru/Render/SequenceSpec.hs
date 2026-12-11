@@ -10,7 +10,7 @@
 -- hinge (owner decision 74).
 module Senbazuru.Render.SequenceSpec (spec) where
 
-import Control.Monad (forM, forM_)
+import Control.Monad (forM, forM_, void)
 import Data.List (sort)
 import Data.Map.Strict qualified as M
 import Data.Maybe (isJust)
@@ -23,6 +23,7 @@ import Senbazuru.Diagram.Style (ArrowKind (..), Theme (..), defaultTheme)
 import Senbazuru.Fold.Load (loadFoldFile, readSequenceText)
 import Senbazuru.Fold.Query (FoldError (..), frameVertices)
 import Senbazuru.Fold.Types (FoldFile (..), Frame (..))
+import Senbazuru.Geometry (V2 (..))
 import Senbazuru.Geometry.Rigid (identity)
 import Senbazuru.Geometry.V3 (V3 (..), modelSpan)
 import Senbazuru.Origami.Folding (foldFrameWith)
@@ -31,7 +32,7 @@ import Senbazuru.Origami.Step (Motion (..), motionsAcross)
 import Senbazuru.Origami.Surface (surfaceFromFolded)
 import Senbazuru.Render.Camera (View (..), bottomUp, defaultView, frontOn, topDown)
 import Senbazuru.Render.Sequence
-import Senbazuru.Render.Steps (Arrows (..), FoldLines (..), PresentationChange (..), StepNote, noteArrows, noteCaption, noteFoldLines, noteLayers, notePresentation, silentNote, stepFigures, stepPage)
+import Senbazuru.Render.Steps (Arrows (..), FoldLines (..), PresentationChange (..), StepNote, noteArrows, noteCaption, noteFoldLines, noteLayers, noteMarks, notePresentation, silentNote, stepFigures, stepPage)
 import Senbazuru.Render.Svg (renderSvg)
 import Senbazuru.Sequence.Build
 import Senbazuru.Sequence.Check (checkSequence)
@@ -125,6 +126,10 @@ data Runs = Runs
     -- turned a quarter turn, in one step, then that step repeated, turned a
     -- quarter turn about the centre.
     repeatedTurnRun :: Run,
+    -- | The quarter fold with a step between its two folds that marks two
+    -- points of the top half, A in its right quarter and B in its left
+    -- one, each inside a face and at no corner.
+    markedRun :: Run,
     -- | Built by hand: the blintz's sheet laid flat, as a run starts it, as
     -- state 0, a step that writes it again, two steps that write no state,
     -- and a step that writes the crane folded, with no layer order, so
@@ -175,6 +180,7 @@ runs = do
     <*> ran (eighths 3 Anticlockwise)
     <*> ran foldThenTurn
     <*> ran repeatedTurn
+    <*> ran marked
     <*> pure (Run Nothing laid identity craneSteps [] [] Nothing Nothing)
   where
     quarterWith second = sequenceOf (seqHeader quarterFold) $ do
@@ -211,6 +217,10 @@ runs = do
     repeatedTurn = sequenceOf square $ do
       flap <- step "c1" "Fold a corner behind, and turn the sheet." (fold behind (cornerOf SouthEast `onto` centre) >> rotate 2 Anticlockwise)
       step_ "And the next corner." (repeatSteps flap Nothing (Just (TurnedQuarters 1 Centre)))
+    marked = sequenceOf (seqHeader quarterFold) $ do
+      step_ "Fold the left half behind, onto the right." west
+      step_ "Mark two points." (void (mark "A" (at (7 / 8) (7 / 8)) Nothing) >> void (mark "B" (at (1 / 8) (7 / 8)) Nothing))
+      step_ "Fold the top half down in front, onto the bottom." north
     turned = sequenceOf (seqHeader quarterFold) $ do
       step_ "Fold the left half behind, onto the right." west
       step_ "Turn the model over." (turnOver TopBottom)
@@ -437,6 +447,26 @@ spec = describe "a run's page" . beforeAll runs $ do
       glyphsOf (turnedRun r) `shouldReturn` [[], ["loop"], [], []]
       glyphsOf (foldThenTurnRun r) `shouldReturn` [["loop"], [], []]
       glyphsOf (threeClockwiseRun r) `shouldReturn` [["rotate -3"], [], []]
+
+    -- A mark names a point of paper, and a run's notes carry it from the
+    -- figure its step ends at onward, by where the paper lay on the sheet
+    -- (06 R-06-22, owner decision 75). Red if a mark went on the figure its
+    -- step starts from, as an arrow does, or only on its own step's figure.
+    it "carries a mark on every figure from its step's onward" $ \r -> do
+      notes <- right (stepNotes (markedRun r))
+      let both = [("A", V2 0.875 0.875), ("B", V2 0.125 0.875)]
+      map (noteMarks . snd) notes `shouldBe` [[], [], both, both]
+
+    -- The page labels a mark where its paper shows, and the two marks
+    -- change places. When they are made the left half lies behind the
+    -- right, so A, on the right, shows and B does not. The last fold brings
+    -- the top half down in front, turned over, and its left quarter is now
+    -- the one in front: B shows and A is under it. Red if the notes' marks
+    -- never reached the page, or a hidden one were labelled.
+    it "labels a mark on the page where its paper shows, and not under other paper" $ \r -> do
+      notes <- right (stepNotes (markedRun r))
+      figures <- either (fail . show) pure (stepFigures defaultTheme defaultBudget defaultView notes)
+      [[name | Offset _ (Label _ _ _ name) <- diagramShapes fig, name `elem` ["A", "B"]] | (fig, _) <- figures] `shouldBe` [[], [], ["A"], ["B"]]
 
     -- A note also says which paper its step is about to move, each face as
     -- a ring of corners on the figure (06 §1, 'noteLayers'), for a page

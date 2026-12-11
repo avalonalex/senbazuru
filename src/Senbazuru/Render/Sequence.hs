@@ -9,8 +9,8 @@
 -- draws them and fits them to a page with their captions
 -- ("Senbazuru.Diagram.Page"). The first is the channel that carries what a
 -- run knows and its file does not (the arrows and fold-here lines of each
--- move, of the kind it was written as, and the mark for a turn-over or a
--- rotate, so far; mark labels to come), so it is a
+-- move, of the kind it was written as, the mark for a turn-over or a
+-- rotate, and the points it has marked, so far), so it is a
 -- function of
 -- its own that a test can hold to the file a run writes; the second is the one
 -- composition that @run -o x.svg@ calls and the golden tests call
@@ -141,7 +141,7 @@ import Senbazuru.Geometry.VectorSpace (dot, norm, (*^), (^+^), (^-^))
 import Senbazuru.Origami.Stacking (Budget)
 import Senbazuru.Origami.Step (Motion (..), motionsAcross)
 import Senbazuru.Render.Camera (View)
-import Senbazuru.Render.Steps (Arrows (..), FoldLines (..), PresentationChange (..), StepError (..), StepNote, noteArrows, noteCaption, noteFoldLines, noteLayers, notePresentation, silentNote, stepFigures)
+import Senbazuru.Render.Steps (Arrows (..), FoldLines (..), PresentationChange (..), StepError (..), StepNote, noteArrows, noteCaption, noteFoldLines, noteLayers, noteMarks, notePresentation, silentNote, stepFigures)
 import Senbazuru.Sequence.Error (SequenceError (..))
 import Senbazuru.Sequence.Record
   ( MoveKind (..),
@@ -161,6 +161,7 @@ import Senbazuru.Sequence.Record
     recordFoldedPose,
     recordHinge,
     recordKind,
+    recordMark,
     recordMoving,
     recordSense,
     recordStep,
@@ -241,8 +242,9 @@ runPage theme budget grid view height page run = do
       name : _ -> name
       [] -> Nothing
 
--- | Every state, in order, with its note: its title as the caption, and
--- the arrows and fold-here lines of the step that starts from it.
+-- | Every state, in order, with its note: its title as the caption, the
+-- arrows and fold-here lines of the step that starts from it, and the
+-- points marked by the step that ended at it or by one before.
 --
 -- That step is the one that ended at the next state, so the states are
 -- paired with their successors and the last state has no such step. The
@@ -271,9 +273,23 @@ notesFor run states = traverse noted (zip states (map stateStep (drop 1 states) 
               noteArrows = if null arrows then NoArrows else GivenArrows arrows,
               noteFoldLines = if null foldLines then NoFoldLines else GivenFoldLines foldLines,
               notePresentation = stepPresentation . recordsOf =<< leaving,
-              noteLayers = stepLayers . recordsOf =<< leaving
+              noteLayers = stepLayers . recordsOf =<< leaving,
+              noteMarks = maybe [] marksBy (stateStep st)
             }
         )
+    -- Every point marked by the step that ended at a state, or by a step
+    -- before it, in the order marked: a mark names a point of paper, which
+    -- stays that point of paper however it is folded afterwards, so it is
+    -- on every figure from its step's onward, and the page labels it where
+    -- its paper shows ("Senbazuru.Render.Steps", @markLabels@). The start
+    -- has none: it is the paper before any step.
+    --
+    -- By the state's step and not the step leaving it, unlike everything
+    -- else in a note: an arrow shows what is about to happen on the figure
+    -- it starts from, and a mark is a fact about the paper, true once its
+    -- step is done. A step stopped at @not modelled@ wrote no state, so its
+    -- marks are on no figure, as its arrows are not.
+    marksBy n = [marked | record <- runRecords run, recordStep record <= n, Just marked <- [recordMark record]]
     recordsOf n = [record | record <- runRecords run, recordStep record == n]
 
 -- | The paper one step's records moved, for the figure the step starts
