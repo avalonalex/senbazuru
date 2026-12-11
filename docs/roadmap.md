@@ -248,8 +248,9 @@ lines, two paper colours and visible regions even when flaps stack in a circle.
 The study shares its material representation with the renderer interfaces;
 glTF keeps crease positions and material identities in two scenes. Production
 rendering handles planar panels, including panels lifted into the air. General
-bent-panel rendering remains a study-to-production gap. Authoring a folding
-sequence, handling larger models and installing without Stack remain separate
+bent-panel rendering remains a study-to-production gap. (Authoring a folding
+sequence, listed here as separate work when this was written, is built since:
+item 2 below.) Handling larger models and installing without Stack remain separate
 pieces of work.
 
 ## The five roadmap items
@@ -268,12 +269,22 @@ pieces of work.
    study mesh/refinement and glTF face-lifting implementations are removed.
    [The design note](notes/connected-paper-surface.md) separates this
    representation change from the bending and opening controls that follow.
-2. **A vocabulary of folds** ([#60](https://github.com/avalonalex/senbazuru/issues/60)). The first move exists, `crease`
-   and `crease --folded`, with the mountain/valley alternation through the
-   layers right. The done-when — reproduce `examples/quarter-fold-steps.fold`
-   from a written scheme — is not met. What stands in the way is a decision,
-   [#97](https://github.com/avalonalex/senbazuru/issues/97), on how a scheme is written down, before the second move
-   [#95](https://github.com/avalonalex/senbazuru/issues/95) and the flap rotation [#54](https://github.com/avalonalex/senbazuru/issues/54).
+2. **A vocabulary of folds** ([#60](https://github.com/avalonalex/senbazuru/issues/60)). *Updated 2026-12-10.* The
+   vocabulary exists, as a `.foldseq` source that `run` folds move by move
+   ([usage](usage.md)). The done-when is met as the issue's last comment
+   rewrote it: a quarter fold written from a plain square reproduces
+   `examples/quarter-fold-steps.fold`'s creases and coordinates
+   (`QuarterFoldSquareSpec`), and its page is a golden of its own. As first
+   written the done-when asked for the fixture's own page byte for byte,
+   which cannot hold: a run writes a crease lying flat as F where the
+   fixture writes M and V at angle 0, and the two draw differently. The
+   work was done in the milestones of
+   [the design's record](../PRDs/decisions.md#8-milestones), a table of
+   stages numbered M0 to M8, of which this was M1 to M4; the order this
+   section used to give (#97, then #95 and #54) is replaced by them. `run`
+   still refuses some of what a source can say as not run yet, which
+   [usage](usage.md) lists. The largest is M5: the named moves that fold
+   several creases at once.
 3. **Folding in three dimensions** ([#55](https://github.com/avalonalex/senbazuru/issues/55)).
    The studies now have verified intermediate square/waterbomb collapse,
    rabbit-ear and bird-petal states. The contact study checks entire intervals
@@ -347,7 +358,8 @@ pieces of work.
   now connects the prepared open sheet to that route. The checkers
   report a colliding pose or an unresolved interval, not a guaranteed first
   impact time; #61 remains open.
-- **[#60](https://github.com/avalonalex/senbazuru/issues/60) the vocabulary, and [#97](https://github.com/avalonalex/senbazuru/issues/97) the scheme format.** Hard as
+- **[#60](https://github.com/avalonalex/senbazuru/issues/60) the vocabulary, and [#97](https://github.com/avalonalex/senbazuru/issues/97) the scheme format.** *Decided and
+  built since, 2026-12-10: item 2 above. Kept as written.* Hard as
   design rather than code: no reference implementation to lean on, a reference
   vocabulary (corner to corner, edge to crease) that matters as much as the
   moves, and named moves — squash, petal, sink — that need to know which flap
@@ -1006,10 +1018,13 @@ checked coupled angles.
    Sliding contact and general coupled-angle solving remain later work.
 2. [#93](https://github.com/avalonalex/senbazuru/issues/93), the sweep, to learn what actually breaks before deciding what
    the next roadmap edit says. File the fixes it finds as small fixtures.
-3. [#96](https://github.com/avalonalex/senbazuru/issues/96) then [#97](https://github.com/avalonalex/senbazuru/issues/97): read what the 2026 papers use as their
-   vocabulary, then decide the scheme format. Only then [#95](https://github.com/avalonalex/senbazuru/issues/95),
-   [#94](https://github.com/avalonalex/senbazuru/issues/94) and [#36](https://github.com/avalonalex/senbazuru/issues/36), which give a written scheme its arrows and
-   captions.
+3. The written sequence, by the milestones of
+   [the design's record](../PRDs/decisions.md#8-milestones), which replaced
+   the order first written here ([#96](https://github.com/avalonalex/senbazuru/issues/96), [#97](https://github.com/avalonalex/senbazuru/issues/97), and only then [#95](https://github.com/avalonalex/senbazuru/issues/95), [#94](https://github.com/avalonalex/senbazuru/issues/94) and
+   [#36](https://github.com/avalonalex/senbazuru/issues/36)). As of 2026-12-10: M1 and M2 are built, and every planned slice
+   of M4. M3's step pages are drawn, and still lack their symbols for a
+   turn-over, a rotate and a repeat, and their mark labels ([#643](https://github.com/avalonalex/senbazuru/issues/643)), and
+   fanned layers ([#644](https://github.com/avalonalex/senbazuru/issues/644)). M5, the named moves, follows.
 4. [#98](https://github.com/avalonalex/senbazuru/issues/98), a release, once the sweep says the tool survives real files.
 5. General fold-angle work, starting with [#52](https://github.com/avalonalex/senbazuru/issues/52) and [#53](https://github.com/avalonalex/senbazuru/issues/53), which
    produce the numbers [#55](https://github.com/avalonalex/senbazuru/issues/55) will be tested against.

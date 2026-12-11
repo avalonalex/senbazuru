@@ -39,18 +39,27 @@ import Data.Ord (Down (..))
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.IO qualified as TIO
+import Senbazuru.Diagram.Layout (defaultGrid)
+import Senbazuru.Diagram.Page (FittedPage (..), Height (..), Page (..), defaultPage)
+import Senbazuru.Diagram.Style (defaultTheme)
 import Senbazuru.Explain (explain)
 import Senbazuru.Fold.Load (loadFoldFile)
 import Senbazuru.Fold.Types
 import Senbazuru.Geometry (V2 (..))
 import Senbazuru.Geometry.Polygon (distanceOutside, distanceToSegment)
 import Senbazuru.Geometry.V3 (V3 (..), modelSpan)
+import Senbazuru.Origami.Stacking (defaultBudget)
+import Senbazuru.Render.Camera (defaultView)
+import Senbazuru.Render.Sequence (runPage)
+import Senbazuru.Render.Svg (renderSvg)
 import Senbazuru.Sequence.Check (checkSequence)
 import Senbazuru.Sequence.Elaborate (elaborate)
 import Senbazuru.Sequence.Error (SequenceError)
 import Senbazuru.Sequence.Parse (parseSequence)
+import Senbazuru.Sequence.Record (Run (..))
 import Senbazuru.Sequence.Run (defaultRunSettings, runSequence)
 import Senbazuru.Sequence.Write (noFileHeader, writeSequence)
+import Test.Golden (goldenText)
 import Test.Hspec
 import Test.SequenceExamples (quarterFold)
 
@@ -131,6 +140,25 @@ spec = describe "test 2: the quarter fold from a plain square" . beforeAll build
     zipWith (rules t) (tFixture t) ours `shouldBe` [[], [], []]
     [length (unmatched (tHair t) fixed state) | (fixed, state) <- zip (tFixture t) ours] `shouldBe` [0, 0, 0]
     map counts (otherFrames theirs) `shouldBe` replicate 3 (9, 12, 4)
+
+  -- Test 2's page (09 §2.3): the page `run -o x.svg` writes of this source,
+  -- at run's defaults, so the bytes are the CLI's. Read rasterised. Figure 1
+  -- is the whole square with a mountain line up the middle and an arrow from
+  -- the left half to the right with a hollow half head, since the half goes
+  -- behind. Figure 2 is the half sheet, a valley line across it and a
+  -- solid-headed arrow from the top half down. Figure 3 is the quarter, half
+  -- of figure 1's width and height. Below each is its step's caption, and
+  -- below figure 3 the closing. Red if a fold lost its line or its arrow, a head
+  -- were the other kind, or the folded figures were drawn at figure 1's
+  -- size.
+  --
+  -- Figures 2 and 3 are flat-folded, two layers and four drawn as one
+  -- outline. M3's S40 (#644) fans such figures by default; this page is
+  -- then the one `--no-fan` writes, as S40 keeps blintz-sequence-steps.svg.
+  it "draws quarter-fold-square-steps.svg, the page run writes" $ \t -> do
+    let run = tRun t
+    fitted <- either (fail . T.unpack . explain) pure (runPage defaultTheme defaultBudget (defaultGrid defaultTheme) defaultView HeightToFit defaultPage {pageTitle = runTitle run} run) >>= maybe (fail "no page") pure
+    goldenText "test/golden/quarter-fold-square-steps.svg" (renderSvg (fittedPage fitted) (fittedDiagram fitted))
 
   -- Each item changes one written state by hand and names the rules that
   -- then fail. 09 §2.3's "red when" column, on the runner's own output.
@@ -235,6 +263,8 @@ data TestTwo = TestTwo
     -- | The states the run wrote, as frames and by material.
     tFrames :: [Frame],
     tStates :: [State],
+    -- | The run itself, which the page is drawn from.
+    tRun :: Run,
     -- | 09's tolerance, a length: 1e-12 of the sheet's span, which is 1.
     tHair :: Double
   }
@@ -248,16 +278,19 @@ build = do
       -- after it; all three have the key frame's flat coordinates as their
       -- material coordinates.
       flat = keyFrame fixtureFile
-  frames <- right (written sheets source)
+  run <- right (ran sheets source)
+  frames <- right (otherFrames <$> writeSequence noFileHeader run)
   fixture <- mapM (stateOf (verticesCoords flat)) (flat : otherFrames fixtureFile)
   states <- mapM writtenState frames
-  pure (TestTwo source sheets fixture frames states (1e-12 * modelSpan (concatMap sPlaced (take 1 fixture))))
+  pure (TestTwo source sheets fixture frames states run (1e-12 * modelSpan (concatMap sPlaced (take 1 fixture))))
 
 -- | A source's run, as the states of the file it writes.
 written :: M.Map FilePath FoldFile -> Text -> Either SequenceError [Frame]
-written sheets text = do
-  run <- parseSequence "quarter-fold-square.foldseq" text >>= checkSequence >>= runSequence defaultRunSettings sheets . elaborate
-  otherFrames <$> writeSequence noFileHeader run
+written sheets text = ran sheets text >>= fmap otherFrames . writeSequence noFileHeader
+
+-- | A source's run.
+ran :: M.Map FilePath FoldFile -> Text -> Either SequenceError Run
+ran sheets text = parseSequence "quarter-fold-square.foldseq" text >>= checkSequence >>= runSequence defaultRunSettings sheets . elaborate
 
 -- | One state of the fixture or of the written file, with ids as plain
 -- numbers: where each vertex is on the unfolded sheet and where it is now,
