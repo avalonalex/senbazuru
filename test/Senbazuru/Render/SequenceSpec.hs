@@ -737,6 +737,45 @@ spec = describe "a run's page" . beforeAll runs $ do
       fitted <- right (runPage defaultTheme defaultBudget grid defaultView HeightToFit defaultPage {pageTitle = runTitle run} run) >>= maybe (fail "no page") pure
       goldenText "test/golden/diagonal-precrease-steps.svg" (renderSvg (fittedPage fitted) (fittedDiagram fitted))
 
+  -- The two pages that pin what a run's page is (S37 of #643, 09's E7, and
+  -- #94's done-when): each the page run -o x.svg writes at run's defaults,
+  -- so the bytes are the CLI's, and each was written by the CLI and read
+  -- rasterised before it was kept. Neither run has a pre-crease, a turn-over
+  -- or a mark, which their own tests and diagonal-precrease-steps.svg hold.
+  describe "the page a run writes, pinned (E7, #94)" $ do
+    let pageOf run = right (runPage defaultTheme defaultBudget grid defaultView HeightToFit defaultPage {pageTitle = runTitle run} run) >>= maybe (fail "no page") pure
+
+    -- Step captions. Six figures: on each of 1 to 4 one arrow with the
+    -- hollow half head of a mountain fold, over one dash-dot line where the
+    -- corner folds, and the step's caption under the figure it starts from;
+    -- on 5 the hollow head of an unfold and no line; 6, the last, has no
+    -- caption, since blintz.foldseq has no closing line. Red if a head were
+    -- the default solid one, the camera's basis changed, a stroke width
+    -- changed, or a caption moved to the figure its step ends at.
+    it "draws blintz-sequence-steps.svg" $ \r -> do
+      fitted <- pageOf (blintzRun r)
+      goldenText "test/golden/blintz-sequence-steps.svg" (renderSvg (fittedPage fitted) (fittedDiagram fitted))
+
+    -- The closing caption. Three figures: a mountain arrow and dash-dot
+    -- line on 1, a valley arrow and dashed line on 2, and under 3, the
+    -- finished model, "Folded into quarters.", the source's closing line.
+    -- Named -run- because quarter-fold-sequence-steps.svg is already the
+    -- page render --steps draws of the file this run writes.
+    it "draws quarter-fold-run-steps.svg" $ \r -> do
+      fitted <- pageOf (quarterRun r)
+      goldenText "test/golden/quarter-fold-run-steps.svg" (renderSvg (fittedPage fitted) (fittedDiagram fitted))
+
+    -- What the two pages are for, said of the notes so a reader need not
+    -- diff bytes: the blintz's five captions on figures 1 to 5 and none on
+    -- 6, the quarter's two and then its closing line.
+    it "puts each step's caption under the figure it starts from, and the closing under the last" $ \r -> do
+      let captions run = map (noteCaption . snd) <$> right (stepNotes run)
+      b <- captions (blintzRun r)
+      map isJust b `shouldBe` [True, True, True, True, True, False]
+      take 1 b `shouldBe` [Just "Fold the south-east corner behind, to the centre."]
+      q <- captions (quarterRun r)
+      q `shouldBe` [Just "Fold the left half behind, onto the right.", Just "Fold the top half down in front, onto the bottom.", Just "Folded into quarters."]
+
   describe "fold-here lines along each hinge (owner decision 74)" $ do
     -- The done-when's lines, read off each note and not off the drawn page,
     -- which drops a line of no length and any line of an unfold: so a line
