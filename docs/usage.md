@@ -159,12 +159,21 @@ they are two ways of showing the layers and one drawing cannot be both.
 
 `--fan` never refuses a figure. One it cannot fan is drawn as it is without the
 flag: a crease pattern, paper that is not flat, a model seen edge on, one with
-no layer order, and a twist, whose flaps lie in a circle with no bottom one.
-So is a figure the page would draw too small. A corner's move is a length on
-the page whatever the figure's size, so on a small enough figure it carries a
-corner past the others and the face comes out inside out; such a figure is
-drawn unfanned, whole, and on a page of `--steps` the others still fan. A
-larger `--width` and `--height` bring the fan back. Under `--no-fill` the flag
+no layer order, a twist, whose flaps lie in a circle with no bottom one, one
+with a face that is not convex, and one whose visible outline follows no edge
+of the file. So is a figure with a face the page would draw inside out. A
+corner's move is a length on the page whatever the figure's size, so on a
+small enough figure it carries a corner past the others and the face's outline
+runs the other way round or crosses itself; such a figure is drawn unfanned,
+whole, and on a page of `--steps` the others still fan. A larger `--width` and
+`--height` bring the fan back.
+
+That is the only size the flag checks. A figure with no such face is fanned
+however small it is, and a model a few units across, fanned by moves of up to
+9, is a smear: `--fan` on a 40 by 40 page is not a useful picture. And a move
+is not part of what the page is fitted to, so a corner can be drawn up to 6.4
+units outside the paper's own box, down and to the left. The default
+`--margin` of 16 has room for that; a margin under 7 clips the fan. Under `--no-fill` the flag
 does nothing, since a wireframe asks for no layer order and a fan is the layer
 order drawn. The reasoning and the measurements are in
 [notes/fan-faults.md](notes/fan-faults.md).

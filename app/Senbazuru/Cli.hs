@@ -800,8 +800,8 @@ renderOptions =
             ( "Draw a flat folded model with each corner of its paper moved"
                 <> " toward the page's lower left, a little for each sheet"
                 <> " lying over it, so the layers under the top one show."
-                <> " A figure that cannot be fanned, or that the page would"
-                <> " draw too small to fan, is drawn as without the flag. Not"
+                <> " A figure that cannot be fanned, or with a face the page"
+                <> " would draw inside out, is drawn as without the flag. Not"
                 <> " with --offset; does nothing under --no-fill"
             )
       )
@@ -1175,12 +1175,6 @@ themeFor o = hideFlat (noFill (fan (offset defaultTheme)))
       | roNoFill o = t {themePaper = Nothing}
       | otherwise = t
 
-    -- The one flag that adds rather than subtracts. Still a guard, because a
-    -- flag left off has to defer to the theme -- and the Maybe is what lets it,
-    -- since --offset 0 is a reader saying "not opened out" and has to override
-    -- a theme that would have opened it. Which is why 0 says LaidFlat rather
-    -- than OffsetBy 0: the two draw the same picture, but only one of them says
-    -- what the reader asked for.
     -- After the offset, so --fan --offset 0 fans; a nonzero offset with it
     -- was refused before this is asked. Not under --no-fill, which asks for
     -- no layer order, and a fan is nothing but the layer order drawn. The
@@ -1189,6 +1183,12 @@ themeFor o = hideFlat (noFill (fan (offset defaultTheme)))
       | roFan o && not (roNoFill o) = t {themeLayers = fanned}
       | otherwise = t
 
+    -- The one flag that adds rather than subtracts. Still a guard, because a
+    -- flag left off has to defer to the theme -- and the Maybe is what lets it,
+    -- since --offset 0 is a reader saying "not opened out" and has to override
+    -- a theme that would have opened it. Which is why 0 says LaidFlat rather
+    -- than OffsetBy 0: the two draw the same picture, but only one of them says
+    -- what the reader asked for.
     offset t = maybe t (\d -> t {themeLayers = layering d}) (roOffset o)
     layering d
       | d == 0 = LaidFlat

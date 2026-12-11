@@ -371,8 +371,9 @@ stack run -- render examples/crane.fold --fold --fan -o crane-fanned.svg
 
 A corner under more than six sheets moves as if under six, which keeps the
 crane's deepest corners within 9 units of where they lie. A figure that cannot
-be fanned, or that its page would draw too small to fan, is drawn as without
-the flag; [usage.md](usage.md) lists the cases.
+be fanned, or that has a face its page would draw inside out, is drawn as
+without the flag; [usage.md](usage.md) lists the cases, and says why the fan
+wants a `--margin` of at least 7.
 
 ### How many layers is too many
 

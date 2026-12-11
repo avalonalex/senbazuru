@@ -173,7 +173,7 @@ not change with size at all. They are limitations for #644 to state.
   took 115, 56.6 and 33.8 for `run`'s pages of 1 to 10 rows. A captioned `run`
   page at its default width and height draws at 115 whatever its rows and grows
   taller instead (owner decision 7); the shrinking sizes belong to `render
-  --steps`' uncaptioned page, which the `--fan` flag still to come will draw,
+  --steps`' uncaptioned page, which `render --steps --fan` draws,
   and to `run --columns`. Its 33.1 at ten rows assumed a gutter decision 7
   replaced. 06 Risks called 33.8 "the size of the traditional crane's 29
   figures", a page that cannot be drawn yet: that source's run stops at step 4,

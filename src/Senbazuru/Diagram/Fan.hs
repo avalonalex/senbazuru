@@ -23,8 +23,8 @@
 -- guard to have: a whole figure at a time, because one face drawn unfanned
 -- among fanned neighbours parts from them at every corner they share.
 --
--- It reads a 'Diagram' and nothing else, which is why it is here and not
--- beside the code that fans. __Every ring of a 'FanFill' is taken to be one
+-- It reads a finished 'Diagram', and a 'Page' for its scale, and nothing of
+-- the paper, which is why it is here and not beside the code that fans. __Every ring of a 'FanFill' is taken to be one
 -- face.__ That is how "Senbazuru.Render.CreasePattern" writes them, and it
 -- is what makes a ring's winding mean anything: a ring that merged two
 -- faces could turn inside out in part.

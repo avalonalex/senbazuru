@@ -579,9 +579,9 @@ then.
   a cap (**SKETCH**), so no theme asks for both. `run -o x.svg` passes a fanning
   theme to `stepFigures`, whose signature (R-06-1) and `stepPage`'s call lines
   (R-06-2) do not change; `--no-fan` ([04](04-prd-sequence-source-and-cli.md)
-  R-04-27, **SKETCH**) passes an unfanned one. `render --fan` (**SKETCH**) fans
+  R-04-27, **SKETCH**) passes an unfanned one. `render --fan` (built by S39, [C203](decisions.md#changes-since-draft-v2)) fans
   every flat folded frame `render` draws: `--fold`, a folded frame chosen by
-  `--frame`, and `--steps`. It is refused with `--offset`, does nothing under
+  `--frame`, and `--steps`. It is refused with a nonzero `--offset`, does nothing under
   `--no-fill` (which asks for no layer order, as for `--offset`), and is refused
   with W1's `--lines` as `--offset` is ([08](08-prd-realistic-rendering.md)
   R-08-21). Every golden of this file but this section's two new ones is drawn
