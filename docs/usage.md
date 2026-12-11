@@ -2247,7 +2247,9 @@ A run's page labels a mark with a dot and its name, on every figure from the
 one that draws the state its step ends at, and only where its paper shows:
 under other paper it has no label, and it has one again when a later fold
 brings that paper to the front. The figure the marking step starts from, which
-carries the step's caption, does not have it yet.
+carries the step's caption, does not have it yet. A figure with any paper
+standing up off the table labels no mark at all, even one in plain view: where
+a point shows is worked out only for a model lying flat.
 
 The flag rules and every line `run` prints are functions of
 `Senbazuru.Sequence.RunPlan`, tested there, since the command line is not.
