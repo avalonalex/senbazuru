@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="426.8" viewBox="0 0 400 426.8">
+  <title>Blintz base, then reopen one corner</title>
+  <rect x="0" y="0" width="400" height="426.8" fill="#ffffff"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 131 73.5 L 73.5 16 L 16 73.5 L 73.5 131 Z M 16 131 L 73.5 131 L 16 73.5 Z M 131 131 L 131 73.5 L 73.5 131 Z M 131 16 L 73.5 16 L 131 73.5 Z M 16 16 L 16 73.5 L 73.5 16 Z" fill="#faf8f3"/>
+    <path d="M 73.5 131 L 131 73.5" stroke="#bdbdbd" stroke-width="0.6"/>
+    <path d="M 131 73.5 L 73.5 16" stroke="#bdbdbd" stroke-width="0.6"/>
+    <path d="M 73.5 16 L 16 73.5" stroke="#bdbdbd" stroke-width="0.6"/>
+    <path d="M 16 73.5 L 73.5 131" stroke="#bdbdbd" stroke-width="0.6"/>
+    <path d="M 16 131 L 73.5 131" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 73.5 131 L 131 131" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 131 131 L 131 73.5" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 131 73.5 L 131 16" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 131 16 L 73.5 16" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 73.5 16 L 16 16" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 16 16 L 16 73.5" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 16 73.5 L 16 131" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 73.5 131 L 131 73.5" stroke="#1a1a1a" stroke-width="1" stroke-dasharray="9 3 1.2 3 1.2 3"/>
+    <path d="M 111.833 111.833 Q 97.458 107.042 96.145 103.102" stroke="#1a1a1a" stroke-width="1.8"/>
+    <path d="M 96.145 103.102 L 92.667 92.667 L 91.971 104.494 Z" stroke="#1a1a1a" stroke-width="1.8"/>
+    <text x="16" y="29.8" font-size="14" font-family="sans-serif" fill="#1a1a1a">1</text>
+    <text x="16" y="149" font-size="14" font-family="sans-serif" fill="#1a1a1a">Fold the</text>
+    <text x="16" y="165.8" font-size="14" font-family="sans-serif" fill="#1a1a1a">south-east</text>
+    <text x="16" y="182.6" font-size="14" font-family="sans-serif" fill="#1a1a1a">corner behind,</text>
+    <text x="16" y="199.4" font-size="14" font-family="sans-serif" fill="#1a1a1a">to the centre.</text>
+    <path d="M 142.5 73.5 L 200 131 L 257.5 73.5 L 200 16 Z M 142.5 131 L 200 131 L 142.5 73.5 Z M 200 16 L 257.5 73.5 L 257.5 16 Z M 142.5 16 L 142.5 73.5 L 200 16 Z" fill="#faf8f3"/>
+    <path d="M 257.5 73.5 L 200 16" stroke="#bdbdbd" stroke-width="0.6"/>
+    <path d="M 200 16 L 142.5 73.5" stroke="#bdbdbd" stroke-width="0.6"/>
+    <path d="M 142.5 73.5 L 200 131" stroke="#bdbdbd" stroke-width="0.6"/>
+    <path d="M 200 131 L 257.5 73.5" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 142.5 131 L 200 131" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 257.5 73.5 L 257.5 16" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 257.5 16 L 142.5 16" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 142.5 16 L 142.5 131" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 257.5 73.5 L 200 16" stroke="#1a1a1a" stroke-width="1" stroke-dasharray="9 3 1.2 3 1.2 3"/>
+    <path d="M 238.333 35.167 Q 233.542 49.542 229.602 50.855" stroke="#1a1a1a" stroke-width="1.8"/>
+    <path d="M 229.602 50.855 L 219.167 54.333 L 230.994 55.029 Z" stroke="#1a1a1a" stroke-width="1.8"/>
+    <text x="142.5" y="29.8" font-size="14" font-family="sans-serif" fill="#1a1a1a">2</text>
+    <text x="142.5" y="149" font-size="14" font-family="sans-serif" fill="#1a1a1a">Fold the</text>
+    <text x="142.5" y="165.8" font-size="14" font-family="sans-serif" fill="#1a1a1a">north-east</text>
+    <text x="142.5" y="182.6" font-size="14" font-family="sans-serif" fill="#1a1a1a">corner behind,</text>
+    <text x="142.5" y="199.4" font-size="14" font-family="sans-serif" fill="#1a1a1a">to the centre.</text>
+    <path d="M 269 73.5 L 326.5 131 L 384 73.5 L 326.5 16 Z M 269 131 L 326.5 131 L 269 73.5 Z M 269 16 L 269 73.5 L 326.5 16 Z" fill="#faf8f3"/>
+    <path d="M 326.5 16 L 269 73.5" stroke="#bdbdbd" stroke-width="0.6"/>
+    <path d="M 269 73.5 L 326.5 131" stroke="#bdbdbd" stroke-width="0.6"/>
+    <path d="M 326.5 131 L 384 73.5" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 384 73.5 L 326.5 16" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 269 131 L 326.5 131" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 326.5 16 L 269 16" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 269 16 L 269 131" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 326.5 16 L 269 73.5" stroke="#1a1a1a" stroke-width="1" stroke-dasharray="9 3 1.2 3 1.2 3"/>
+    <path d="M 288.167 35.167 Q 302.542 39.958 303.855 43.898" stroke="#1a1a1a" stroke-width="1.8"/>
+    <path d="M 303.855 43.898 L 307.333 54.333 L 308.029 42.506 Z" stroke="#1a1a1a" stroke-width="1.8"/>
+    <text x="269" y="29.8" font-size="14" font-family="sans-serif" fill="#1a1a1a">3</text>
+    <text x="269" y="149" font-size="14" font-family="sans-serif" fill="#1a1a1a">Fold the</text>
+    <text x="269" y="165.8" font-size="14" font-family="sans-serif" fill="#1a1a1a">north-west</text>
+    <text x="269" y="182.6" font-size="14" font-family="sans-serif" fill="#1a1a1a">corner behind,</text>
+    <text x="269" y="199.4" font-size="14" font-family="sans-serif" fill="#1a1a1a">to the centre.</text>
+    <path d="M 131 270.9 L 73.5 213.4 L 16 270.9 L 73.5 328.4 Z M 16 270.9 L 16 328.4 L 73.5 328.4 Z" fill="#faf8f3"/>
+    <path d="M 16 270.9 L 73.5 328.4" stroke="#bdbdbd" stroke-width="0.6"/>
+    <path d="M 73.5 328.4 L 131 270.9" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 131 270.9 L 73.5 213.4" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 73.5 213.4 L 16 270.9" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 16 328.4 L 73.5 328.4" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 16 270.9 L 16 328.4" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 16 270.9 L 73.5 328.4" stroke="#1a1a1a" stroke-width="1" stroke-dasharray="9 3 1.2 3 1.2 3"/>
+    <path d="M 35.167 309.233 Q 39.958 294.858 43.898 293.545" stroke="#1a1a1a" stroke-width="1.8"/>
+    <path d="M 43.898 293.545 L 54.333 290.067 L 42.506 289.371 Z" stroke="#1a1a1a" stroke-width="1.8"/>
+    <text x="16" y="227.2" font-size="14" font-family="sans-serif" fill="#1a1a1a">4</text>
+    <text x="16" y="346.4" font-size="14" font-family="sans-serif" fill="#1a1a1a">Fold the</text>
+    <text x="16" y="363.2" font-size="14" font-family="sans-serif" fill="#1a1a1a">south-west</text>
+    <text x="16" y="380" font-size="14" font-family="sans-serif" fill="#1a1a1a">corner behind,</text>
+    <text x="16" y="396.8" font-size="14" font-family="sans-serif" fill="#1a1a1a">to the centre.</text>
+    <path d="M 142.5 270.9 L 200 328.4 L 257.5 270.9 L 200 213.4 Z" fill="#faf8f3"/>
+    <path d="M 200 328.4 L 257.5 270.9" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 257.5 270.9 L 200 213.4" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 200 213.4 L 142.5 270.9" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 142.5 270.9 L 200 328.4" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 219.167 290.067 Q 233.542 294.858 234.855 298.798" stroke="#1a1a1a" stroke-width="1.8"/>
+    <path d="M 238.333 309.233 L 230.681 300.189 L 239.029 297.406 Z" stroke="#1a1a1a" stroke-width="1.8"/>
+    <text x="142.5" y="227.2" font-size="14" font-family="sans-serif" fill="#1a1a1a">5</text>
+    <text x="142.5" y="346.4" font-size="14" font-family="sans-serif" fill="#1a1a1a">Reopen the</text>
+    <text x="142.5" y="363.2" font-size="14" font-family="sans-serif" fill="#1a1a1a">first corner.</text>
+    <path d="M 269 270.9 L 326.5 328.4 L 384 270.9 L 326.5 213.4 Z M 326.5 328.4 L 384 328.4 L 384 270.9 Z" fill="#faf8f3"/>
+    <path d="M 326.5 328.4 L 384 270.9" stroke="#bdbdbd" stroke-width="0.6"/>
+    <path d="M 384 270.9 L 326.5 213.4" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 326.5 213.4 L 269 270.9" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 269 270.9 L 326.5 328.4" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 326.5 328.4 L 384 328.4" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 384 328.4 L 384 270.9" stroke="#1a1a1a" stroke-width="1.6"/>
+    <text x="269" y="227.2" font-size="14" font-family="sans-serif" fill="#1a1a1a">6</text>
+  </g>
+</svg>
