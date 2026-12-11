@@ -923,7 +923,7 @@ start folded {
 
 step wing "Fold the underneath wing away from you until it stands straight out." {
   let wing-root = perpendicular to [corner north-west, midpoint of edge north] through corner north-east
-  expect refused FlapEndpointOrder { fold in front 90° wing-root moving corner north-west }
+  expect refused FlapCovered { fold in front 90° wing-root moving corner north-west }
   fold behind 90° wing-root moving corner north-west
 }
 ```

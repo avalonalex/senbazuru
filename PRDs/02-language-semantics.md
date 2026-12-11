@@ -876,9 +876,11 @@ implement it are [05](05-prd-library-additions.md)'s.
    check is asked however the layers were chosen, by a word or as the flap
    containing the seed ([owner decision 101](decisions.md#9-owner-decisions),
    [C196](decisions.md#changes-since-draft-v2)), so the crane's wing, chosen by
-   `moving P`, stops here. A fold about a crease already there has no paper
-   under its line and is never refused here
-   ([owner decision 97](decisions.md#9-owner-decisions)). One consequence
+   `moving P`, stops here. The check reads the paper under the fold line and
+   no further, so two turns through other paper still reach `Flap`: a fold
+   about a crease already there, which has no paper under its line
+   ([owner decision 97](decisions.md#9-owner-decisions)), and a fold covered
+   by paper that stops short of the line. One consequence
    is meant ([owner decision 94](decisions.md#9-owner-decisions)): `top N layers`
    are counted from the reader and `behind` turns away from the reader, so
    `top N … behind` is refused unless N takes every layer under the line.
@@ -1469,7 +1471,7 @@ That is why the hinge turns are compared too: the recipe turns edges 8 and 9 bot
   ```text
   step wing "Fold the underneath wing away from you until it stands straight out." {
     let wing-root = perpendicular to [corner north-west, midpoint of edge north] through corner north-east
-    expect refused FlapEndpointOrder { fold in front 90° wing-root moving corner north-west }
+    expect refused FlapCovered { fold in front 90° wing-root moving corner north-west }
     fold behind 90° wing-root moving corner north-west
   }
   ```

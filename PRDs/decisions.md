@@ -2444,7 +2444,7 @@ start folded {
 
 step wing "Fold the underneath wing away from you until it stands straight out." {
   let wing-root = perpendicular to [corner north-west, midpoint of edge north] through corner north-east
-  expect refused FlapEndpointOrder { fold in front 90° wing-root moving corner north-west }
+  expect refused FlapCovered { fold in front 90° wing-root moving corner north-west }
   fold behind 90° wing-root moving corner north-west
 }
 ```
@@ -2847,7 +2847,7 @@ plan gives the PRs.
 | C6 | Two settle error types: `SettleStepError` wraps `Material.Settle`'s `SettleError` | 07 "SettleSpec and SettleInput" note | layer rule: `Material.*` knows no moves (§2) | adopted | 01, 02, 07 |
 | C7 | `closing` is written after the last step, stored as `hClosing` | 04 ambiguity table | 04 grammar `source` production | adopted | 02, 03, 04 |
 | C8 | `expect refused` is a move inside a step, produces no record and no state, and is kept in the `Run` | 02 §6.1, §9; 04 ambiguity table; 06 §2; 09 E10; 02 G12 | v2 D10 has no refusal constructor; `BlintzSequenceSpec.hs:111-116` [code] | adopted-modified | 02, 04, 06, 09 |
-| C9 | The crane example expects `FlapCovered`, **UNVERIFIED** (as run it is `FlapEndpointOrder`, [C193](#changes-since-draft-v2)) | 02 §9 | selection rule order (D8); finding 14 is inferred [research] | adopted | 04, 07 |
+| C9 | The crane example expects `FlapCovered`, **UNVERIFIED** (as run it was `FlapEndpointOrder` from [C193](#changes-since-draft-v2) and is `FlapCovered` since [C196](#changes-since-draft-v2)) | 02 §9 | selection rule order (D8); finding 14 is inferred [research] | adopted | 04, 07 |
 | C10 | A `not modelled` stop returns `Right` a `Run` with `runStop`; `runRefusal` gives the CLI its error | 04 R-04-28, A18; 09 M2 (g) | v2 D21 text against its `Either SequenceError Run` type | adopted-modified | 02, 04, 09 |
 | C11 | `SequenceError` gains `SheetRefused` and `WriteRefused`; `StaticRefused` carries a `Place` | 02 §14 G14; 03 "Refusals from a built sequence" | v2 §5 errors sketch | adopted | 02, 03, 04 |
 | C12 | `together` is one record with `recordMacros :: [MacroBinding]`, each naming its line | here (02 §8.4, §8.5) | v2 `recordMacro :: Maybe MacroBinding`; bird press step | adopted-modified | 02, 05, 07 |
@@ -3046,7 +3046,7 @@ plan gives the PRs.
 | #60 closes at M3 | 10 §4 note | Its amended done-when includes the authoring test, which lands with M4 ([D16](#d16-testing-and-acceptance)) |
 | `expect refused` records "the refusal" as its evidence | v2 D21; 02 §6.1 | A refusal is not a claim about a route taken, and every record consumer would have to skip it; the outcome is kept in the `Run` and printed by `--report` ([D21](#d21-repeat-checkpoint-not-modelled-expect-refused)) |
 | `expect refused` and `rotate` written at top level | v2 §7 examples | A top-level move has no defined state, and the header takes no moves ([D12](#d12-the-text-syntax)) |
-| `expect refused FlapEndpointOrder` in the crane example | v2 §7; 04 crane example | The selection rule refuses a covered flap before `Flap` runs, so the kind is `FlapCovered`, **UNVERIFIED** ([D21](#d21-repeat-checkpoint-not-modelled-expect-refused)). *Since [C193](#changes-since-draft-v2) this is what runs and what §7 says*, pending the [M4 plan](m4-plan.md)'s Q3 |
+| `expect refused FlapEndpointOrder` in the crane example | v2 §7; 04 crane example | The selection rule refuses a covered flap before `Flap` runs, so the kind is `FlapCovered`, **UNVERIFIED** ([D21](#d21-repeat-checkpoint-not-modelled-expect-refused)). *From [C193](#changes-since-draft-v2) to [C196](#changes-since-draft-v2) `FlapEndpointOrder` was what ran; since C196 `FlapCovered` runs and §7 says it* ([owner decision 101](#9-owner-decisions)) |
 | The crane's `diagonals` and `midlines` steps (v2's steps 1 and 3) sharing one crease batch | v2 D22 | Contradicts the same decision's rule, and a batch across steps shows a later step's creases on an earlier figure ([D22](#d22-figures-holding-several-moves)) |
 | The figure-per-corner layout reuses `checked-blintz.svg` | v2 §7 | That golden has eleven figures, halfway poses included ([D16](#d16-testing-and-acceptance)) |
 | A presentation change needs every vertex to move (R-05-12) | v2 D5 | The turn-over's own axis vertices stay still: 3 of 9 on the quarter fold [py] ([D5](#d5-presentation-and-the-readers-side)) |
