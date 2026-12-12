@@ -17,21 +17,21 @@ import Data.ByteString qualified as BS
 import Data.List (nub, sort)
 import Data.Map.Strict qualified as M
 import Senbazuru.Diagram (Diagram (..), Fan (..), FanPoint (..), Shape (..), Stroke (..), diagramWithExtent)
-import Senbazuru.Diagram.Fan (FanFaults (..), fanFaults, isFanned, withoutFaultyFans)
+import Senbazuru.Diagram.Fan (FanFaults (..), fanFaults, fanFaultsOn, isFanned, withoutFaultyFans)
 import Senbazuru.Diagram.Layout (defaultGrid)
-import Senbazuru.Diagram.Page (defaultPage)
+import Senbazuru.Diagram.Page (Page (..), defaultPage, pageTransform)
 import Senbazuru.Diagram.Style (Layering (..), Notation (..), Theme (..), defaultTheme, fanMove, fanned, layerStep, towardDeeperPaper)
 import Senbazuru.Fold.Load (decodeFoldFile, loadFoldFile, readSequenceText)
 import Senbazuru.Fold.Query (Face (..), frameFaces)
 import Senbazuru.Fold.Types
-import Senbazuru.Geometry (Box (..), V2 (..), norm)
+import Senbazuru.Geometry (Box (..), Transform (..), V2 (..), norm)
 import Senbazuru.Geometry.VectorSpace ((*^), (^+^))
 import Senbazuru.Origami.Folding (foldFrame)
 import Senbazuru.Origami.Stacking (defaultBudget, solveStacking)
 import Senbazuru.Origami.Visible (EdgeSpan (..), SheetEdge (..), VisibleEdge (..), VisibleForm (..), fanCounts, visibleForm)
 import Senbazuru.Render.Camera (Basis, bottomUp, defaultView, frontOn, project, topDown)
 import Senbazuru.Render.CreasePattern (creasePatternFrom)
-import Senbazuru.Render.Steps (silentNote, stepFigures, stepPage)
+import Senbazuru.Render.Steps (silentNote, stepFigures, stepPage, stepPageOn)
 import Senbazuru.Render.Svg (renderSvg)
 import Senbazuru.Sequence.Check (checkSequence)
 import Senbazuru.Sequence.Elaborate (elaborate)
@@ -265,6 +265,44 @@ spec = do
         figures <- right (stepFigures defaultTheme defaultBudget defaultView [(helmet2 m, silentNote), (helmet3 m, silentNote)])
         map (isFanned . fst) figures `shouldBe` [False, False]
 
+    -- render --steps --fan. stepPage is not told its page, and a fan is fit
+    -- to draw or not by the size the page draws it at, so the flag draws
+    -- through stepPageOn, which is told.
+    describe "a page of steps that knows its page (stepPageOn)" $ do
+      let grid = defaultGrid fanning
+          tiny = defaultPage {pageWidth = 14, pageHeight = 14, pageMargin = 1}
+          fansIn d = length [() | Fanned _ <- diagramShapes d]
+
+      -- On a page of the default size every helmet figure is sound, and the
+      -- page is stepPage's own, fanned. Red if the guard swapped a sound
+      -- figure, or the theme never reached the figures.
+      it "is stepPage's page where every fan is sound" $ \m -> do
+        onPage <- right (stepPageOn defaultPage fanning defaultBudget grid defaultView False [helmet2 m, helmet3 m])
+        blind <- right (stepPage fanning defaultBudget grid defaultView False [helmet2 m, helmet3 m])
+        onPage `shouldBe` blind
+        fmap fansIn onPage `shouldSatisfy` maybe False (> 0)
+
+      -- On a page small enough to turn a face inside out, exactly the
+      -- figures with such a face are drawn laid flat, and the page has no
+      -- fault left in it. Red with no guard, and red if one figure's fault
+      -- cost the whole page its fan.
+      it "draws laid flat exactly the figures its page would fan inside out" $ \m -> do
+        let frames = [helmet2 m, helmet3 m, letter m]
+        blind <- right (stepPage fanning defaultBudget grid defaultView False frames) >>= maybe (fail "no page") pure
+        onPage <- right (stepPageOn tiny fanning defaultBudget grid defaultView False frames) >>= maybe (fail "no page") pure
+        fanFaultsOn tiny blind `shouldNotBe` FanFaults 0 0
+        fanFaultsOn tiny onPage `shouldBe` FanFaults 0 0
+        let V2 scale _ = tScale (pageTransform tiny blind)
+        figures <- map fst <$> right (stepFigures fanning defaultBudget defaultView [(fr, silentNote) | fr <- frames])
+        let sound = [d | d <- figures, fanFaults (abs scale) d == FanFaults 0 0]
+        (length sound, length figures) `shouldSatisfy` (\(kept, every) -> kept > 0 && kept < every)
+        fansIn onPage `shouldBe` sum (map fansIn sound)
+
+      -- Without a fanning theme there is nothing to guard, on any page.
+      it "is stepPage's page under a theme that does not fan" $ \m ->
+        stepPageOn tiny defaultTheme defaultBudget grid defaultView True [helmet2 m, helmet3 m]
+          `shouldBe` stepPage defaultTheme defaultBudget grid defaultView True [helmet2 m, helmet3 m]
+
   describe "the guard: a fanned figure at a page's scale (owner decision 79)" $ do
     let ring colour pts = Fanned (FanFill colour [[FanPoint p by | (p, by) <- pts]])
         figure = diagramWithExtent (Box (V2 0 0) (V2 1 1))
@@ -285,6 +323,15 @@ spec = do
       fanFaults 7 triangle `shouldBe` FanFaults 0 0
       fanFaults 6 triangle `shouldBe` FanFaults 1 0
       fanFaults 1 triangle `shouldBe` FanFaults 1 0
+
+    -- The scale a page draws a diagram at is the renderer's own. The unit
+    -- triangle on a 120 by 120 page with a margin of 10 is drawn at 100, and
+    -- on a 26 by 26 page at 6. Red if the page's size were not asked.
+    it "asks a page for its scale (fanFaultsOn)" $ do
+      let sized side = defaultPage {pageWidth = side, pageHeight = side, pageMargin = 10}
+      fanFaultsOn (sized 120) triangle `shouldBe` fanFaults 100 triangle
+      fanFaultsOn (sized 26) triangle `shouldBe` fanFaults 6 triangle
+      (fanFaultsOn (sized 120) triangle, fanFaultsOn (sized 26) triangle) `shouldBe` (FanFaults 0 0, FanFaults 1 0)
 
     -- Crossed is counted as crossed, whatever its area says.
     it "finds a face whose outline crosses itself" $ do

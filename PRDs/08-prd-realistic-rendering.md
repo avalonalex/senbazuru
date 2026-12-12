@@ -342,7 +342,11 @@ inputs such as `puffed-square.fold`. **No bent paper is reachable from the
   `Left ImpossibleStacking` yields the line drawing alone, recorded.
 - **R-08-21.** CLI: `render --lines features|mesh` and
   `run -o x.svg --lines features|mesh`; without the flag, today's path runs;
-  refused with `--offset`.
+  refused with `--offset`. Refused with `render --fan` too, and
+  `run -o x.svg --lines` is refused unless `--no-fan` is given, since a run's
+  page fans by default ([06 §10](06-prd-step-diagrams.md#10-layers-fanned-from-their-folds)):
+  a hidden-line drawing and a fan are two pictures of the layers
+  ([C203](decisions.md#changes-since-draft-v2); `--fan` built by S39, `--no-fan` S40's).
 - **R-08-22.** `features` styles provenance lines as `strokeFor` does for a folded
   form (`--hide-flat` hides `F`, `U`) and silhouettes at crease weight whatever
   their assignment; `mesh` adds visible non-silhouette `J` at `themeBuriedWidth`.

@@ -358,6 +358,23 @@ page, because the offset deliberately does not enter the extent — the page is
 fitted to the paper, and opening a stack does not shrink the model to make room.
 A deep model wants a small step, a wide `--margin`, or both.
 
+`--fan` is the other way to show a stack, and the one a page of steps can
+afford. Instead of moving each sheet whole, it moves each *corner*, 1.5 page
+units toward the lower left for each sheet lying over it. A fold's two faces
+share its corners, so the fold stays one line where `--offset` would split it
+in two, and the buried sheets show as fine lines spreading from under the
+model:
+
+```bash
+stack run -- render examples/crane.fold --fold --fan -o crane-fanned.svg
+```
+
+A corner under more than six sheets moves as if under six, which keeps the
+crane's deepest corners within 9 units of where they lie. A figure that cannot
+be fanned, or that has a face its page would draw inside out, is drawn as
+without the flag; [usage.md](usage.md) lists the cases, and says why the fan
+wants a `--margin` of at least 7.
+
 ### How many layers is too many
 
 Fold a square in half twice and you have four layers; fold anything worth

@@ -72,6 +72,7 @@ stack test                  # build everything and run the test suite
 stack run -- render examples/unit-square.fold -o out.svg
 stack run -- render examples/crane.fold --fold --rotate 180 -o crane.svg
 stack run -- render examples/squaretwist.fold --view iso -o out.svg
+stack run -- render examples/crane.fold --fold --fan -o crane-fanned.svg
 stack run -- export examples/crane.fold --fold -o crane.glb
 stack run -- info examples/squaretwist.fold
 stack run -- check examples/crane.fold
@@ -255,7 +256,7 @@ is cubic. Header of `Senbazuru.Fold.Creasing`.
 precedent. It must not import `Render.CreasePattern`; the policy both share,
 which layer order to use, is `Origami.Stacking.layerOrderFor`. **`--layer-budget`
 is a parameter of every entry point** — `creasePatternFrom`,
-`creasePatternAuto`, `surfaceDiagram`, `stepPage`, `stepFigures`,
+`creasePatternAuto`, `surfaceDiagram`, `stepPage`, `stepPageOn`, `stepFigures`,
 `runPage`, `renderGlb`, `renderSurfaceGlb`, `renderSurfaceGlbWith`, and
 `runSequence` through `RunSettings` — because it was a CLI flag that did nothing on `render` for
 exactly as long as it was not.

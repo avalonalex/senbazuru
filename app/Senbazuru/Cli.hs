@@ -30,9 +30,10 @@ import Data.Version (makeVersion, showVersion)
 import Numeric (showFFloat)
 import Options.Applicative
 import Senbazuru.Diagram (Colour (..), Diagram)
+import Senbazuru.Diagram.Fan (FanFaults (..), fanFaultsOn)
 import Senbazuru.Diagram.Layout (Grid (..), defaultGrid)
 import Senbazuru.Diagram.Page (FittedPage (..), Height (..))
-import Senbazuru.Diagram.Style (Layering (..), Theme (..), defaultTheme)
+import Senbazuru.Diagram.Style (Layering (..), Theme (..), defaultTheme, fanned)
 import Senbazuru.Explain (Explain (..), decimal, tshow)
 import Senbazuru.Fold.Creasing (creaseAlong)
 import Senbazuru.Fold.Load (LoadError (..), encodeFoldFile, loadFile, readSequenceText, saveFoldFile)
@@ -73,7 +74,7 @@ import Senbazuru.Render.Camera (Basis, SeenFrom (..), View (..), defaultView, na
 import Senbazuru.Render.CreasePattern (basisFor, creasePatternAuto, withArrows)
 import Senbazuru.Render.Gltf (ExportMode (..), GltfError, renderGlb)
 import Senbazuru.Render.Sequence (RunPageError (..), runPage, stepNotes)
-import Senbazuru.Render.Steps (StepError (..), pageSide, stepPage)
+import Senbazuru.Render.Steps (StepError (..), pageSide, stepPageOn)
 import Senbazuru.Render.Svg (Page (..), defaultPage, renderSvg)
 import Senbazuru.Sequence.Check (checkSequence, checkedSequence)
 import Senbazuru.Sequence.Elaborate (elaborate)
@@ -210,7 +211,10 @@ data RenderOptions = RenderOptions
     -- flag left off defers to the theme, and @--offset 0@ says to draw the
     -- layers where the paper is whatever the theme would have done. They are
     -- the same picture today and a themed default would part them.
-    roOffset :: Maybe Double
+    roOffset :: Maybe Double,
+    -- | Draw a flat folded model fanned: each corner of the paper a little
+    -- toward the page's lower left for each sheet lying over it.
+    roFan :: Bool
   }
   deriving stock (Eq, Show)
 
@@ -790,6 +794,17 @@ renderOptions =
                 )
           )
       )
+    <*> switch
+      ( long "fan"
+          <> help
+            ( "Draw a flat folded model with each corner of its paper moved"
+                <> " toward the page's lower left, a little for each sheet"
+                <> " lying over it, so the layers under the top one show."
+                <> " A figure that cannot be fanned, or with a face the page"
+                <> " would draw inside out, is drawn as without the flag. Not"
+                <> " with --offset; does nothing under --no-fill"
+            )
+      )
 
 -- | Write the layer order the reader asked for into the frame.
 --
@@ -1075,6 +1090,11 @@ renderFile o f = do
   -- it leaves is a real answer and not one this has worked out.
   when (roArrows o && maybe False (/= 0) (roOffset o)) $
     die "--arrows draws on the paper where it is, and --offset draws it where it is not"
+  -- Two ways of showing the layers, and one drawing cannot be both: a fan
+  -- moves each corner by its own amount and --offset moves each sheet whole.
+  -- --offset 0 asks for neither and is let through.
+  when (roFan o && maybe False (/= 0) (roOffset o)) $
+    die "--fan and --offset are two ways of showing the layers; use one or the other"
   if roSteps o then renderStepPage o f else renderOneFrame o f
 
 -- | Every frame of the file as one numbered page of figures.
@@ -1097,7 +1117,10 @@ renderStepPage o f = do
     (die "--steps lays out every frame, and --stacking chooses an order for one")
   let theme = themeFor o
       grid = (defaultGrid theme) {gridColumns = roColumns o}
-  case stepPage theme (roBudget o) grid (roView o) (roArrows o) (allFrames f) of
+      page = pageFor o (fileTitle f)
+  -- 'stepPageOn' and not 'stepPage', for --fan: a fanned figure is fit to
+  -- draw or not by the size this page draws it at.
+  case stepPageOn page theme (roBudget o) grid (roView o) (roArrows o) (allFrames f) of
     Left (StepError i err) ->
       die
         ( "cannot render frame "
@@ -1109,7 +1132,7 @@ renderStepPage o f = do
         )
     Right Nothing ->
       die (T.pack (roInput o) <> " has no frame with any geometry in it")
-    Right (Just d) -> emitWith o (pageFor o (fileTitle f)) d
+    Right (Just d) -> emitWith o page d
 
 renderOneFrame :: RenderOptions -> FoldFile -> IO ()
 renderOneFrame o f = do
@@ -1123,19 +1146,26 @@ renderOneFrame o f = do
   motions <- stepMotions o drawn (drop (fromMaybe 0 (roFrame o) + 1) (allFrames f))
   let theme = themeFor o
       pg = pageFor o (frameTitle drawn <|> fileTitle f)
-  case creasePatternAuto theme (roBudget o) (roView o) drawn of
-    Left err -> die (cannotRender o err)
-    Right d
-      | null motions -> emitWith o pg d
-      | otherwise -> do
-          basis <- basisOf o drawn
-          emitWith o pg (withArrows theme basis motions d)
+      draw t = case creasePatternAuto t (roBudget o) (roView o) drawn of
+        Left err -> die (cannotRender o err)
+        Right d
+          | null motions -> pure d
+          | otherwise -> do
+              basis <- basisOf o drawn
+              pure (withArrows t basis motions d)
+  d <- draw theme
+  -- A fanned figure is fit to draw or not by the size its page draws it at
+  -- (Senbazuru.Diagram.Fan). Where this page would turn a face inside out
+  -- or across itself, the figure is drawn as it is without --fan.
+  if fanFaultsOn pg d == FanFaults 0 0
+    then emitWith o pg d
+    else draw theme {themeLayers = LaidFlat} >>= emitWith o pg
 
 -- | Each flag turns one thing off or one thing on. Written as guards rather
 -- than as assignments so that a flag left off defers to whatever defaultTheme
 -- says, instead of asserting today's value of it.
 themeFor :: RenderOptions -> Theme
-themeFor o = hideFlat (noFill (offset defaultTheme))
+themeFor o = hideFlat (noFill (fan (offset defaultTheme)))
   where
     hideFlat t
       | roHideFlat o = t {themeShowFlat = False, themeShowUnassigned = False}
@@ -1143,6 +1173,14 @@ themeFor o = hideFlat (noFill (offset defaultTheme))
 
     noFill t
       | roNoFill o = t {themePaper = Nothing}
+      | otherwise = t
+
+    -- After the offset, so --fan --offset 0 fans; a nonzero offset with it
+    -- was refused before this is asked. Not under --no-fill, which asks for
+    -- no layer order, and a fan is nothing but the layer order drawn. The
+    -- step and the cap are 'fanned', the one place they are written.
+    fan t
+      | roFan o && not (roNoFill o) = t {themeLayers = fanned}
       | otherwise = t
 
     -- The one flag that adds rather than subtracts. Still a guard, because a
