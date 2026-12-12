@@ -73,7 +73,7 @@ import Senbazuru.Origami.ThroughLayers (creaseThroughLayers)
 import Senbazuru.Render.Camera (Basis, SeenFrom (..), View (..), defaultView, namedView, viewNames)
 import Senbazuru.Render.CreasePattern (basisFor, creasePatternAuto, withArrows)
 import Senbazuru.Render.Gltf (ExportMode (..), GltfError, renderGlb)
-import Senbazuru.Render.Sequence (RunPageError (..), runPage, stepNotes)
+import Senbazuru.Render.Sequence (RunPageError (..), pageTheme, runPage, stepNotes)
 import Senbazuru.Render.Steps (StepError (..), pageSide, stepPageOn)
 import Senbazuru.Render.Svg (Page (..), defaultPage, renderSvg)
 import Senbazuru.Sequence.Check (checkSequence, checkedSequence)
@@ -82,7 +82,7 @@ import Senbazuru.Sequence.Error (SequenceError (..), SheetProblem (..))
 import Senbazuru.Sequence.Parse (parseSequence)
 import Senbazuru.Sequence.Record (Run (..), renderRunReport, runRefusal)
 import Senbazuru.Sequence.Run (RunSettings (..), defaultRunSettings, runSequence)
-import Senbazuru.Sequence.RunPlan (GlbScenes (..), PageFan (..), PageFlags (..), Plan (..), RunOptions (..), checkSummary, chooseState, oppositeSideWarning, planRun, refusalLines)
+import Senbazuru.Sequence.RunPlan (GlbScenes (..), PageFlags (..), Plan (..), RunOptions (..), checkSummary, chooseState, oppositeSideWarning, planRun, refusalLines)
 import Senbazuru.Sequence.Syntax (SourceFile (..), sourceFiles)
 import Senbazuru.Sequence.Write (noFileHeader, writeSequence)
 import System.Exit (exitFailure)
@@ -900,13 +900,9 @@ runSequenceSource options = case planRun options of
                       pageTitle = runTitle done
                     }
                 height = maybe HeightToFit (const HeightAsGiven) (flagHeight flags)
-                -- A run's page fans its flat figures unless --no-fan says
-                -- not (owner decisions 66 and 79), through the one constant
-                -- render --fan uses. runPage guards each fanned figure at
-                -- the page's scale.
-                theme = case flagFan flags of
-                  FanThePage -> defaultTheme {themeLayers = fanned}
-                  NoFan -> defaultTheme
+                -- Fanned unless --no-fan; runPage guards each fanned figure
+                -- at the page's scale.
+                theme = pageTheme (flagFan flags)
             fitted <- case runPage theme budget grid view height page done of
               Left (RunRefused err) -> dieLines (refusalLines source err)
               Left (PageDoesNotFit err) -> die (T.pack path <> ": " <> explain err <> "; give a taller --height, or none")

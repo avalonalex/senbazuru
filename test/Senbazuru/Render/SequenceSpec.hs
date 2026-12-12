@@ -42,6 +42,7 @@ import Senbazuru.Sequence.Error (SequenceError (..))
 import Senbazuru.Sequence.Parse (parseSequence)
 import Senbazuru.Sequence.Record (MoveKind (..), Run (..), StepOutcome (..), WrittenState (..), displayAfter, displayBefore, recordKind, recordMoveIndex, recordStep, writtenStates)
 import Senbazuru.Sequence.Run (defaultRunSettings, runSequence, sheetState, workingPattern)
+import Senbazuru.Sequence.RunPlan (PageFan (..))
 import Senbazuru.Sequence.Syntax (Amount (..), Compass (..), Corner (..), Isometry (..), Layers (..), Line (..), Move (..), Name (..), PageAxis (..), Point (..), RefusalKind (..), Sense (..), Sequence (..), Turning (..))
 import Senbazuru.Sequence.Write (noFileHeader, writeSequence)
 import Test.Golden (goldenText)
@@ -814,14 +815,22 @@ spec = describe "a run's page" . beforeAll runs $ do
       marks fannedPage `shouldBe` marks plainPage
       marks fannedPage `shouldSatisfy` (not . null)
 
+    -- What run draws with. Red if the default were unfanned, --no-fan
+    -- fanned, or the fan's numbers were written a second time.
+    it "is the page run draws unless --no-fan (pageTheme)" $ \_ -> do
+      themeLayers (pageTheme FanThePage) `shouldBe` fanned
+      themeLayers (pageTheme NoFan) `shouldBe` themeLayers defaultTheme
+      pageTheme NoFan `shouldBe` defaultTheme
+
     -- A23, restated. A fan moves paper and nothing else: every arrow,
-    -- symbol, label (captions and mark labels included) and fold-here line
+    -- symbol, caption, mark label and fold-here line
     -- of the fanned page is the unfanned page's, shape for shape, while the
     -- paper differs. On the helmet run's page, and on a quarter run's with a
     -- turn-over and a mark, so the equality is asked of a loop and a mark
     -- label and cannot pass on nothing. A fold-here line is a plain line
     -- with a fold's dash, and paper under a fan is never a plain line, so
-    -- the two are told apart by kind. Red if a fan moved a mark with the
+    -- the two are told apart by kind. Figure numbers are placed with the
+    -- figure and are not compared. Red if a fan moved a mark with the
     -- paper under it, or the fold-here line came from the fanned paper and
     -- not the hinge.
     it "changes the paper and no arrow, symbol, label or fold-here line (A23)" $ \r -> do

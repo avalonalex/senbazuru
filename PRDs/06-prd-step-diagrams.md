@@ -579,7 +579,7 @@ then.
   a cap (built by S38, C202), so no theme asks for both. `run -o x.svg` passes a fanning
   theme to `stepFigures`, whose signature (R-06-1) and `stepPage`'s call lines
   (R-06-2) do not change; `--no-fan` ([04](04-prd-sequence-source-and-cli.md)
-  R-04-27, **SKETCH**) passes an unfanned one. `render --fan` (built by S39, [C203](decisions.md#changes-since-draft-v2)) fans
+  R-04-27, built by S40, [C204](decisions.md#changes-since-draft-v2)) passes an unfanned one. `render --fan` (built by S39, [C203](decisions.md#changes-since-draft-v2)) fans
   every flat folded frame `render` draws: `--fold`, a folded frame chosen by
   `--frame`, and `--steps`. It is refused with a nonzero `--offset`, does nothing under
   `--no-fill` (which asks for no layer order, as for `--offset`), and is refused
@@ -1359,7 +1359,7 @@ The table groups the 33 tracked on 2026-09-15 at `568dcb6` and three of the ten 
 | `blintz-sequence-steps.svg` (built by S37, [#643](https://github.com/avalonalex/senbazuru/issues/643), [C201](decisions.md#changes-since-draft-v2)) | [09](09-testing-and-acceptance.md) E7: `runPage` on the blintz run with `defaultTheme`, unfanned: the page `run blintz.foldseq -o x.svg --no-fan` draws, a choice of the decision record's own, so that fanning can change without moving E7 | as E7 says; a step's caption goes under any figure but the one of the state the step starts from |
 | `quarter-fold-run-steps.svg` (built under that name by S37, [#643](https://github.com/avalonalex/senbazuru/issues/643), [C201](decisions.md#changes-since-draft-v2)) | The quarter-fold run (`test/fixtures/quarter-fold.foldseq`), drawn as `blintz-sequence-steps.svg` is | "Folded into quarters.", its `closing` caption, is not under figure 3; `blintz.foldseq` has no `closing` line, so no other golden pins it |
 | `crane-folded-fanned.svg` (S38, [#644](https://github.com/avalonalex/senbazuru/issues/644)) | `renderFoldedWith` with a fanning theme and `topDown` on `test/fixtures/crane.fold`, as `crane-folded.svg` is made ([`SvgSpec.hs:85-93`](../test/Senbazuru/Render/SvgSpec.hs#L85-L93), [`:432`](../test/Senbazuru/Render/SvgSpec.hs#L432)) | as A22; a buried sheet drawn at full weight |
-| `helmet-fanned-steps.svg` (S40, [#644](https://github.com/avalonalex/senbazuru/issues/644)) | The helmet run's page through `runPage` with a fanning theme (R-06-29) | a fold drawn as two lines; a face with nothing over any of its vertices moved; a buried sheet's border not shown; face 2 of state 2 drawn over face 4 |
+| `helmet-fanned-steps.svg` (built by S40, [C204](decisions.md#changes-since-draft-v2)) | The helmet run's page through `runPage` with a fanning theme (R-06-29) | a fold drawn as two lines; a face with nothing over any of its vertices moved; a buried sheet's border not shown; face 2 of state 2 drawn over face 4 |
 
 Quarter-fold test 1's page, `quarter-fold-sequence-steps.svg`, has been tracked
 since #512 and is grouped above; test 2's page comes at M4

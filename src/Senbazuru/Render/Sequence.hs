@@ -121,6 +121,7 @@
 module Senbazuru.Render.Sequence
   ( stepNotes,
     runPage,
+    pageTheme,
     RunPageError (..),
   )
 where
@@ -134,7 +135,7 @@ import Data.Maybe (mapMaybe)
 import Senbazuru.Diagram.Fan (FanFaults (..), fanFaults, withoutFaultyFans)
 import Senbazuru.Diagram.Layout (Grid)
 import Senbazuru.Diagram.Page (FittedPage (..), Height, Page, PageFitError, fitPage, pageTransform)
-import Senbazuru.Diagram.Style (ArrowKind (..), Layering (..), Theme (..))
+import Senbazuru.Diagram.Style (ArrowKind (..), Layering (..), Theme (..), defaultTheme, fanned)
 import Senbazuru.Explain (Explain (..))
 import Senbazuru.Fold.Types (EdgeId (..), FaceId (..), Frame (..), VertexId (..))
 import Senbazuru.Geometry (Transform (..), V2 (..))
@@ -172,6 +173,7 @@ import Senbazuru.Sequence.Record
     recordsOfOneMove,
     writtenStates,
   )
+import Senbazuru.Sequence.RunPlan (PageFan (..))
 
 -- | Each state the run writes, as its file writes it, with the note its
 -- figure is drawn with: the state's title as its caption, and the arrows of
@@ -199,6 +201,16 @@ instance Explain RunPageError where
   explain = \case
     RunRefused err -> explain err
     PageDoesNotFit err -> explain err
+
+-- | The theme a run's page is drawn with, from the plan's fan choice: fanned
+-- by default, through 'fanned', and laid flat under @--no-fan@ (owner
+-- decisions 66 and 79). Here rather than in the command line so that the
+-- default is tested: a "Senbazuru.Sequence" plan may not name a theme, and
+-- nothing under @app/@ is.
+pageTheme :: PageFan -> Theme
+pageTheme = \case
+  FanThePage -> defaultTheme {themeLayers = fanned}
+  NoFan -> defaultTheme
 
 -- | The run's page: 'stepFigures' over 'stepNotes', fitted to the page with
 -- their captions ('fitPage'), a figure the page cannot draw refused as the

@@ -148,7 +148,7 @@ format cannot say.
 | `--stacking N[,N...]` | Which layer order to draw, when a model has several: one index per component that has a choice, in the order `info --fold` lists them (default: the first of each) |
 | `--layer-budget N` | How many guesses the layer solver may make in one component before giving up (default `1000`) |
 | `--offset PT` | Draw a folded model's layers this far apart on the page, so a stack that lands on one spot reads as a stack (default `0`, off). Buried sheets are drawn finer than the model, so a small step still reads |
-| `--fan` | Draw a flat folded model *fanned* ([glossary](glossary.md#this-project)): each corner of its paper moved toward the page's lower left, 1.5 page units for each sheet lying over it and at most 6 sheets, so the layers under the top one show while every fold stays one line. Goes with `--fold`, a folded `--frame`, and `--steps` |
+| `--fan` | Draw a flat folded model *fanned* ([glossary](glossary.md#origami)): each corner of its paper moved toward the page's lower left, 1.5 page units for each sheet lying over it and at most 6 sheets, so the layers under the top one show while every fold stays one line. Goes with `--fold`, a folded `--frame`, and `--steps` |
 
 Some combinations are refused rather than quietly resolved, because they
 describe different pictures: `--steps` with `--frame`, with `--fold`, or with
@@ -1993,7 +1993,7 @@ stack run -- run blintz.foldseq > blintz.fold
   figure's number:
   `step 2 (quarter): the page cannot draw the state it ends at: …`.
 
-  Each flat folded figure is drawn [fanned](glossary.md#this-project), as
+  Each flat folded figure is drawn [fanned](glossary.md#origami), as
   `render --fan` draws one: each corner of the paper 1.5 page units toward
   the lower left for each sheet lying over it, at most 6, so the sheets a
   fold stacked show as fine lines from under the top one. `--no-fan` draws
@@ -2005,15 +2005,18 @@ stack run -- run blintz.foldseq > blintz.fold
   limits, which no guard removes:
   - On the helmet's page the fan reaches 1.06 page units below its first
     row's figures into the band their captions sit in, which stays clear of
-    the type by about 7. A move reaches at most 6.4 down and 6.4 left, so on
-    a page with no captions, where figures are a gutter of a tenth of their
-    size apart, it reaches into the next cell once figures are drawn under
-    64 units a side: `--columns 6` or more at the default width, or a
-    `--height` that shrinks them.
-  - On a deep model a fan leans what it shows. Measured on the folded crane
-    at 115 page units a sheet length, the size this page draws at
-    ([notes/fan-faults.md](notes/fan-faults.md); no run source folds the
-    crane yet, so not on a run's page): seven visible faces lean by up to
+    the type by about 7. A move reaches at most 6.4 down and 6.4 left.
+    Columns are a gutter of a tenth of a figure's size apart, captions or
+    none, so it reaches into the column to the left once figures are drawn
+    under 64 units a side: `--columns 6` or more at the default width, or a
+    `--height` that shrinks them. Rows without captions are as close, and
+    the same holds below.
+  - On a deep model a fan leans what it shows. `crane-wing.foldseq` starts
+    from the folded crane, so its page's first figure is the crane, fanned,
+    seen isometrically and drawn larger than a flat page draws it; the page
+    passes the guard. What the fan does to it was measured not there but on
+    the crane seen from above at 115 page units a sheet length
+    ([notes/fan-faults.md](notes/fan-faults.md)): seven visible faces lean by up to
     2.92 page units (eight, by 2.75, from below), so a fold-here line, drawn
     where the paper lies, sits that far from the paper it marks; four
     stretches are drawn as a buried sheet's border that moves up to 9 units
@@ -2029,8 +2032,8 @@ stack run -- run blintz.foldseq > blintz.fold
   over or round, a change of
   [presentation](glossary.md#fold-sequences), and the labels of points a
   source names with `mark`, and nothing else yet. Not drawn so far:
-  - the mark for a `repeat` of earlier steps, and for a `checkpoint`
-    (milestone M4): the repeat itself runs, and its folds are drawn;
+  - the mark for a `repeat` of earlier steps (milestone M4): the repeat
+    itself runs, and its folds are drawn;
   - sample figures (milestone M5).
 
 Each flag goes only with the output it shapes, and is refused with any other,
