@@ -29,7 +29,10 @@
 -- a second time, where nothing would notice the two copies drift. For the
 -- same reason the plan holds @--view@'s name and not a view, which the
 -- command line looks up, or leaves to "Senbazuru.Render.Camera"'s
--- @defaultView@ when none is given.
+-- @defaultView@ when none is given, and holds whether to fan the page
+-- ('PageFan') and not a theme: "Senbazuru.Diagram.Style", where a theme and
+-- the fan's step and cap live, is a @Diagram@ module too. The command line
+-- maps 'FanThePage' to the fanning theme.
 --
 -- == Why these messages may name flags
 --
@@ -45,6 +48,7 @@ module Senbazuru.Sequence.RunPlan
     -- * What to do
     Plan (..),
     PageFlags (..),
+    PageFan (..),
     GlbScenes (..),
     RunOptionError (..),
     planRun,
@@ -84,6 +88,8 @@ data RunOptions = RunOptions
     runView :: Maybe Text,
     runWidth :: Maybe Double,
     runHeight :: Maybe Double,
+    -- | @--no-fan@: draw a page's flat figures with no fan.
+    runNoFan :: Bool,
     runAuthor :: Maybe Text,
     runDescription :: Maybe Text
   }
@@ -105,6 +111,7 @@ noRunOptions source =
       runView = Nothing,
       runWidth = Nothing,
       runHeight = Nothing,
+      runNoFan = False,
       runAuthor = Nothing,
       runDescription = Nothing
     }
@@ -136,8 +143,16 @@ data PageFlags = PageFlags
     -- | @--width@, in page units.
     flagWidth :: Maybe Double,
     -- | @--height@, in page units.
-    flagHeight :: Maybe Double
+    flagHeight :: Maybe Double,
+    -- | Whether the page's flat figures are fanned: unless @--no-fan@.
+    flagFan :: PageFan
   }
+  deriving stock (Eq, Show)
+
+-- | Whether a run's page fans its flat figures (owner decisions 66 and 79):
+-- by default it does, and @--no-fan@ says not to. A choice and not a theme,
+-- for the reason in the module header.
+data PageFan = FanThePage | NoFan
   deriving stock (Eq, Show)
 
 -- | Which scenes a @.glb@ holds, as @export@ chooses them: the paper as seen
@@ -204,7 +219,7 @@ planRun options
         _ -> Left (UnknownOutput path)
   where
     budget = maybe defaultBudget Budget (runLayerBudget options)
-    page = PageFlags (runColumns options) (runView options) (runWidth options) (runHeight options)
+    page = PageFlags (runColumns options) (runView options) (runWidth options) (runHeight options) (if runNoFan options then NoFan else FanThePage)
     fold output = case flagsGiven (glbFlags ++ pageFlags) of
       [] -> Right (PlanFold output budget (FileHeader (runAuthor options) (runDescription options)))
       flags -> Left (NotWithOutput (maybe "a sequence file" (const "-o .fold") output) flags)
@@ -223,7 +238,8 @@ planRun options
       [ (isJust (runColumns options), "--columns"),
         (isJust (runView options), "--view"),
         (isJust (runWidth options), "--width"),
-        (isJust (runHeight options), "--height")
+        (isJust (runHeight options), "--height"),
+        (runNoFan options, "--no-fan")
       ]
     foldFlags = [(isJust (runAuthor options), "--author"), (isJust (runDescription options), "--description")]
     flagsGiven flags = [flag | (True, flag) <- flags]

@@ -11,16 +11,16 @@
 module Senbazuru.Render.SequenceSpec (spec) where
 
 import Control.Monad (forM, forM_, void)
-import Data.List (sort)
+import Data.List (nub, sort)
 import Data.Map.Strict qualified as M
-import Data.Maybe (isJust)
+import Data.Maybe (isJust, mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Senbazuru.Diagram (ArrowHead (..), ArrowPath (..), Diagram (..), Glyph (..), Shape (..), Stroke (..))
 import Senbazuru.Diagram.Fan (FanFaults (..), fanFaults)
 import Senbazuru.Diagram.Layout (Grid (..), defaultGrid, gridOf)
 import Senbazuru.Diagram.Page (FittedPage (..), Height (..), Page (..), PageFitError (..), defaultPage, fitPage, pageTransform)
-import Senbazuru.Diagram.Style (ArrowKind (..), Theme (..), defaultTheme, fanned)
+import Senbazuru.Diagram.Style (ArrowKind (..), Theme (..), defaultTheme, fanned, foldLineStroke)
 import Senbazuru.Fold.Load (loadFoldFile, readSequenceText)
 import Senbazuru.Fold.Query (FoldError (..), frameVertices)
 import Senbazuru.Fold.Types (FoldFile (..), Frame (..))
@@ -42,6 +42,7 @@ import Senbazuru.Sequence.Error (SequenceError (..))
 import Senbazuru.Sequence.Parse (parseSequence)
 import Senbazuru.Sequence.Record (MoveKind (..), Run (..), StepOutcome (..), WrittenState (..), displayAfter, displayBefore, recordKind, recordMoveIndex, recordStep, writtenStates)
 import Senbazuru.Sequence.Run (defaultRunSettings, runSequence, sheetState, workingPattern)
+import Senbazuru.Sequence.RunPlan (PageFan (..))
 import Senbazuru.Sequence.Syntax (Amount (..), Compass (..), Corner (..), Isometry (..), Layers (..), Line (..), Move (..), Name (..), PageAxis (..), Point (..), RefusalKind (..), Sense (..), Sequence (..), Turning (..))
 import Senbazuru.Sequence.Write (noFileHeader, writeSequence)
 import Test.Golden (goldenText)
@@ -131,6 +132,10 @@ data Runs = Runs
     -- points of the top half, A in its right quarter and B in its left
     -- one, each inside a face and at no corner.
     markedRun :: Run,
+    -- | The quarter fold with a step that marks A, as 'markedRun' does, and
+    -- a turn-over after it, before its second fold: a page with a loop and
+    -- a mark label on it.
+    markedTurnedRun :: Run,
     -- | Built by hand: the blintz's sheet laid flat, as a run starts it, as
     -- state 0, a step that writes it again, two steps that write no state,
     -- and a step that writes the crane folded, with no layer order, so
@@ -182,6 +187,7 @@ runs = do
     <*> ran foldThenTurn
     <*> ran repeatedTurn
     <*> ran marked
+    <*> ran markedTurned
     <*> pure (Run Nothing laid identity craneSteps [] [] Nothing Nothing)
   where
     quarterWith second = sequenceOf (seqHeader quarterFold) $ do
@@ -221,6 +227,11 @@ runs = do
     marked = sequenceOf (seqHeader quarterFold) $ do
       step_ "Fold the left half behind, onto the right." west
       step_ "Mark two points." (void (mark "A" (at (7 / 8) (7 / 8)) Nothing) >> void (mark "B" (at (1 / 8) (7 / 8)) Nothing))
+      step_ "Fold the top half down in front, onto the bottom." north
+    markedTurned = sequenceOf (seqHeader quarterFold) $ do
+      step_ "Fold the left half behind, onto the right." west
+      step_ "Mark a point." (void (mark "A" (at (7 / 8) (7 / 8)) Nothing))
+      step_ "Turn the model over." (turnOver LeftRight)
       step_ "Fold the top half down in front, onto the bottom." north
     turned = sequenceOf (seqHeader quarterFold) $ do
       step_ "Fold the left half behind, onto the right." west
@@ -779,9 +790,9 @@ spec = describe "a run's page" . beforeAll runs $ do
       q <- captions (quarterRun r)
       q `shouldBe` [Just "Fold the left half behind, onto the right.", Just "Fold the top half down in front, onto the bottom.", Just "Folded into quarters."]
 
-  -- A run's page under a fanning theme. Nothing asks for one yet: run draws
-  -- with the default theme until S40 (#644) makes a fan its default. What is
-  -- held here is that runPage is ready for it.
+  -- A run's page under a fanning theme, which is the page run writes unless
+  -- --no-fan says not (S40, #644). The command line maps the plan's choice
+  -- to this theme.
   describe "a run's page under a fanning theme (owner decisions 66 and 79)" $ do
     let fanning = defaultTheme {themeLayers = fanned}
         drawnOn fitted = diagramShapes (fittedDiagram fitted)
@@ -803,6 +814,63 @@ spec = describe "a run's page" . beforeAll runs $ do
       let marks fitted = [s | s <- drawnOn fitted, case s of Arrow _ -> True; Label {} -> True; Symbol {} -> True; Offset _ _ -> True; _ -> False]
       marks fannedPage `shouldBe` marks plainPage
       marks fannedPage `shouldSatisfy` (not . null)
+
+    -- What run draws with. Red if the default were unfanned, --no-fan
+    -- fanned, or the fan's numbers were written a second time.
+    it "is the page run draws unless --no-fan (pageTheme)" $ \_ -> do
+      themeLayers (pageTheme FanThePage) `shouldBe` fanned
+      themeLayers (pageTheme NoFan) `shouldBe` themeLayers defaultTheme
+      pageTheme NoFan `shouldBe` defaultTheme
+
+    -- A23, restated. A fan moves paper and nothing else: every arrow,
+    -- symbol, caption, mark label and fold-here line
+    -- of the fanned page is the unfanned page's, shape for shape, while the
+    -- paper differs. On the helmet run's page, and on a quarter run's with a
+    -- turn-over and a mark, so the equality is asked of a loop and a mark
+    -- label and cannot pass on nothing. A fold-here line is a plain line
+    -- with a fold's dash, and paper under a fan is never a plain line, so
+    -- the two are told apart by kind. Figure numbers are placed with the
+    -- figure and are not compared. Red if a fan moved a mark with the
+    -- paper under it, or the fold-here line came from the fanned paper and
+    -- not the hinge.
+    it "changes the paper and no arrow, symbol, label or fold-here line (A23)" $ \r -> do
+      let foldHere = mapMaybe (foldLineStroke defaultTheme) [ValleyArrow, MountainArrow]
+          marks fitted =
+            [ s
+              | s <- drawnOn fitted,
+                isJust (markKind s)
+            ]
+          -- Symbols and labels are placed after projection, so each is
+          -- wrapped in its offset.
+          markKind = \case
+            Arrow _ -> Just "arrow"
+            Offset _ (Label {}) -> Just "label"
+            Offset _ (Symbol {}) -> Just "symbol"
+            Polyline stroke _ | stroke `elem` foldHere -> Just ("fold-here" :: String)
+            _ -> Nothing
+          paperOf fitted = [s | s <- drawnOn fitted, s `notElem` marks fitted]
+          kinds fitted = nub [k | s <- marks fitted, Just k <- [markKind s]]
+      forM_ [helmetRun r, markedTurnedRun r] $ \run -> do
+        fannedPage <- pageOf fanning defaultPage {pageTitle = runTitle run} run
+        plainPage <- pageOf defaultTheme defaultPage {pageTitle = runTitle run} run
+        marks fannedPage `shouldBe` marks plainPage
+        paperOf fannedPage `shouldNotBe` paperOf plainPage
+        fanCount fannedPage `shouldSatisfy` (> 0)
+        kinds fannedPage `shouldSatisfy` (\ks -> all (`elem` ks) ["arrow", "label", "fold-here"])
+      quarterPage <- pageOf fanning defaultPage (markedTurnedRun r)
+      [() | Offset _ (Symbol _ _ _ (TurnOverLoop {})) <- drawnOn quarterPage] `shouldSatisfy` (not . null)
+      [name | Offset _ (Label _ _ _ name) <- drawnOn quarterPage, name == "A"] `shouldSatisfy` (not . null)
+
+    -- The page run writes by default, pinned. Four figures: the sheet as a
+    -- crease pattern, never fanned, then the three folded states, each
+    -- corner drawn 1.5 page units toward the lower left for each sheet over
+    -- it. Read rasterised before it was kept, against 06's red-ifs: no fold
+    -- drawn as two lines, no face moved that has nothing over any of its
+    -- corners, a buried sheet's border shown, and state 2's face 2 not
+    -- painted over its face 4.
+    it "draws helmet-fanned-steps.svg" $ \r -> do
+      fitted <- pageOf fanning defaultPage {pageTitle = runTitle (helmetRun r)} (helmetRun r)
+      goldenText "test/golden/helmet-fanned-steps.svg" (renderSvg (fittedPage fitted) (fittedDiagram fitted))
 
     -- The guard, figure by figure. A move is a length on the page, so on a
     -- page small enough a face with corners moved by different amounts is

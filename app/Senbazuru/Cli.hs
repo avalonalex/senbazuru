@@ -73,7 +73,7 @@ import Senbazuru.Origami.ThroughLayers (creaseThroughLayers)
 import Senbazuru.Render.Camera (Basis, SeenFrom (..), View (..), defaultView, namedView, viewNames)
 import Senbazuru.Render.CreasePattern (basisFor, creasePatternAuto, withArrows)
 import Senbazuru.Render.Gltf (ExportMode (..), GltfError, renderGlb)
-import Senbazuru.Render.Sequence (RunPageError (..), runPage, stepNotes)
+import Senbazuru.Render.Sequence (RunPageError (..), pageTheme, runPage, stepNotes)
 import Senbazuru.Render.Steps (StepError (..), pageSide, stepPageOn)
 import Senbazuru.Render.Svg (Page (..), defaultPage, renderSvg)
 import Senbazuru.Sequence.Check (checkSequence, checkedSequence)
@@ -683,6 +683,14 @@ runOptions =
                 )
           )
       )
+    <*> switch
+      ( long "no-fan"
+          <> help
+            ( "With .svg, draw each flat figure with its layers laid flat, as"
+                <> " render draws without --fan, rather than fanned toward the"
+                <> " lower left"
+            )
+      )
     <*> optional (strOption (long "author" <> metavar "TEXT" <> help "With .fold, the file's author"))
     <*> optional (strOption (long "description" <> metavar "TEXT" <> help "With .fold, the file's description"))
 
@@ -892,7 +900,10 @@ runSequenceSource options = case planRun options of
                       pageTitle = runTitle done
                     }
                 height = maybe HeightToFit (const HeightAsGiven) (flagHeight flags)
-            fitted <- case runPage defaultTheme budget grid view height page done of
+                -- Fanned unless --no-fan; runPage guards each fanned figure
+                -- at the page's scale.
+                theme = pageTheme (flagFan flags)
+            fitted <- case runPage theme budget grid view height page done of
               Left (RunRefused err) -> dieLines (refusalLines source err)
               Left (PageDoesNotFit err) -> die (T.pack path <> ": " <> explain err <> "; give a taller --height, or none")
               Right Nothing -> die (T.pack path <> ": the run wrote no state with any geometry in it")
