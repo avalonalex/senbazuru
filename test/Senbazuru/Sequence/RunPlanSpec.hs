@@ -69,9 +69,9 @@ spec = do
       -- defaults. Swapping --width and --height, or filling a default here,
       -- turns this red.
       it "writes a page of steps to a .svg, with the page's flags as given" $ do
-        planRun running {runOutput = Just "out.svg"} `shouldBe` Right (PlanSvg "out.svg" defaultBudget (PageFlags Nothing Nothing Nothing Nothing))
+        planRun running {runOutput = Just "out.svg"} `shouldBe` Right (PlanSvg "out.svg" defaultBudget (PageFlags Nothing Nothing Nothing Nothing FanThePage))
         planRun running {runOutput = Just "out.svg", runColumns = Just 2, runView = Just "bottom", runWidth = Just 300, runHeight = Just 200}
-          `shouldBe` Right (PlanSvg "out.svg" defaultBudget (PageFlags (Just 2) (Just "bottom") (Just 300) (Just 200)))
+          `shouldBe` Right (PlanSvg "out.svg" defaultBudget (PageFlags (Just 2) (Just "bottom") (Just 300) (Just 200) FanThePage))
 
       it "refuses an extension it does not write, and says which it does" $ do
         planRun running {runOutput = Just "out.png"} `shouldBe` Left (UnknownOutput "out.png")
@@ -80,7 +80,7 @@ spec = do
 
       it "holds the --layer-budget given, whichever it writes" $ do
         planRun running {runLayerBudget = Just 7} `shouldBe` Right (PlanFold Nothing (Budget 7) noFileHeader)
-        planRun running {runOutput = Just "X.SVG", runLayerBudget = Just 7} `shouldBe` Right (PlanSvg "X.SVG" (Budget 7) (PageFlags Nothing Nothing Nothing Nothing))
+        planRun running {runOutput = Just "X.SVG", runLayerBudget = Just 7} `shouldBe` Right (PlanSvg "X.SVG" (Budget 7) (PageFlags Nothing Nothing Nothing Nothing FanThePage))
         planRun running {runOutput = Just "out.glb", runLayerBudget = Just 7} `shouldBe` Right (PlanGlb "out.glb" (Budget 7) Nothing GlbVisibleAndComplete)
 
     describe "refuses a flag that shapes another output (A15)" $ do
@@ -90,6 +90,24 @@ spec = do
 
       it "--author and --description, except with .fold" $
         planRun running {runOutput = Just "out.glb", runAuthor = Just "A.", runDescription = Just "D."} `shouldBe` Left (NotWithOutput "-o .glb" ["--author", "--description"])
+
+      -- A run's page fans by default (owner decisions 66 and 79), and
+      -- --no-fan, which shapes the page, goes with .svg alone. Red if the
+      -- flag were dropped on the way to the page, if the default were
+      -- unfanned, or if --no-fan were let through with an output it does
+      -- not shape, where it would silently do nothing.
+      describe "--no-fan (R-04-27)" $ do
+        it "goes with .svg, and fans the page when not given" $ do
+          planRun running {runOutput = Just "out.svg", runNoFan = True}
+            `shouldBe` Right (PlanSvg "out.svg" defaultBudget (PageFlags Nothing Nothing Nothing Nothing NoFan))
+          fmap (\case PlanSvg _ _ flags -> Just (flagFan flags); _ -> Nothing) (planRun running {runOutput = Just "out.svg"})
+            `shouldBe` Right (Just FanThePage)
+        it "is refused with .fold, .glb and a sequence file on standard output" $ do
+          planRun running {runOutput = Just "out.fold", runNoFan = True} `shouldBe` Left (NotWithOutput "-o .fold" ["--no-fan"])
+          planRun running {runOutput = Just "out.glb", runNoFan = True} `shouldBe` Left (NotWithOutput "-o .glb" ["--no-fan"])
+          planRun running {runNoFan = True} `shouldBe` Left (NotWithOutput "a sequence file" ["--no-fan"])
+        it "is named after --height, as the help lists them" $
+          planRun checking {runHeight = Just 400, runNoFan = True} `shouldBe` Left (NotWithCheck ["--height", "--no-fan"])
 
       -- Each alone, so that a rule dropping one of the four is red by name,
       -- and then all four, in the order the help lists them.
@@ -198,6 +216,7 @@ eachFlag =
     ("--view", \o -> o {runView = Just "top"}),
     ("--width", \o -> o {runWidth = Just 400}),
     ("--height", \o -> o {runHeight = Just 400}),
+    ("--no-fan", \o -> o {runNoFan = True}),
     ("--author", \o -> o {runAuthor = Just "A. Folder"}),
     ("--description", \o -> o {runDescription = Just "A blintz"})
   ]

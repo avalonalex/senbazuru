@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="393.2" viewBox="0 0 400 393.2">
+  <title>The helmet base</title>
+  <rect x="0" y="0" width="400" height="393.2" fill="#ffffff"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 131 131 L 131 73.5 L 73.5 73.5 L 73.5 131 Z M 16 131 L 73.5 131 L 73.5 73.5 Z M 131 16 L 73.5 73.5 L 131 73.5 Z M 131 16 L 73.5 16 L 73.5 73.5 Z M 16 16 L 16 73.5 L 73.5 73.5 L 73.5 16 Z M 16 131 L 73.5 73.5 L 16 73.5 Z" fill="#faf8f3"/>
+    <path d="M 16 131 L 73.5 73.5" stroke="#bdbdbd" stroke-width="0.6"/>
+    <path d="M 73.5 73.5 L 131 16" stroke="#bdbdbd" stroke-width="0.6"/>
+    <path d="M 73.5 131 L 73.5 73.5" stroke="#bdbdbd" stroke-width="0.6"/>
+    <path d="M 73.5 73.5 L 73.5 16" stroke="#bdbdbd" stroke-width="0.6"/>
+    <path d="M 16 73.5 L 73.5 73.5" stroke="#bdbdbd" stroke-width="0.6"/>
+    <path d="M 73.5 73.5 L 131 73.5" stroke="#bdbdbd" stroke-width="0.6"/>
+    <path d="M 16 131 L 73.5 131" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 73.5 131 L 131 131" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 131 131 L 131 73.5" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 131 73.5 L 131 16" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 131 16 L 73.5 16" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 73.5 16 L 16 16" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 16 16 L 16 73.5" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 16 73.5 L 16 131" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 16 131 L 73.5 73.5" stroke="#1a1a1a" stroke-width="1" stroke-dasharray="6 3.5"/>
+    <path d="M 73.5 73.5 L 131 16" stroke="#1a1a1a" stroke-width="1" stroke-dasharray="6 3.5"/>
+    <path d="M 56.25 56.25 Q 82.125 64.875 87.271 80.314" stroke="#1a1a1a" stroke-width="1.8"/>
+    <path d="M 90.75 90.75 L 83.097 81.706 L 91.446 78.923 Z" fill="#1a1a1a"/>
+    <text x="16" y="29.8" font-size="14" font-family="sans-serif" fill="#1a1a1a">1</text>
+    <text x="16" y="149" font-size="14" font-family="sans-serif" fill="#1a1a1a">Fold the</text>
+    <text x="16" y="165.8" font-size="14" font-family="sans-serif" fill="#1a1a1a">square</text>
+    <text x="16" y="182.6" font-size="14" font-family="sans-serif" fill="#1a1a1a">diagonally in</text>
+    <text x="16" y="199.4" font-size="14" font-family="sans-serif" fill="#1a1a1a">half.</text>
+    <path d="M 198.939 132.061 L 256.439 132.061 L 256.439 74.561 L 200 73.5 Z M 142.5 131 L 198.939 132.061 L 200 73.5 Z M 200 73.5 L 256.439 74.561 L 257.5 16 Z" fill="#faf8f3"/>
+    <path d="M 198.939 132.061 L 200 73.5" stroke="#bdbdbd" stroke-width="0.35"/>
+    <path d="M 200 73.5 L 256.439 74.561" stroke="#bdbdbd" stroke-width="0.35"/>
+    <path d="M 142.5 131 L 200 73.5" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 200 73.5 L 257.5 16" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 142.5 131 L 198.939 132.061" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 198.939 132.061 L 256.439 132.061" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 256.439 132.061 L 256.439 74.561" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 256.439 74.561 L 257.5 16" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 200 73.5 L 257.5 73.5 L 257.5 16 Z M 200 131 L 257.5 131 L 257.5 73.5 L 200 73.5 Z M 142.5 131 L 200 131 L 200 73.5 Z" fill="#e5ded1"/>
+    <path d="M 200 73.5 L 257.5 73.5" stroke="#bdbdbd" stroke-width="0.35"/>
+    <path d="M 200 131 L 200 73.5" stroke="#bdbdbd" stroke-width="0.35"/>
+    <path d="M 142.5 131 L 200 73.5" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 200 73.5 L 257.5 16" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 257.5 16 L 257.5 73.5" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 257.5 73.5 L 257.5 131" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 257.5 131 L 200 131" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 200 131 L 142.5 131" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 200 131 L 200 73.5" stroke="#bdbdbd" stroke-width="0.6"/>
+    <path d="M 200 73.5 L 257.5 73.5" stroke="#bdbdbd" stroke-width="0.6"/>
+    <path d="M 142.5 131 L 200 73.5" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 200 73.5 L 257.5 16" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 142.5 131 L 200 131" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 200 131 L 257.5 131" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 257.5 131 L 257.5 73.5" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 257.5 73.5 L 257.5 16" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 200 131 L 200 73.5" stroke="#1a1a1a" stroke-width="1" stroke-dasharray="6 3.5"/>
+    <path d="M 180.833 111.833 Q 200 102.25 209.328 106.914" stroke="#1a1a1a" stroke-width="1.8"/>
+    <path d="M 219.167 111.833 L 207.36 110.849 L 211.296 102.979 Z" fill="#1a1a1a"/>
+    <text x="142.5" y="29.8" font-size="14" font-family="sans-serif" fill="#1a1a1a">2</text>
+    <text x="142.5" y="149" font-size="14" font-family="sans-serif" fill="#1a1a1a">Bring the</text>
+    <text x="142.5" y="165.8" font-size="14" font-family="sans-serif" fill="#1a1a1a">first doubled</text>
+    <text x="142.5" y="182.6" font-size="14" font-family="sans-serif" fill="#1a1a1a">corner to the</text>
+    <text x="142.5" y="199.4" font-size="14" font-family="sans-serif" fill="#1a1a1a">tip.</text>
+    <path d="M 297.75 131 L 354.189 132.061 L 354.189 74.561 L 297.75 73.5 Z M 297.75 73.5 L 354.189 74.561 L 355.25 16 Z" fill="#faf8f3"/>
+    <path d="M 297.75 73.5 L 354.189 74.561" stroke="#bdbdbd" stroke-width="0.35"/>
+    <path d="M 297.75 73.5 L 355.25 16" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 297.75 131 L 297.75 73.5" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 297.75 131 L 354.189 132.061" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 354.189 132.061 L 354.189 74.561" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 354.189 74.561 L 355.25 16" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 297.75 73.5 L 355.25 73.5 L 355.25 16 Z M 296.689 132.061 L 355.25 131 L 355.25 73.5 L 297.75 73.5 Z" fill="#e5ded1"/>
+    <path d="M 297.75 73.5 L 355.25 73.5" stroke="#bdbdbd" stroke-width="0.35"/>
+    <path d="M 297.75 73.5 L 355.25 16" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 296.689 132.061 L 297.75 73.5" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 355.25 16 L 355.25 73.5" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 355.25 73.5 L 355.25 131" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 355.25 131 L 296.689 132.061" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 297.75 73.5 L 355.25 73.5" stroke="#bdbdbd" stroke-width="0.6"/>
+    <path d="M 297.75 73.5 L 355.25 16" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 355.25 131 L 355.25 73.5" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 355.25 73.5 L 355.25 16" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 296.689 132.061 L 355.25 131 L 297.75 73.5 Z" fill="#faf8f3"/>
+    <path d="M 355.25 131 L 297.75 73.5" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 296.689 132.061 L 297.75 73.5" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 296.689 132.061 L 355.25 131" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 297.75 131 L 355.25 131 L 297.75 73.5 Z" fill="#e5ded1"/>
+    <path d="M 355.25 131 L 297.75 73.5" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 297.75 131 L 297.75 73.5" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 355.25 131 L 297.75 131" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 355.25 131 L 297.75 73.5" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 297.75 131 L 297.75 73.5" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 355.25 131 L 297.75 131" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 297.75 73.5 L 355.25 73.5" stroke="#1a1a1a" stroke-width="1" stroke-dasharray="6 3.5"/>
+    <path d="M 336.083 54.333 Q 345.667 73.5 341.003 82.828" stroke="#1a1a1a" stroke-width="1.8"/>
+    <path d="M 336.083 92.667 L 337.067 80.86 L 344.938 84.796 Z" fill="#1a1a1a"/>
+    <text x="297.75" y="29.8" font-size="14" font-family="sans-serif" fill="#1a1a1a">3</text>
+    <text x="269" y="149" font-size="14" font-family="sans-serif" fill="#1a1a1a">Bring the</text>
+    <text x="269" y="165.8" font-size="14" font-family="sans-serif" fill="#1a1a1a">other doubled</text>
+    <text x="269" y="182.6" font-size="14" font-family="sans-serif" fill="#1a1a1a">corner to the</text>
+    <text x="269" y="199.4" font-size="14" font-family="sans-serif" fill="#1a1a1a">tip: helmet</text>
+    <text x="269" y="216.2" font-size="14" font-family="sans-serif" fill="#1a1a1a">base.</text>
+    <path d="M 102.25 258.95 L 44.75 258.95 L 44.75 316.45 L 99.068 319.632 Z" fill="#faf8f3"/>
+    <path d="M 44.75 316.45 L 44.75 258.95" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 44.75 258.95 L 102.25 258.95" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 44.75 316.45 L 99.068 319.632" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 99.068 319.632 L 102.25 258.95" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 100.129 318.571 L 101.189 260.011 L 44.75 258.95 L 43.689 317.511 Z" fill="#e5ded1"/>
+    <path d="M 44.75 258.95 L 101.189 260.011" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 43.689 317.511 L 44.75 258.95" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 101.189 260.011 L 100.129 318.571" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 100.129 318.571 L 43.689 317.511" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 101.189 260.011 L 44.75 258.95 L 102.25 316.45 Z M 102.25 316.45 L 44.75 258.95 L 43.689 317.511 Z" fill="#faf8f3"/>
+    <path d="M 102.25 316.45 L 44.75 258.95" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 44.75 258.95 L 102.25 316.45" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 44.75 258.95 L 101.189 260.011" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 43.689 317.511 L 44.75 258.95" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 102.25 316.45 L 101.189 260.011" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 43.689 317.511 L 102.25 316.45" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 102.25 258.95 L 44.75 258.95 L 102.25 316.45 Z M 102.25 316.45 L 44.75 258.95 L 44.75 316.45 Z" fill="#e5ded1"/>
+    <path d="M 102.25 316.45 L 44.75 258.95" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 44.75 258.95 L 102.25 316.45" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 44.75 316.45 L 44.75 258.95" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 44.75 258.95 L 102.25 258.95" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 102.25 316.45 L 44.75 316.45" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 102.25 258.95 L 102.25 316.45" stroke="#1a1a1a" stroke-width="0.35"/>
+    <path d="M 102.25 316.45 L 44.75 258.95" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 44.75 316.45 L 44.75 258.95" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 44.75 258.95 L 102.25 258.95" stroke="#1a1a1a" stroke-width="1"/>
+    <path d="M 102.25 316.45 L 44.75 316.45" stroke="#1a1a1a" stroke-width="1.6"/>
+    <path d="M 102.25 316.45 L 102.25 258.95" stroke="#1a1a1a" stroke-width="1.6"/>
+    <text x="44.75" y="272.75" font-size="14" font-family="sans-serif" fill="#1a1a1a">4</text>
+  </g>
+</svg>

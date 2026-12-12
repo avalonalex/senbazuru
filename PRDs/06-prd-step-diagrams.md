@@ -576,7 +576,7 @@ then.
   ([C149](decisions.md#changes-since-draft-v2)), before anything draws one.
 - **R-06-29.** The theme carries the choice. `themeLayerOffset` becomes
   `themeLayers`, one of laid flat, offset by a distance, or fanned by a step and
-  a cap (**SKETCH**), so no theme asks for both. `run -o x.svg` passes a fanning
+  a cap (built by S38, C202), so no theme asks for both. `run -o x.svg` passes a fanning
   theme to `stepFigures`, whose signature (R-06-1) and `stepPage`'s call lines
   (R-06-2) do not change; `--no-fan` ([04](04-prd-sequence-source-and-cli.md)
   R-04-27, **SKETCH**) passes an unfanned one. `render --fan` (built by S39, [C203](decisions.md#changes-since-draft-v2)) fans

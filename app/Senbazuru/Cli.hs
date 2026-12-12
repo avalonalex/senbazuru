@@ -82,7 +82,7 @@ import Senbazuru.Sequence.Error (SequenceError (..), SheetProblem (..))
 import Senbazuru.Sequence.Parse (parseSequence)
 import Senbazuru.Sequence.Record (Run (..), renderRunReport, runRefusal)
 import Senbazuru.Sequence.Run (RunSettings (..), defaultRunSettings, runSequence)
-import Senbazuru.Sequence.RunPlan (GlbScenes (..), PageFlags (..), Plan (..), RunOptions (..), checkSummary, chooseState, oppositeSideWarning, planRun, refusalLines)
+import Senbazuru.Sequence.RunPlan (GlbScenes (..), PageFan (..), PageFlags (..), Plan (..), RunOptions (..), checkSummary, chooseState, oppositeSideWarning, planRun, refusalLines)
 import Senbazuru.Sequence.Syntax (SourceFile (..), sourceFiles)
 import Senbazuru.Sequence.Write (noFileHeader, writeSequence)
 import System.Exit (exitFailure)
@@ -683,6 +683,14 @@ runOptions =
                 )
           )
       )
+    <*> switch
+      ( long "no-fan"
+          <> help
+            ( "With .svg, draw each flat figure with its layers laid flat, as"
+                <> " render draws without --fan, rather than fanned toward the"
+                <> " lower left"
+            )
+      )
     <*> optional (strOption (long "author" <> metavar "TEXT" <> help "With .fold, the file's author"))
     <*> optional (strOption (long "description" <> metavar "TEXT" <> help "With .fold, the file's description"))
 
@@ -892,7 +900,14 @@ runSequenceSource options = case planRun options of
                       pageTitle = runTitle done
                     }
                 height = maybe HeightToFit (const HeightAsGiven) (flagHeight flags)
-            fitted <- case runPage defaultTheme budget grid view height page done of
+                -- A run's page fans its flat figures unless --no-fan says
+                -- not (owner decisions 66 and 79), through the one constant
+                -- render --fan uses. runPage guards each fanned figure at
+                -- the page's scale.
+                theme = case flagFan flags of
+                  FanThePage -> defaultTheme {themeLayers = fanned}
+                  NoFan -> defaultTheme
+            fitted <- case runPage theme budget grid view height page done of
               Left (RunRefused err) -> dieLines (refusalLines source err)
               Left (PageDoesNotFit err) -> die (T.pack path <> ": " <> explain err <> "; give a taller --height, or none")
               Right Nothing -> die (T.pack path <> ": the run wrote no state with any geometry in it")
